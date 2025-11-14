@@ -7,7 +7,7 @@ const { collectStreamUrls } = require('./streams')
 const { TARGET_URL, COOKIE_FILE, OUTPUT_FILE } = require('./config')
 
 const launchBrowser = async () => {
-  const browser = await puppeteer.launch({ headless: false })
+  const browser = await puppeteer.launch({ headless: true })
   const page = await browser.newPage()
   await page.setViewport({ width: 1280, height: 720 })
   return { browser, page }
