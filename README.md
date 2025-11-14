@@ -70,3 +70,7 @@ Downloads are saved under `downloads/<course-name>/` with sanitized filenames.
 - **No items found**: confirm the cookie is still valid and the course page is accessible.
 - **Puppeteer launch issues**: install a system Chrome/Chromium or allow the bundled browser to download.
 - **yt-dlp errors**: update to the latest `yt-dlp` release.
+
+## License
+
+Released under the [MIT License](LICENSE).
