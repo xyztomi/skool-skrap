@@ -2,6 +2,22 @@
 
 Automates collecting hidden lesson stream URLs from a Skool classroom page and downloads the associated HLS media.
 
+```
+├── main.js              # CLI entry point (invokes src/index.js)
+├── src/
+│   ├── config.js        # Central configuration for URLs and paths
+│   ├── cookies.js       # Cookie normalization helpers
+│   ├── menu.js          # Logic to expand hidden course menu sections
+│   ├── playback.js      # Utilities to trigger video playback
+│   ├── puppeteer.js     # Puppeteer instance with plugins applied
+│   ├── scrapeCourse.js  # Collects course structure metadata
+│   ├── streams.js       # Captures HLS stream URLs for each lesson
+│   └── utils/
+│       └── delay.js     # Shared delay helper
+├── download-streams.sh  # Downloads HLS streams via yt-dlp
+└── stream-links.json    # Generated output (ignored if absent)
+```
+
 ## Prerequisites
 
 - Node.js 18 or newer
@@ -46,7 +62,7 @@ Downloads are saved under `downloads/<course-name>/` with sanitized filenames.
 ## Tips
 
 - Remove `downloads/` or individual files to force a fresh download.
-- If Skool updates the DOM, adjust selectors near `expandAllCourseSets` in `main.js`.
+- If Skool updates the DOM, adjust selectors under `src/menu.js` or `src/scrapeCourse.js`.
 - Protect `cookie.json` and `stream-links.json`; both can reveal private course details.
 
 ## Troubleshooting
