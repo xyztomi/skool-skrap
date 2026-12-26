@@ -1,0 +1,45 @@
+# Repository Guidelines
+
+## Project Structure
+
+For v2, read [ADR-0005](docs/adr/0005-firefox-companion.md). The Firefox companion in `firefox/` handles classroom detection. The Playwright session CLI in `v2/` is experimental.
+
+`main.js` starts the CLI. `src/index.js` coordinates browser setup, authentication, lesson discovery, stream collection, and JSON output. Keep browser configuration in `src/puppeteer.js` and URL and path settings in `src/config.js`.
+
+When Skool changes its layout, check `src/menu.js` for section expansion and `src/scrapeCourse.js` for lesson selectors. For missing streams, inspect `src/playback.js` and `src/streams.js`. Shared helpers live in `src/utils/`. The root contains `skool.png` and the separate Bash downloader.
+
+## Development Commands
+
+Run commands from the repository root with Node.js 18 or newer. The original scraper runs directly. Use Node.js 24+ for the TypeScript proof of concept in `v2/`.
+
+- `npm ci` installs dependencies from `package-lock.json`.
+- `npm start` and `npm run scrape` both run `node main.js` in headless mode and replace `stream-links.json` on success.
+- `bash download-streams.sh` reads that JSON and saves media under `downloads/<course-name>/`. Install `jq` and `yt-dlp` first.
+
+## Coding Style
+
+Use CommonJS (`require` and `module.exports`), two-space indentation, single quotes, and no trailing semicolons. Follow existing camelCase names such as `scrapeCourse.js` and `collectStreamUrls`. Use uppercase snake case for configuration constants such as `TARGET_URL`. No formatter or linter is configured.
+
+## Testing Guidelines
+
+Run `npx playwright install chromium` once. `npm test` builds the TypeScript CLI and runs `v2/session.test.ts` and `v2/companion.test.ts` with Node’s test runner and isolated Chromium profiles. The original scraper still requires manual checks.
+
+Check edited scripts with `node --check src/streams.js` or `bash -n download-streams.sh`, substituting the relevant filename. For a manual scrape, verify `TARGET_URL`, supply a valid root-level `cookie.json`, and run `npm start` against an authorized course. Compare lesson counts and titles with the course menu. Confirm a known video lesson has a nonempty `streams` array.
+
+## Commits and Pull Requests
+
+Follow the history’s imperative commit subjects, such as “Set Puppeteer to run in headless mode for automated scraping.” In pull requests, describe the change, link relevant issues, and summarize manual checks and results. Keep `cookie.json`, `stream-links.json`, and `downloads/` out of commits. Redact session data and private URLs from logs and screenshots.
+
+## Agent skills
+
+### Issue tracker
+
+Track issues and specs in GitHub Issues for `xyztomi/skool-skrap`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Use the five default triage labels. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+The scraper and downloader share one glossary and one set of architecture decisions. See `docs/agents/domain.md`.
