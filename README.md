@@ -86,7 +86,15 @@ Use Node.js 24 or newer and run `npm ci` once. To check pairing manually with an
 
 The receiver listens on a random IPv4 loopback port. The code contains the profile, port and a random one-use key. Keep it private and only paste codes from your own terminal. The popup sends a JSON POST to `127.0.0.1` only after Send and a fresh page check. The receiver checks the Firefox extension origin format, key, profile and Skool page fields. The key authorizes the exchange. An extension origin alone cannot identify this add-on.
 
-Only the profile, Skool origin, community slug, course and lesson IDs, detected titles and estimate flag go in the body. The popup omits credentials and never forwards the full URL, cookies, passwords or Skool session tokens. No selection is persisted. Automated tests use local fixtures and simulated Firefox APIs.
+Only the profile, Skool origin, community slug, course and lesson IDs, detected titles and estimate flag go in the body. The popup omits credentials and never forwards the full URL, cookies, passwords or Skool session tokens. The terminal stores these page records, profile names and the last selected profile in `~/.skool-skrap/library.sqlite`. Keep this file and terminal output private. Firefox manages sign-in. Pairing codes stay out of SQLite. Automated tests use local fixtures and simulated Firefox APIs.
+
+Run `npm run share` to reopen the last selected profile (initially `personal`). Supplying a name selects or creates that profile. The terminal shows its saved pages on startup and after switching. Enter one command per line.
+
+- `create work` creates and selects a profile. Use up to 40 lowercase letters, digits, underscores or hyphens, starting with a letter or digit.
+- `list` marks the selected profile with `*`. Use `switch personal` to return to it. Creating or switching cancels the previous code.
+- `d` disconnects without deleting records or videos. Use `r` to reconnect and paste the new code into the companion in the intended Firefox profile. Switching in the terminal leaves Firefox unchanged.
+- `q` cancels the code and exits.
+
 
 ## V2 session proof of concept
 
