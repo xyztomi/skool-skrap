@@ -32,3 +32,17 @@ jobs:
           popup=$(unzip -p skool-companion.zip manifest.json | jq -er '.action.default_popup')
           unzip -p skool-companion.zip "$popup" | grep -F 'src="popup.js"'
           unzip -p skool-companion.zip popup.js | cmp - firefox/popup.js
+
+  share:
+    name: TypeScript and sharing terminal
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm run test:share

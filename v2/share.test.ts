@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -138,4 +139,13 @@ test('disconnect revokes the code and leaves local videos intact', { timeout: 50
   const fresh = (await nextLine()).split(':')[2]
   assert.equal((await send(fresh, 'personal')).status, 204)
   assert.equal(readFileSync(video, 'utf8'), 'saved')
+})
+
+test('creating and switching profiles clears the screen and scrollback before showing the selection', {
+  skip: process.platform === 'win32' && 'Requires a POSIX pseudo-terminal'
+}, t => {
+  execFileSync('python3', ['v2/testSharePty.py', process.execPath], {
+    env: { ...process.env, HOME: temporaryHome(t) },
+    timeout: 10000
+  })
 })

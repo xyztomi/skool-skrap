@@ -28,8 +28,12 @@ Use issues for work requests and PRs for delivery. The v2 rewrite continues on
    `git rev-parse origin/main HEAD`. Review both `git log <base>..<head> --oneline`
    and `git diff <base>...<head>` against the ticket. Resolve unrelated changes
    before publishing. Repeat review after fixes.
-3. Run `npm test` locally on the final revision. Record results and any manual
-   checks in the PR. GitHub runs only the range and Firefox package checks.
+3. Run the full suite once on the final revision. When pushing the reviewed
+   HEAD from a clean checkout, count the pre-push hook if its output confirms
+   `npm test` passed for that revision. If the hook is disabled, skips the
+   suite or tests another checkout, run `npm test` on the reviewed revision
+   before opening the PR. Record results and any manual checks in the PR.
+   GitHub checks the review range, Firefox package, TypeScript and sharing terminal.
 4. Before opening a PR, identify any remaining checks that need the user's
    access or judgment, such as comparing new selectors with a signed-in
    Firefox classroom. Run checks you can perform independently first.
