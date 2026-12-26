@@ -10,4 +10,4 @@ Playwright remains useful for isolated tests. Its experimental session CLI demon
 
 ## Consequences
 
-Discovery depends on the user opening a page in Firefox. The prototype reads visible page content and does not communicate with the terminal app. Complete lesson enumeration, the local connection to the terminal app, and download recovery remain unvalidated. Keep those requirements separate from the live detection result.
+Discovery depends on the user opening a page in Firefox. The initial prototype read visible page content only. [ADR-0006](0006-local-pairing.md) records the subsequent terminal pairing trial. Complete lesson enumeration and download recovery remain separate checks.

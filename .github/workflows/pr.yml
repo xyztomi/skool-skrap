@@ -1,0 +1,34 @@
+name: Pull request
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Review scope and Firefox package
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Compare the reviewed range with the pull request
+        run: jq '.pull_request' "$GITHUB_EVENT_PATH" | node .github/check-review.js
+      - name: Check the packaged companion
+        shell: bash
+        run: |
+          node --check firefox/popup.js
+          npm run package:firefox
+          unzip -t skool-companion.zip
+          popup=$(unzip -p skool-companion.zip manifest.json | jq -er '.action.default_popup')
+          unzip -p skool-companion.zip "$popup" | grep -F 'src="popup.js"'
+          unzip -p skool-companion.zip popup.js | cmp - firefox/popup.js

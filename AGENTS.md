@@ -22,7 +22,7 @@ Use CommonJS (`require` and `module.exports`), two-space indentation, single quo
 
 ## Testing Guidelines
 
-Run `npx playwright install chromium` once. `npm test` builds the TypeScript CLI and runs `v2/session.test.ts` and `v2/companion.test.ts` with Node’s test runner and isolated Chromium profiles. The original scraper still requires manual checks.
+Run `npx playwright install chromium` once. Run `npm test` locally with loopback and isolated Chromium access. See `package.json` for the current checks. The original scraper still requires manual checks.
 
 Check edited scripts with `node --check src/streams.js` or `bash -n download-streams.sh`, substituting the relevant filename. For a manual scrape, verify `TARGET_URL`, supply a valid root-level `cookie.json`, and run `npm start` against an authorized course. Compare lesson counts and titles with the course menu. Confirm a known video lesson has a nonempty `streams` array.
 
@@ -34,7 +34,7 @@ Follow the history’s imperative commit subjects, such as “Set Puppeteer to r
 
 ### Issue tracker
 
-Track issues and specs in GitHub Issues for `xyztomi/skool-skrap`. See `docs/agents/issue-tracker.md`.
+Before starting a ticket, reviewing a change or merging a PR, follow [GitHub Flow](docs/agents/issue-tracker.md) for branch creation, review scope and cleanup.
 
 ### Triage labels
 

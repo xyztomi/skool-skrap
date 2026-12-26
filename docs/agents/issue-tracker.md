@@ -14,3 +14,38 @@ Use `gh` from the repository root. Before filing the first issue in a session, r
   `gh issue close <n>`.
 
 **PRs as a request surface: no.**
+
+## GitHub Flow
+
+Use issues for work requests and PRs for delivery. The v2 rewrite continues on
+`main` through small, short-lived branches.
+
+1. Start with a clean worktree. Fetch and fast-forward `main` to `origin/main`.
+   Confirm the tips match. Create one branch per issue before editing, for
+   example `git switch -c feat/3-course-outline`. Use `chore/<topic>` for maintenance.
+2. Commit the change on that branch. Fetch `origin/main` again. If it advanced,
+   integrate the new base before reviewing. Capture the full commit IDs with
+   `git rev-parse origin/main HEAD`. Review both `git log <base>..<head> --oneline`
+   and `git diff <base>...<head>` against the ticket. Resolve unrelated changes
+   before publishing. Repeat review after fixes.
+3. Run `npm test` locally on the final revision. Record results and any manual
+   checks in the PR. GitHub runs only the range and Firefox package checks.
+4. Open the PR against `main`. Include `Closes #<issue>` for a resolved ticket.
+   Add exactly one plain line to the PR body, replacing both placeholders
+   with the full commit IDs recorded during review.
+
+   ```text
+   Reviewed range: <base>...<head>
+   ```
+
+5. Before merging, verify the live PR with
+   `gh api repos/xyztomi/skool-skrap/pulls/<number> | node .github/check-review.js`.
+   The line records the reviewer's scope. It cannot prove that review happened.
+   If either commit changed, review and test the updated branch, then replace
+   the line. Explain the resolution on the issue and check the PR's closing
+   references. For an authorized merge use
+   `gh pr merge <number> --auto --merge --match-head-commit <head>`.
+6. Verify the merge and automatic issue closure. GitHub deletes the merged
+   remote branch. Switch to `main`, fast-forward, fetch with `--prune` and
+   delete only the completed local branch with `git branch -d <branch>` after
+   confirming its tip is an ancestor of `main`. Preserve any unmerged work.

@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { extensionOrigin, startTerminal } from './testTerminal'
 
-test('popup recognizes classroom and course fixtures without reading unrelated tabs', async t => {
+test('popup previews fixtures and sends only the confirmed lesson to the terminal', { timeout: 15000 }, async t => {
   const browser = await chromium.launch()
   t.after(() => browser.close())
   const page = await browser.newPage()
@@ -18,8 +19,7 @@ test('popup recognizes classroom and course fixtures without reading unrelated t
     // Mock the Firefox popup API, running the serialized function in the fixture.
     await page.addScriptTag({ content: `
       window.fetch = async (url, options) => {
-        await window.capture(JSON.stringify({ url, ...options }))
-        return { ok: true, status: 204 }
+        return { status: await window.deliver(JSON.stringify({ url, ...options })) }
       }
       window.browser = {
         tabs: { query: async () => [{ url: location.href, id: 1 }] },
@@ -32,7 +32,18 @@ test('popup recognizes classroom and course fixtures without reading unrelated t
     return page.locator('h1').innerText()
   }
   const requests: string[] = []
-  await page.exposeFunction('capture', (body: string) => requests.push(body))
+  const { code, port, key, nextLine } = await startTerminal(t)
+  const endpoint = 'http://127.0.0.1:' + port + '/share'
+  // Simulate Firefox's extension origin while delivering the actual popup request.
+  await page.exposeFunction('deliver', async (raw: string) => {
+    requests.push(raw)
+    const { url, headers, method, body } = JSON.parse(raw)
+    assert.equal(url, endpoint)
+    const response = await fetch(endpoint, {
+      method, body, headers: { ...headers, origin: extensionOrigin }, redirect: 'error'
+    })
+    return response.status
+  })
   const links = `
     <a href="/demo/classroom/abc">One</a>
     <a href="/demo/classroom/abc/?md=2">Duplicate</a>
@@ -77,7 +88,6 @@ test('popup recognizes classroom and course fixtures without reading unrelated t
     <input hidden type=password value="password">
     <a href="?md=example">First<br>lesson</a>`)
   await page.evaluate(() => { document.cookie = 'session=private' })
-  const code = 'personal:45678:' + 'a'.repeat(32)
   const input = page.getByLabel('Pairing code')
   await input.fill(code, { timeout: 1500 })
   const send = page.getByRole('button', { name: 'Send to personal' })
@@ -93,15 +103,22 @@ test('popup recognizes classroom and course fixtures without reading unrelated t
   assert.deepEqual(requests, [])
   await page.evaluate(() => history.replaceState(null, '', '?md=example&token=private#secret'))
   await page.getByText('Check again', { exact: true }).click()
+  await input.fill(code.replace('personal:', 'other:'))
+  await page.getByRole('button', { name: 'Send to other' }).click()
+  await page.getByText(/Could not confirm delivery/).waitFor({ timeout: 1500 })
+  assert.equal(requests.length, 1)
   await input.fill(code)
   await send.click()
   await page.getByText('Sent to personal').waitFor({ timeout: 1500 })
-  assert.equal(requests.length, 1)
-  const request = JSON.parse(requests[0])
-  assert.equal(request.url, 'http://127.0.0.1:45678/share')
+  assert.equal(requests.length, 2)
+  assert.match(await nextLine(), /Firefox/)
+  assert.match(await nextLine(), /reconnect/)
+  assert.match(await nextLine(), /personal.*demo.*Intro.*abc.*First lesson.*example/)
+  const request = JSON.parse(requests[1])
+  assert.equal(request.url, endpoint)
   assert.equal(request.credentials, 'omit')
-  assert.equal(request.headers.authorization, 'Bearer ' + 'a'.repeat(32))
-  assert.doesNotMatch(requests[0], /private|secret|password|session/)
+  assert.equal(request.headers.authorization, 'Bearer ' + key)
+  assert.doesNotMatch(requests.join(''), /private|secret|password|session/)
   assert.deepEqual(JSON.parse(request.body), {
     profile: 'personal', origin: 'https://www.skool.com', community: 'demo',
     course: 'abc', lesson: 'example', courseTitle: 'Intro', lessonTitle: 'First lesson', estimated: false
