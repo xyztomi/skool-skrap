@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Skool Classroom Companion</title>
+<style>
+  body { width: 310px; margin: 0; padding: 20px; font: 14px/1.5 system-ui; color: #182e31; background: #f5faf9 }
+  header { font-size: 11px; letter-spacing: .14em; font-weight: 750; color: #12685f }
+  h1 { font-size: 21px; margin: 12px 0 6px }
+  p { white-space: pre-line; margin: 0 0 16px; overflow-wrap: anywhere }
+  button { border: 0; border-radius: 7px; background: #12685f; color: white; padding: 9px 16px; font: inherit; cursor: pointer }
+  small { margin-left: 12px; color: #456563 }
+  fieldset input { display: block; box-sizing: border-box; width: 100%; padding: 8px; margin: 5px 0 10px }
+  button:disabled { opacity: .55; cursor: default }
+  #cancel { background: transparent; color: #12685f }
+  #source, #status { display: block; overflow-wrap: anywhere; margin-bottom: 10px }
+</style>
+<header>SKOOL · COMPANION</header>
+<main aria-live="polite">
+  <h1>Checking this tab…</h1>
+  <p></p>
+  <code id="source"></code>
+</main>
+<button type="button">Check again</button><small>Local only</small>
+<fieldset hidden style="margin:16px 0 0;border:0;padding:0">
+  <label>Pairing code<input autocomplete="off" spellcheck="false" placeholder="From npm run share -- personal"></label>
+  <button id="send" disabled>Send</button>
+  <button id="cancel">Cancel</button>
+</fieldset>
+<output id="status"></output>
+<script src="popup.js"></script>
+</html>
