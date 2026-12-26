@@ -10,6 +10,15 @@ const page = {
   courseTitle: 'Introduction', lessonTitle: 'First lesson', estimated: true
 }
 
+function sharePage(port: string) {
+  return (token: string, profile: string, fields = {}) =>
+    fetch('http://127.0.0.1:' + port + '/share', {
+      method: 'POST',
+      headers: { origin: extensionOrigin, 'content-type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify({ ...page, profile, ...fields })
+    })
+}
+
 test('one pairing accepts only the named profile and prints the selected lesson', { timeout: 5000 }, async t => {
   const { terminal, nextLine, profile, port, key } = await startTerminal(t)
   assert.equal(profile, 'personal')
@@ -70,12 +79,7 @@ test('keyboard profile selection survives a restart', { timeout: 5000 }, async t
 test('shares stay private across switches and restart', { timeout: 5000 }, async t => {
   const home = temporaryHome(t)
   const { terminal, nextLine, key, port, diagnostics } = await startTerminal(t, home)
-  const send = (token: string, profile: string, fields = {}) =>
-    fetch('http://127.0.0.1:' + port + '/share', {
-      method: 'POST',
-      headers: { origin: extensionOrigin, 'content-type': 'application/json', authorization: 'Bearer ' + token },
-      body: JSON.stringify({ ...page, profile, ...fields })
-    })
+  const send = sharePage(port)
   async function reconnect() {
     terminal.stdin.write('r\n')
     const token = (await nextLine()).split(':')[2]
@@ -105,7 +109,10 @@ test('shares stay private across switches and restart', { timeout: 5000 }, async
   await closed
   assert.doesNotMatch(diagnostics(), /secret-marker|Training|First lesson/)
   const stored = readFileSync(join(home, '.skool-skrap', 'library.sqlite'))
-  for (const secret of ['secret-marker', key, stale, workKey]) assert.equal(stored.includes(secret), false)
+  for (const secret of ['secret-marker', key, stale, workKey]) {
+    assert.equal(stored.includes(secret), false)
+    assert.equal(diagnostics().includes(secret), false)
+  }
   const restarted = await startTerminal(t, home, [])
   await restarted.nextLine()
   await restarted.nextLine()
@@ -125,14 +132,10 @@ test('disconnect revokes the code and leaves local videos intact', { timeout: 50
   await nextLine()
   terminal.stdin.write('d\n')
   assert.match(await nextLine(), /Disconnected personal.*r to reconnect.*Firefox/)
-  const send = (token: string) => fetch('http://127.0.0.1:' + port + '/share', {
-    method: 'POST',
-    headers: { origin: extensionOrigin, 'content-type': 'application/json', authorization: 'Bearer ' + token },
-    body: JSON.stringify({ ...page, profile: 'personal' })
-  })
-  assert.equal((await send(key)).status, 403)
+  const send = sharePage(port)
+  assert.equal((await send(key, 'personal')).status, 403)
   terminal.stdin.write('r\n')
   const fresh = (await nextLine()).split(':')[2]
-  assert.equal((await send(fresh)).status, 204)
+  assert.equal((await send(fresh, 'personal')).status, 204)
   assert.equal(readFileSync(video, 'utf8'), 'saved')
 })
