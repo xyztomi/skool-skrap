@@ -53,7 +53,10 @@ The count may include locked courses or omit content that has not loaded yet. De
 ### Test the companion locally
 
 Use Node.js 24 or newer. Run `npm ci` and `npx playwright install chromium` once.
-Run `npm run test:companion` for popup checks or `npm test` for the full suite.
+Run `npm run test:companion` for popup checks, `npm run test:share` for the
+sharing terminal or `npm test` for the full suite. The terminal tests need
+loopback access. On macOS and Linux, install Python 3 for the pseudo-terminal
+check that verifies screen and scrollback clearing. Windows skips that check.
 The popup and classroom run in separate isolated documents. Only the delivery
 test starts the terminal receiver in the popup suite.
 

@@ -10,6 +10,7 @@
     "demo:media": "npm run build --silent && node .build/mediaDemo.js",
     "test:media": "npm run build --silent && node --test .build/media.test.js",
     "media": "npm run build --silent && node .build/media.js",
+    "test:share": "npm run build --silent && node --test .build/share.test.js",
     "test:companion": "npm run build --silent && node --test .build/companion.test.js",
     "build": "tsc -p v2",
     "share": "npm run build --silent && node .build/share.js",
