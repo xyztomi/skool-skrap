@@ -13,10 +13,13 @@ function inspectClassroom() {
     origin: location.origin, community, course, lesson: lessonId,
     courseTitle: null, lessonTitle: null, estimated: false
   }
+  function detected(heading, detail) {
+    return { heading, detail, page }
+  }
   const visible = element => element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
     element.getClientRects().length > 0
   if (Array.from(document.querySelectorAll('input[type=password]')).some(visible)) {
-    return ['Sign-in required', 'Sign in through Firefox, then reopen the classroom.']
+    return { heading: 'Sign-in required', detail: 'Sign in through Firefox, then reopen the classroom.' }
   }
   if (match[2]) {
     const heading = Array.from(document.querySelectorAll('[class*="CourseMenuTopTitleText" i]'))
@@ -48,16 +51,24 @@ function inspectClassroom() {
       if (!/^(Classroom|About|Community|Members|Calendar|Map|Leaderboards)$/i.test(candidate) &&
           candidate !== lesson && candidate.length <= 140) title = candidate
     }
-    if (title || lessonLinks.length || lesson) {
-      const detail = [community, title?.slice(0, 140)]
-      if (lesson) detail.push('Lesson · ' + lesson.slice(0, 180))
-      page.courseTitle = title?.slice(0, 140) || null
-      page.lessonTitle = lesson ? lesson.slice(0, 180) : null
-      page.estimated = Boolean((title && !heading) || (lesson && !selected?.innerText.trim()))
-      if (page.estimated) detail.push('Estimated titles')
-      return ['Course detected', detail.filter(Boolean).join('\n'), page]
+    function displayTitle(value, limit) {
+      if (!value) return null
+      const text = value.trim().replace(/\s+/g, ' ')
+      // A line near the progress indicator can be a URL or credential label.
+      if (/https?:|[?&#]\w+=|(?:token|password|cookie|session|authorization)\s*[:=]|bearer\s|[\w-]{40,}/i.test(text)) return null
+      if (/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(text)) return null
+      return text.slice(0, limit) || null
     }
-    if (hasLesson) return ['Lesson URL detected', 'Could not confirm the course title. Check again after the lesson loads.', page]
+    page.courseTitle = displayTitle(title, 140)
+    page.lessonTitle = displayTitle(lesson, 180)
+    if (page.courseTitle || lessonLinks.length || page.lessonTitle) {
+      const detail = [community, page.courseTitle]
+      if (page.lessonTitle) detail.push('Lesson · ' + page.lessonTitle)
+      page.estimated = Boolean((page.courseTitle && !heading) || (page.lessonTitle && !selected?.innerText.trim()))
+      if (page.estimated) detail.push('Estimated titles')
+      return detected('Course detected', detail.filter(Boolean).join('\n'))
+    }
+    if (hasLesson) return detected('Lesson URL detected', 'Could not confirm the course title. Check again after the lesson loads.')
   } else {
     const paths = new Set()
     for (const link of document.links) {
@@ -66,8 +77,8 @@ function inspectClassroom() {
         paths.add(link.pathname.replace(/\/$/, ''))
       }
     }
-    if (paths.size) return ['Classroom detected', community + ' · ' + paths.size +
-      (paths.size === 1 ? ' visible course link' : ' visible course links'), page]
+    if (paths.size) return detected('Classroom detected', community + ' · ' + paths.size +
+      (paths.size === 1 ? ' visible course link' : ' visible course links'))
 
     // Some classrooms navigate from clickable tiles without exposing a course URL.
     // Keep these separate from confirmed links and never click a tile to test it.
@@ -98,13 +109,13 @@ function inspectClassroom() {
         cards.delete(parent)
       }
     }
-    if (cards.size) return ['Classroom detected', community + ' · ' + cards.size +
+    if (cards.size) return detected('Classroom detected', community + ' · ' + cards.size +
       (cards.size === 1 ? ' possible course card' : ' possible course cards') +
-      '. Open a course to check its title.', page]
-    if (classroomNav) return ['Classroom detected',
-      community + ' · Course count unavailable. Open a course to check its title.', page]
+      '. Open a course to check its title.')
+    if (classroomNav) return detected('Classroom detected',
+      community + ' · Course count unavailable. Open a course to check its title.')
   }
-  return ['Page unverified', 'No course title or course links found. Wait for the page to load or open a course.']
+  return { heading: 'Page unverified', detail: 'No course title or course links found. Wait for the page to load or open a course.' }
 }
 
 const button = document.querySelector('button')
@@ -121,7 +132,7 @@ function pairing() {
   }
 }
 
-function destination() {
+function updatePairingControls() {
   const pair = pairing()
   send.disabled = !pair
   send.textContent = pair ? 'Send to ' + pair.profile : 'Send'
@@ -142,16 +153,22 @@ async function check() {
   button.disabled = true
   panel.hidden = true
   input.value = ''
-  destination()
+  updatePairingControls()
   let message
   try {
-    message = await inspect() || ['Open a Skool classroom', 'Go to a classroom or course on www.skool.com, then click the extension.']
+    message = await inspect() || {
+      heading: 'Open a Skool classroom',
+      detail: 'Go to a classroom or course on www.skool.com, then click the extension.'
+    }
   } catch {
-    message = ['Unable to check this tab', 'Reopen the extension on the classroom tab and allow access if Firefox asks.']
+    message = {
+      heading: 'Unable to check this tab',
+      detail: 'Reopen the extension on the classroom tab and allow access if Firefox asks.'
+    }
   }
-  document.querySelector('h1').textContent = message[0]
-  document.querySelector('p').textContent = message[1]
-  preview = message[2]
+  document.querySelector('h1').textContent = message.heading
+  document.querySelector('p').textContent = message.detail
+  preview = message.page
   document.querySelector('#source').textContent = preview ?
     [preview.community, 'classroom', preview.course].filter(Boolean).join('/') +
       (preview.lesson ? '?md=' + preview.lesson : '') : ''
@@ -165,7 +182,7 @@ send.addEventListener('click', async () => {
   panel.disabled = button.disabled = true
   try {
     const current = await inspect()
-    if (JSON.stringify(current?.[2]) !== JSON.stringify(preview)) {
+    if (JSON.stringify(current?.page) !== JSON.stringify(preview)) {
       await check()
       statusText.textContent = 'Page changed. Review the new page before sending.'
       return
@@ -188,10 +205,10 @@ send.addEventListener('click', async () => {
   }
 })
 
-input.addEventListener('input', destination)
+input.addEventListener('input', updatePairingControls)
 document.querySelector('#cancel').addEventListener('click', () => {
   input.value = ''
-  destination()
+  updatePairingControls()
   statusText.textContent = 'Cancelled. Nothing sent.'
 })
 button.addEventListener('click', check)

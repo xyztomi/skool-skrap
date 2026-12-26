@@ -63,6 +63,8 @@ test('popup recognizes classroom and course fixtures without reading unrelated t
     </aside><main><h2>Example Lesson</h2></main>`
   assert.equal(await inspect(lessonUrl, course), 'Course detected')
   assert.equal(await page.locator('p').innerText(), 'demo\nExample Course\nLesson · Example Lesson\nEstimated titles')
+  await inspect(lessonUrl, course.replace('Example Course', 'https://example.org/?token=private'))
+  assert.doesNotMatch(await page.locator('p').innerText(), /private/)
   assert.equal(await inspect(lessonUrl, nav), 'Lesson URL detected')
   assert.equal(await inspect(lessonUrl, '<a href="?md=example">First lesson</a>'), 'Course detected')
   assert.match(await page.locator('p').innerText(), /Lesson · First lesson/)
@@ -73,7 +75,7 @@ test('popup recognizes classroom and course fixtures without reading unrelated t
   await inspect(lessonUrl + '&token=private#secret', `
     <div class="CourseMenuTopTitleText">Intro</div>
     <input hidden type=password value="password">
-    <a href="?md=example">First lesson</a>`)
+    <a href="?md=example">First<br>lesson</a>`)
   await page.evaluate(() => { document.cookie = 'session=private' })
   const code = 'personal:45678:' + 'a'.repeat(32)
   const input = page.getByLabel('Pairing code')
