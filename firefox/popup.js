@@ -39,13 +39,22 @@ function inspectClassroom() {
     }
 
     // Prefer the sidebar over next/previous links in the lesson body.
-    const menus = candidates(document, 'aside, nav, [role="navigation"], [class*="CourseMenuWrapper"]')
-    const menu = menus.find(node => candidates(node, sectionSelector + ', ' + rowSelector).length) ||
-      menus.find(node => candidates(node, 'a[href]').some(lessonLink)) || document
+    const menuSelector = 'aside, nav, [role="navigation"], [class*="CourseMenuWrapper"]'
+    const explicit = candidates(document, sectionSelector + ', ' + rowSelector)
+    function findMenu() {
+      if (!explicit.length) {
+        return candidates(document, menuSelector).find(node => candidates(node, 'a[href]').some(lessonLink)) ||
+          document.body
+      }
+      let root = explicit[0].parentElement
+      while (!root.contains(explicit.at(-1))) root = root.parentElement
+      return root.closest(menuSelector) || root
+    }
+    const menu = findMenu()
     const busy = '[aria-busy="true"], [role="progressbar"]:not([aria-valuenow])'
     const outline = {
       entries: [],
-      loading: Boolean(menu.matches?.(busy) || candidates(menu, busy).length)
+      loading: Boolean(menu.matches(busy) || candidates(menu, busy).length)
     }
     const sections = new Map()
     const lessons = new Map()
@@ -78,6 +87,8 @@ function inspectClassroom() {
     for (const node of candidates(menu, sectionSelector + ', ' + rowSelector + ', a[href]')) {
       if (node.parentElement.closest(rowSelector)) continue
       const container = node.parentElement.closest(sectionSelector)
+      if (explicit.length && !container && node.matches('a') && !node.matches(rowSelector) &&
+          node.closest(menuSelector) !== menu.closest(menuSelector)) continue
       const parent = sections.get(container)
       if (container && (!parent || parent.collapsed)) continue
       const entries = parent ? parent.children : outline.entries

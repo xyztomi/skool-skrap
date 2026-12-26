@@ -131,6 +131,11 @@ test('popup previews fixtures and sends only the confirmed lesson to the termina
   assert.match(await page.locator('p').innerText(), /Lesson · Selected/)
   assert.match(await outline.innerText(), /Later · Collapsed/)
   assert.doesNotMatch(await outline.innerText(), /Loading|Hidden|Closed/)
+  await inspect(lessonUrl, `
+    <nav><a href="?md=next">Next lesson</a></nav>
+    <div><div data-rbd-draggable-id="module-8"><a href="?md=example">Current</a></div>
+      <div data-rbd-draggable-id="module-9"><a href="?md=next">Final</a></div></div>`)
+  assert.deepEqual(await rows.allInnerTexts(), ['Current\nexample', 'Final\nnext'])
   assert.equal(await inspect(lessonUrl, '<input type=password>'), 'Sign-in required')
   assert.equal(await inspect(classroom, '<input type=password>'), 'Sign-in required')
   assert.equal(await inspect('https://example.org/demo/classroom', links), 'Open a Skool classroom')
