@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { createInterface } from 'node:readline'
+import { openLibrary, type SharedPage } from './library'
 import { validProfile } from './profile'
 
 function identifier(value: unknown) {
@@ -12,7 +13,7 @@ function title(value: unknown, limit: number) {
     value.length <= limit && !/[\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]/u.test(value))
 }
 
-function selection(body: string, profile: string) {
+function selection(body: string, profile: string): SharedPage | null {
   const data = JSON.parse(body)
   const { origin, community, course, lesson, courseTitle, lessonTitle, estimated } = data
   if (Object.keys(data).length !== 8 || data.profile !== profile ||
@@ -21,6 +22,11 @@ function selection(body: string, profile: string) {
       !title(courseTitle, 140) || !title(lessonTitle, 180) || typeof estimated !== 'boolean' ||
       (!course && (courseTitle || lesson)) || (!lesson && lessonTitle)) return null
 
+  return { origin, community, course, lesson, courseTitle, lessonTitle, estimated }
+}
+
+function summary(profile: string, page: SharedPage) {
+  const { community, course, lesson, courseTitle, lessonTitle, estimated } = page
   const describe = (name: string | null, id: string | null) =>
     id ? (name || 'title unconfirmed') + ' [' + id + ']' : 'none selected'
   return [
@@ -30,7 +36,11 @@ function selection(body: string, profile: string) {
   ].join(' · ')
 }
 
-function listen(profile: string) {
+function listen(requested?: string) {
+  const library = openLibrary()
+  let profile = requested ?? library.selected() ?? 'personal'
+  library.select(profile)
+  const help = 'Enter create NAME, list, switch NAME, d to disconnect, r to reconnect or q to quit.'
   let key = ''
   const server = createServer({ requestTimeout: 5000 }, async (request, response) => {
     const { origin, host, authorization } = request.headers
@@ -53,15 +63,26 @@ function listen(profile: string) {
     try {
       let body = ''
       for await (const chunk of request.setEncoding('utf8')) body += chunk
-      const summary = selection(body, profile)
-      if (!summary || !key || authorization !== 'Bearer ' + key) return reject()
+      const page = selection(body, profile)
+      if (!page || !key || authorization !== 'Bearer ' + key) return reject()
       key = ''
-      console.log(summary)
+      try {
+        library.save(profile, page)
+      } catch {
+        console.error('Cannot save page. Check local storage and enter r to reconnect.')
+        response.writeHead(500).end()
+        return
+      }
+      console.log(summary(profile, page))
       response.writeHead(204).end()
     } catch {
       reject()
     }
   })
+
+  function showPages() {
+    for (const page of library.pages(profile)) console.log(summary(profile, page))
+  }
 
   function pair() {
     const address = server.address()
@@ -69,7 +90,7 @@ function listen(profile: string) {
     key = randomBytes(16).toString('hex')
     console.log([profile, address.port, key].join(':'))
     console.log('Paste the code into the Firefox companion. Reopen or reload the add-on if unavailable.')
-    console.log('Enter r to reconnect or q to cancel and quit.')
+    console.log(help)
   }
 
   server.on('error', () => {
@@ -78,22 +99,73 @@ function listen(profile: string) {
   })
   server.listen(0, '127.0.0.1', () => {
     const input = createInterface({ input: process.stdin, output: process.stdout })
+    function handleCommand(line: string) {
+      const command = line.trim()
+      if (command === 'd') {
+        key = ''
+        console.log('Disconnected ' + profile + '. Enter r to reconnect and paste the new code in Firefox.')
+        return
+      }
+      if (command === 'r') return pair()
+      if (command === 'q') return input.close()
+      const [action, name, ...rest] = command.split(/\s+/)
+      const names = library.names()
+      if (command === 'list') {
+        console.log('Profiles: ' + names.map(n => n === profile ? '*' + n : n).join(', '))
+        return
+      }
+      if (!name || !validProfile(name) || rest.length || !['create', 'switch'].includes(action)) {
+        console.log(help)
+        return
+      }
+      if (action === 'switch' && !names.includes(name)) return console.log('Unknown profile.')
+      if (action === 'create' && names.includes(name)) return console.log('Profile already exists.')
+      key = ''
+      library.select(name)
+      profile = name
+      if (process.stdout.isTTY) process.stdout.write('\x1b[2J\x1b[3J\x1b[H')
+      console.log('Selected ' + profile + '. ' + help)
+      showPages()
+    }
+
+    function storageFailure() {
+      console.error('Cannot access local library. Check storage and restart.')
+      process.exitCode = 1
+      input.close()
+    }
+
     input.on('line', line => {
-      if (line.trim() === 'r') pair()
-      if (line.trim() === 'q') input.close()
+      try {
+        handleCommand(line)
+      } catch {
+        storageFailure()
+      }
     })
     input.on('close', () => {
       key = ''
+      library.close()
       server.close()
       server.closeAllConnections()
       process.stdin.destroy()
     })
     pair()
+    try {
+      showPages()
+    } catch {
+      storageFailure()
+    }
   })
 }
 
 const [profile, ...extra] = process.argv.slice(2)
-if (!profile || !validProfile(profile) || extra.length) {
-  console.error('Use npm run share -- <lowercase-profile>')
+if ((profile !== undefined && !validProfile(profile)) || extra.length) {
+  console.error('Use npm run share [-- lowercase-profile]')
   process.exitCode = 2
-} else listen(profile)
+} else {
+  try {
+    listen(profile)
+  } catch {
+    console.error('Cannot open local library. Check storage permissions.')
+    process.exitCode = 1
+  }
+}

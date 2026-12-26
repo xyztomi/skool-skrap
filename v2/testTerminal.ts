@@ -1,12 +1,21 @@
 import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 
 export const extensionOrigin = 'moz-extension://12345678-abcd-1234-abcd-123456789abc'
 
-export async function startTerminal(t: TestContext) {
-  const terminal = spawn(process.execPath, ['.build/share.js', 'personal'])
+export function temporaryHome(t: TestContext) {
+  const home = mkdtempSync(join(tmpdir(), 'share-'))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  return home
+}
+
+export async function startTerminal(t: TestContext, home = temporaryHome(t), args = ['personal']) {
+  const terminal = spawn(process.execPath, ['.build/share.js', ...args], { env: { ...process.env, HOME: home } })
   t.after(() => { terminal.kill() })
   let errors = ''
   terminal.stderr.on('data', chunk => { errors += chunk })
@@ -23,5 +32,5 @@ export async function startTerminal(t: TestContext) {
   }, 3000)
   const code = await nextLine().finally(() => clearTimeout(startup))
   const [profile, port, key] = code.split(':')
-  return { terminal, nextLine, code, profile, port, key }
+  return { diagnostics: () => errors, terminal, nextLine, code, profile, port, key }
 }
