@@ -1,8 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { createInterface } from 'node:readline'
+import { extensionOrigin, startTerminal } from './testTerminal'
 
 const page = {
   origin: 'https://www.skool.com', community: 'demo', course: 'abc', lesson: 'xyz',
@@ -10,21 +9,10 @@ const page = {
 }
 
 test('one pairing accepts only the named profile and prints the selected lesson', { timeout: 5000 }, async t => {
-  const terminal = spawn(process.execPath, ['.build/share.js', 'personal'])
-  t.after(() => { terminal.kill() })
-  terminal.stderr.pipe(process.stderr)
-  const lines = createInterface({ input: terminal.stdout })
-  const outputLines = lines[Symbol.asyncIterator]()
-  async function nextLine() {
-    const result = await outputLines.next()
-    assert.ok(!result.done, 'Terminal closed unexpectedly')
-    return result.value
-  }
-  const line = await nextLine()
-  const [profile, port, key] = line.split(':')
+  const { terminal, nextLine, profile, port, key } = await startTerminal(t)
   assert.equal(profile, 'personal')
   const url = 'http://127.0.0.1:' + port + '/share'
-  const send = (body: object, token = key, origin = 'moz-extension://12345678-abcd-1234-abcd-123456789abc') =>
+  const send = (body: object, token = key, origin = extensionOrigin) =>
     fetch(url, {
       method: 'POST',
       headers: { origin, 'content-type': 'application/json', authorization: 'Bearer ' + token },
@@ -37,9 +25,8 @@ test('one pairing accepts only the named profile and prints the selected lesson'
   ]) assert.equal((await send({ ...selection, ...invalid })).ok, false)
   assert.equal((await send(selection, 'wrong')).ok, false)
   assert.equal((await send(selection, key, 'https://example.org')).ok, false)
-  const origin = 'moz-extension://12345678-abcd-1234-abcd-123456789abc'
-  const preflight = await fetch(url, { method: 'OPTIONS', headers: { origin } })
-  assert.equal(preflight.headers.get('access-control-allow-origin'), origin)
+  const preflight = await fetch(url, { method: 'OPTIONS', headers: { origin: extensionOrigin } })
+  assert.equal(preflight.headers.get('access-control-allow-origin'), extensionOrigin)
   assert.match(await nextLine(), /Firefox/)
   assert.match(await nextLine(), /reconnect/)
   assert.equal((await send(selection)).status, 204)
