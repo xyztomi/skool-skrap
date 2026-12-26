@@ -24,7 +24,20 @@ In Firefox 142 or newer, open `about:debugging#/runtime/this-firefox`, click **L
 
 Open a classroom in your signed-in Firefox profile. From the extensions menu, choose **Skool Classroom Companion**. The popup checks the active page on demand and counts distinct visible course links for that community. When links are absent, the popup uses classroom navigation and visible covers to estimate possible course cards. Open a course to check its title. Use **Check again** after loading finishes.
 
-The count may include locked courses or omit content that has not loaded yet. Detection confirms page structure only. The extension does not access cookies, persist data, or communicate with the CLI. The automated popup test uses simulated Firefox APIs on local fixtures.
+The count may include locked courses or omit content that has not loaded yet. Detection confirms page structure only. It cannot establish sign-in or download permission.
+
+### Share a page with the terminal
+
+Use Node.js 24 or newer and run `npm ci` once. To check pairing manually with an authorized lesson, follow these steps.
+
+1. Run `npm run share -- personal` and copy the entire code beginning with `personal:`. Use your own lowercase profile name as needed. This name identifies the receiving terminal. Firefox still manages sign-in, so check that you opened the intended Firefox profile.
+2. Open a lesson in Firefox and open the companion. Paste the code. Verify the community, course, lesson, source identifiers and **Send to personal** button. Choose **Cancel** and check that nothing appeared in the terminal.
+3. Paste the code again and choose **Send to personal**. Compare the terminal summary with the active lesson. Titles inferred from page layout are estimates. Missing titles remain unconfirmed. A classroom alone has no selected course or lesson.
+4. Type `r` and press Enter for a fresh code. The previous code should fail. Type `q` and press Enter to cancel and disconnect. If the popup is missing, reload the temporary add-on as described above. If delivery fails, check the terminal, restart it if necessary and paste a fresh code.
+
+The receiver listens on a random IPv4 loopback port. The code contains the profile, port and a random one-use key. Keep it private and only paste codes from your own terminal. The popup sends a JSON POST to `127.0.0.1` only after Send and a fresh page check. The receiver checks the Firefox extension origin format, key, profile and Skool page fields. The key authorizes the exchange. An extension origin alone cannot identify this add-on.
+
+Only the profile, Skool origin, community slug, course and lesson IDs, detected titles and estimate flag go in the body. The popup omits credentials and never forwards the full URL, cookies, passwords or Skool session tokens. No selection is persisted. Automated tests use local fixtures and simulated Firefox APIs.
 
 ## V2 session proof of concept
 

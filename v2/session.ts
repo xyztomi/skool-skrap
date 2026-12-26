@@ -1,9 +1,10 @@
+import { validProfile } from './profile'
 import { mkdir, lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium, type Page, type Response } from 'playwright'
 
 export function profilePath(root: string, name: string) {
-  if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(name)) {
+  if (!validProfile(name)) {
     throw new Error('Use a lowercase profile name with letters, digits, hyphens or underscores.')
   }
   return join(root, name)

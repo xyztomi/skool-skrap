@@ -6,8 +6,9 @@
   "scripts": {
     "start": "node main.js",
     "scrape": "node main.js",
-    "test": "npm run build --silent && node --test .build/session.test.js .build/companion.test.js",
+    "test": "npm run build --silent && node --test .build/session.test.js .build/companion.test.js .build/share.test.js",
     "build": "tsc -p v2",
+    "share": "npm run build --silent && node .build/share.js",
     "session": "npm run build --silent && node .build/cli.js",
     "package:firefox": "cd firefox && zip -q -FS ../skool-companion.zip manifest.json popup.html popup.js"
   },

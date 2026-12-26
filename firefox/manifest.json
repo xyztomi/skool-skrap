@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Skool Classroom Companion",
-  "description": "Check the visible Skool classroom or course when you open this popup.",
-  "version": "0.1.2",
+  "description": "Preview the active Skool page and send it to a paired local terminal on request.",
+  "version": "0.2.0",
   "permissions": ["activeTab", "scripting"],
   "action": {
     "default_title": "Check Skool classroom",

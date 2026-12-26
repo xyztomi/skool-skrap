@@ -4,6 +4,15 @@ function inspectClassroom() {
   if (location.origin !== 'https://www.skool.com' || !match) return null
 
   const community = match[1]
+  const course = match[2] || null
+  const ids = new URLSearchParams(location.search).getAll('md')
+  const lessonId = ids[0] ?? null
+  if (location.username || location.password || ids.length > 1 || (!course && ids.length) ||
+      [community, course, lessonId].some(id => id !== null && !/^[\w-]{1,128}$/.test(id))) return null
+  const page = {
+    origin: location.origin, community, course, lesson: lessonId,
+    courseTitle: null, lessonTitle: null, estimated: false
+  }
   const visible = element => element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
     element.getClientRects().length > 0
   if (Array.from(document.querySelectorAll('input[type=password]')).some(visible)) {
@@ -11,10 +20,10 @@ function inspectClassroom() {
   }
   if (match[2]) {
     const heading = Array.from(document.querySelectorAll('[class*="CourseMenuTopTitleText" i]'))
-      .find(element => visible(element) && element.textContent.trim())
+      .find(element => visible(element) && element.innerText.trim())
     const lines = document.body.innerText.split(/\n+/)
       .map(line => line.trim().replace(/\s+/g, ' ')).filter(Boolean)
-    const hasLesson = Boolean(new URLSearchParams(location.search).get('md'))
+    const hasLesson = Boolean(lessonId)
     const lessonLinks = Array.from(document.links).filter(link =>
       link.origin === location.origin && link.pathname === location.pathname &&
       new URLSearchParams(link.search).get('md') && visible(link))
@@ -31,9 +40,9 @@ function inspectClassroom() {
       return false
     })
     const selected = lessonLinks.find(link =>
-      new URL(link.href).searchParams.get('md') === new URLSearchParams(location.search).get('md'))
+      new URL(link.href).searchParams.get('md') === lessonId)
     const lesson = selected?.innerText?.trim() || repeated
-    let title = heading?.textContent.trim()
+    let title = heading?.innerText.trim()
     if (!title && progress > 0 && (lesson || lessonLinks.length || (hasLesson && afterProgress.length >= 2))) {
       const candidate = lines[progress - 1]
       if (!/^(Classroom|About|Community|Members|Calendar|Map|Leaderboards)$/i.test(candidate) &&
@@ -42,9 +51,13 @@ function inspectClassroom() {
     if (title || lessonLinks.length || lesson) {
       const detail = [community, title?.slice(0, 140)]
       if (lesson) detail.push('Lesson · ' + lesson.slice(0, 180))
-      return ['Course detected', detail.filter(Boolean).join('\n')]
+      page.courseTitle = title?.slice(0, 140) || null
+      page.lessonTitle = lesson ? lesson.slice(0, 180) : null
+      page.estimated = Boolean((title && !heading) || (lesson && !selected?.innerText.trim()))
+      if (page.estimated) detail.push('Estimated titles')
+      return ['Course detected', detail.filter(Boolean).join('\n'), page]
     }
-    if (hasLesson) return ['Lesson URL detected', 'Could not confirm the course title. Check again after the lesson loads.']
+    if (hasLesson) return ['Lesson URL detected', 'Could not confirm the course title. Check again after the lesson loads.', page]
   } else {
     const paths = new Set()
     for (const link of document.links) {
@@ -54,7 +67,7 @@ function inspectClassroom() {
       }
     }
     if (paths.size) return ['Classroom detected', community + ' · ' + paths.size +
-      (paths.size === 1 ? ' visible course link' : ' visible course links')]
+      (paths.size === 1 ? ' visible course link' : ' visible course links'), page]
 
     // Some classrooms navigate from clickable tiles without exposing a course URL.
     // Keep these separate from confirmed links and never click a tile to test it.
@@ -87,34 +100,99 @@ function inspectClassroom() {
     }
     if (cards.size) return ['Classroom detected', community + ' · ' + cards.size +
       (cards.size === 1 ? ' possible course card' : ' possible course cards') +
-      '. Open a course to check its title.']
+      '. Open a course to check its title.', page]
     if (classroomNav) return ['Classroom detected',
-      community + ' · Course count unavailable. Open a course to check its title.']
+      community + ' · Course count unavailable. Open a course to check its title.', page]
   }
   return ['Page unverified', 'No course title or course links found. Wait for the page to load or open a course.']
 }
 
 const button = document.querySelector('button')
-async function check() {
-  button.disabled = true
-  let message = ['Open a Skool classroom', 'Go to a classroom or course on www.skool.com, then click the extension.']
-  try {
-    const [tab] = await browser.tabs.query({ active: true, currentWindow: true })
-    if (tab?.url?.startsWith('https://www.skool.com/')) {
-      const [frame] = await browser.scripting.executeScript({
-        target: { tabId: tab.id }, func: inspectClassroom
-      })
-      if (frame.error) throw frame.error
-      message = frame.result ?? message
-    }
-  } catch {
-    message = ['Unable to check this tab', 'Reopen the extension on the classroom tab and allow access if Firefox asks.']
-  } finally {
-    document.querySelector('h1').textContent = message[0]
-    document.querySelector('p').textContent = message[1]
-    button.disabled = false
+const panel = document.querySelector('fieldset')
+const input = document.querySelector('input')
+const send = document.querySelector('#send')
+const statusText = document.querySelector('#status')
+let preview
+
+function pairing() {
+  const match = /^([a-z0-9][a-z0-9_-]{0,39}):(\d{4,5}):([a-f0-9]{32})$/.exec(input.value.trim())
+  if (match && Number(match[2]) >= 1024 && Number(match[2]) <= 65535) {
+    return { profile: match[1], port: match[2], key: match[3] }
   }
 }
 
+function destination() {
+  const pair = pairing()
+  send.disabled = !pair
+  send.textContent = pair ? 'Send to ' + pair.profile : 'Send'
+  statusText.textContent = input.value && !pair ? 'Paste the full code from the terminal.' : ''
+}
+
+async function inspect() {
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true })
+  if (!tab?.url?.startsWith('https://www.skool.com/')) return
+  const [frame] = await browser.scripting.executeScript({
+    target: { tabId: tab.id }, func: inspectClassroom
+  })
+  if (frame.error) throw frame.error
+  return frame.result
+}
+
+async function check() {
+  button.disabled = true
+  panel.hidden = true
+  input.value = ''
+  destination()
+  let message
+  try {
+    message = await inspect() || ['Open a Skool classroom', 'Go to a classroom or course on www.skool.com, then click the extension.']
+  } catch {
+    message = ['Unable to check this tab', 'Reopen the extension on the classroom tab and allow access if Firefox asks.']
+  }
+  document.querySelector('h1').textContent = message[0]
+  document.querySelector('p').textContent = message[1]
+  preview = message[2]
+  document.querySelector('#source').textContent = preview ?
+    [preview.community, 'classroom', preview.course].filter(Boolean).join('/') +
+      (preview.lesson ? '?md=' + preview.lesson : '') : ''
+  panel.hidden = !preview
+  button.disabled = false
+}
+
+send.addEventListener('click', async () => {
+  const pair = pairing()
+  if (!pair || !preview) return
+  panel.disabled = button.disabled = true
+  try {
+    const current = await inspect()
+    if (JSON.stringify(current?.[2]) !== JSON.stringify(preview)) {
+      await check()
+      statusText.textContent = 'Page changed. Review the new page before sending.'
+      return
+    }
+    const response = await fetch('http://127.0.0.1:' + pair.port + '/share', {
+      method: 'POST', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+      signal: AbortSignal.timeout(5000),
+      headers: { authorization: 'Bearer ' + pair.key, 'content-type': 'application/json' },
+      body: JSON.stringify({ profile: pair.profile, ...preview })
+    })
+    if (response.status !== 204) throw Error()
+    statusText.textContent = 'Sent to ' + pair.profile
+  } catch {
+    statusText.textContent = 'Could not confirm delivery. Check the terminal. Enter r to reconnect or restart npm run share and paste a new code.'
+  } finally {
+    input.value = ''
+    send.disabled = true
+    send.textContent = 'Send'
+    panel.disabled = button.disabled = false
+  }
+})
+
+input.addEventListener('input', destination)
+document.querySelector('#cancel').addEventListener('click', () => {
+  input.value = ''
+  destination()
+  statusText.textContent = 'Cancelled. Nothing sent.'
+})
 button.addEventListener('click', check)
 check()
