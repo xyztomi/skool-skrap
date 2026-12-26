@@ -18,6 +18,23 @@ Automates collecting hidden lesson stream URLs from a Skool classroom page and d
 └── stream-links.json    # Generated output (ignored if absent)
 ```
 
+## Check one permitted video locally
+
+Use Node.js 24 or newer and run `npm ci`. Install yt-dlp and FFmpeg (including
+libx264 for conversion) on PATH. The full `npm test` suite also uses these tools
+with generated video and a loopback server.
+
+Run `npm run media -- "/path/to/existing folder"`. At the hidden prompt, paste
+one on-demand HTTP or HTTPS video URL you have permission to save and press Enter.
+For noninteractive use, pipe one URL line to standard input. Keep URLs out of
+command arguments and shell history. No Firefox pairing or Skool session is needed.
+
+The check requests the best available video and audio, copies compatible streams
+into MP4 and falls back to encoding if necessary. It decodes the result before
+saving `video.mp4`. Use a writable local folder that supports hard links and
+has room for both the download and the processed file. Existing files are never
+replaced.
+
 ## Firefox companion preview
 
 In Firefox 142 or newer, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and select `firefox/manifest.json` from this repository or the ZIP built by `npm run package:firefox`. Firefox removes the temporary add-on on restart.
