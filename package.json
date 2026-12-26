@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node main.js",
     "scrape": "node main.js",
-    "test": "npm run build --silent && node --test .build/session.test.js .build/companion.test.js .build/share.test.js",
+    "test": "npm run build --silent && node --test .build/session.test.js .build/companion.test.js .build/share.test.js .build/media.test.js",
+    "media": "npm run build --silent && node .build/media.js",
     "test:companion": "npm run build --silent && node --test .build/companion.test.js",
     "build": "tsc -p v2",
     "share": "npm run build --silent && node .build/share.js",
