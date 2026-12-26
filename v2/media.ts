@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, linkSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, linkSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 
@@ -10,10 +10,12 @@ function run(tool: string, args: string[], cwd: string, input?: string) {
 
 function prepareVideo(stage: string) {
   const files = readdirSync(stage)
-  if (files.length !== 1) return false
+  if (files.length < 1 || files.length > 2) return false
 
   const tracks = ['-map', '0:V:0', '-map', '0:a:0?']
-  const input = ['-xerror', '-protocol_whitelist', 'file', '-i', files[0], ...tracks]
+  const inputs = files.flatMap(file => ['-protocol_whitelist', 'file', '-i', file])
+  const splitTracks = ['-map', '0:V:0?', '-map', '1:V:0?', '-map', '0:a:0?', '-map', '1:a:0?']
+  const input = ['-xerror', ...inputs, ...(files.length === 1 ? tracks : splitTracks)]
   // Preserve the original streams when the MP4 container supports them.
   if (!run('ffmpeg', [...input, '-c', 'copy', 'ready.mp4'], stage)
     && !run('ffmpeg', [...input, '-y', '-c:v', 'libx264', '-crf', '17', '-c:a', 'aac', 'ready.mp4'], stage)) {
@@ -47,10 +49,24 @@ async function main() {
     return 'Choose an existing writable folder.'
   }
   try {
+    const probe = join(stage, 'probe')
+    const linked = join(stage, 'linked')
+    try {
+      writeFileSync(probe, '')
+      linkSync(probe, linked)
+      rmSync(linked)
+      rmSync(probe)
+    } catch {
+      return 'Choose a writable folder that supports hard links.'
+    }
+
+    // Only this process may invoke FFmpeg, with local files. Disable URL handoffs
+    // by pointing yt-dlp at the empty staging directory for its media tools.
     if (!run('yt-dlp', [
       '--ignore-config', '--no-playlist', '--playlist-items', '1',
       '--downloader', 'native', '--abort-on-unavailable-fragments',
-      '-f', 'bv*+ba/b', '--merge-output-format', 'mkv',
+      '--ffmpeg-location', '.', '--fixup', 'never', '--match-filters', '!is_live',
+      '-f', '(bv*+ba/b)[protocol~="^(https?|m3u8(_native)?|http_dash_segments)$"]',
       '-o', 'source.%(ext)s', '--batch-file', '-'
     ], stage, url.href + '\n')) return 'Transfer failed. Check the source and try again.'
 

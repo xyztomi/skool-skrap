@@ -13,7 +13,7 @@ function folder(t: TestContext) {
   return directory
 }
 
-async function check(directory: string, source: string, env = process.env) {
+async function runMediaCli(directory: string, source: string, env = process.env) {
   const child = spawn(process.execPath, ['.build/media.js', directory], { env })
   let output = ''
   child.stdout.on('data', chunk => { output += chunk })
@@ -23,25 +23,37 @@ async function check(directory: string, source: string, env = process.env) {
   return { status, output }
 }
 
-async function serve(t: TestContext, video?: Buffer) {
+async function serve(t: TestContext, video?: Buffer, dash?: string) {
+  const name = dash ? 'private.mpd' : 'private.mp4'
+  const assets = new Map<string, Buffer>()
+  if (dash) {
+    for (const file of readdirSync(dash)) assets.set('/' + file, readFileSync(join(dash, file)))
+  }
   const server = createServer((request, response) => {
-    response.writeHead(video ? 200 : 404, { 'Content-Type': 'video/mp4', 'Content-Length': video?.length ?? 0 })
-    response.end(video)
+    const path = request.url?.split('?')[0] ?? ''
+    const data = assets.get(path) ?? video
+    const type = path.endsWith('.mpd') ? 'application/dash+xml' : 'video/mp4'
+    response.writeHead(data ? 200 : 404, { 'Content-Type': type, 'Content-Length': data?.length ?? 0 })
+    response.end(data)
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => server.close())
   const address = server.address()
   assert.ok(address && typeof address === 'object')
-  return `http://127.0.0.1:${address.port}/private.mp4?token=secret`
+  return `http://127.0.0.1:${address.port}/${name}?token=secret`
+}
+
+function generateVideo(t: TestContext, name: string, options: string[] = []) {
+  const fixture = join(folder(t), name)
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=160x90:d=1', ...options, fixture])
+  return readFileSync(fixture)
 }
 
 test('save one MP4 that decodes offline without displaying the source', async t => {
   const directory = folder(t)
-  const fixture = join(folder(t), 'fixture.mp4')
-  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=160x90:d=1', fixture])
-  const video = readFileSync(fixture)
-  const result = await check(directory, await serve(t, video))
+  const video = generateVideo(t, 'fixture.mp4')
+  const result = await runMediaCli(directory, await serve(t, video))
   assert.equal(result.status, 0, result.output)
   assert.match(result.output, /Saved video.mp4/)
   assert.doesNotMatch(result.output, /private|secret|127\.0\.0\.1/)
@@ -52,14 +64,14 @@ test('save one MP4 that decodes offline without displaying the source', async t 
 
 test('explain missing tools before transfer', async t => {
   const directory = folder(t)
-  const result = await check(directory, 'http://127.0.0.1/private.mp4', { ...process.env, PATH: directory })
+  const result = await runMediaCli(directory, 'http://127.0.0.1/private.mp4', { ...process.env, PATH: directory })
   assert.equal(result.status, 1)
   assert.match(result.output, /Install yt-dlp/)
   assert.deepEqual(readdirSync(directory), [])
 })
 
 test('reject an inaccessible destination before contacting the source', async t => {
-  const result = await check(join(folder(t), 'missing'), 'http://127.0.0.1/private.mp4')
+  const result = await runMediaCli(join(folder(t), 'missing'), 'http://127.0.0.1/private.mp4')
   assert.equal(result.status, 1)
   assert.match(result.output, /writable folder/)
 })
@@ -68,14 +80,14 @@ test('leave an existing video untouched and explain the conflict', async t => {
   const directory = folder(t)
   const file = join(directory, 'video.mp4')
   writeFileSync(file, 'original')
-  const result = await check(directory, 'http://127.0.0.1:1/private.mp4')
+  const result = await runMediaCli(directory, 'http://127.0.0.1:1/private.mp4')
   assert.equal(result.status, 1)
   assert.match(result.output, /already exists/)
   assert.equal(readFileSync(file, 'utf8'), 'original')
 })
 
 test('reject embedded credentials without printing them', async t => {
-  const result = await check(folder(t), 'https://user:secret@127.0.0.1:1/private.mp4')
+  const result = await runMediaCli(folder(t), 'https://user:secret@127.0.0.1:1/private.mp4')
   assert.equal(result.status, 1)
   assert.match(result.output, /HTTP.*without credentials/)
   assert.doesNotMatch(result.output, /secret|private/)
@@ -83,7 +95,7 @@ test('reject embedded credentials without printing them', async t => {
 
 test('a failed transfer leaves no partial files or private diagnostics', async t => {
   const directory = folder(t)
-  const result = await check(directory, await serve(t))
+  const result = await runMediaCli(directory, await serve(t))
   assert.equal(result.status, 1)
   assert.match(result.output, /Transfer failed/)
   assert.doesNotMatch(result.output, /Saved|private|secret|127\.0\.0\.1/)
@@ -92,9 +104,19 @@ test('a failed transfer leaves no partial files or private diagnostics', async t
 
 test('convert video that cannot be copied directly into MP4', async t => {
   const directory = folder(t)
-  const fixture = join(folder(t), 'fixture.mkv')
-  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=160x90:d=1', '-c:v', 'huffyuv', fixture])
-  const result = await check(directory, await serve(t, readFileSync(fixture)))
+  const video = generateVideo(t, 'fixture.mkv', ['-c:v', 'huffyuv'])
+  const result = await runMediaCli(directory, await serve(t, video))
   assert.equal(result.status, 0, result.output)
   assert.deepEqual(readdirSync(directory), ['video.mp4'])
+})
+
+test('combine separate video and audio tracks from a local DASH source', async t => {
+  const directory = folder(t)
+  const dash = folder(t)
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=160x90:d=1',
+    '-f', 'lavfi', '-i', 'anullsrc=d=1', '-f', 'dash', join(dash, 'private.mpd')])
+  const result = await runMediaCli(directory, await serve(t, undefined, dash))
+  assert.equal(result.status, 0, result.output)
+  execFileSync('ffmpeg', ['-v', 'error', '-xerror', '-i', join(directory, 'video.mp4'),
+    '-map', '0:v:0', '-map', '0:a:0', '-abort_on', 'empty_output_stream', '-f', 'null', '-'])
 })

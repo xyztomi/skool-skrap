@@ -25,7 +25,7 @@ libx264 for conversion) on PATH. The full `npm test` suite also uses these tools
 with generated video and a loopback server.
 
 Run `npm run media -- "/path/to/existing folder"`. At the hidden prompt, paste
-one HTTP or HTTPS video URL you have permission to save and press Enter.
+one on-demand HTTP or HTTPS video URL you have permission to save and press Enter.
 For noninteractive use, pipe one URL line to standard input. Keep URLs out of
 command arguments and shell history. No Firefox pairing or Skool session is needed.
 
