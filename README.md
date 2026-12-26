@@ -26,6 +26,14 @@ Open a classroom in your signed-in Firefox profile. From the extensions menu, ch
 
 The count may include locked courses or omit content that has not loaded yet. Detection confirms page structure only. It cannot establish sign-in or download permission.
 
+### Compare the outline with an authorized classroom
+
+1. Open a course you can access in Firefox. Select a lesson and open the companion. Compare the visible lessons and section headings with the sidebar in order. For a flat course, expect a single list.
+2. Compare the highlighted lesson ID with the address bar’s `md` value. If titles repeat, check that distinct IDs remain separate. Rows without a reliable ID should say **Unresolved**.
+3. Collapse a section and reopen the popup. Check for a collapsed or empty section warning. Expand it in the classroom, wait for loading to finish, then reopen the popup or choose **Check again**. Verify the newly visible lessons and check for duplicates.
+
+The outline stays in the popup. A selected lesson, classroom card count or visible list cannot confirm that every lesson has loaded. Record discrepancies without private URLs, titles or IDs.
+
 ### Share a page with the terminal
 
 Use Node.js 24 or newer and run `npm ci` once. To check pairing manually with an authorized lesson, follow these steps.
