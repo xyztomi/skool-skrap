@@ -18,7 +18,40 @@ Automates collecting hidden lesson stream URLs from a Skool classroom page and d
 └── stream-links.json    # Generated output (ignored if absent)
 ```
 
-## Prerequisites
+## Firefox companion preview
+
+In Firefox 142 or newer, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and select `firefox/manifest.json` from this repository or the ZIP built by `npm run package:firefox`. Firefox removes the temporary add-on on restart.
+
+Open a classroom in your signed-in Firefox profile. From the extensions menu, choose **Skool Classroom Companion**. The popup checks the active page on demand and counts distinct visible course links for that community. When links are absent, the popup uses classroom navigation and visible covers to estimate possible course cards. Open a course to check its title. Use **Check again** after loading finishes.
+
+The count may include locked courses or omit content that has not loaded yet. Detection confirms page structure only. The extension does not access cookies, persist data, or communicate with the CLI. The automated popup test uses simulated Firefox APIs on local fixtures.
+
+## V2 session proof of concept
+
+The TypeScript CLI under `v2/` runs separately from the original scraper. Use Node.js 24 or newer for development. From the repository root, run `npm ci` and `npx playwright install chromium` once. Run `npm test` to compile and exercise isolated profiles against simulated responses.
+
+Choose a private classroom or course you can access. Classroom links end in `/classroom`. Replace the example URL with its classroom link.
+
+```sh
+COURSE='https://www.skool.com/example/classroom/abc123'
+npm run session -- login personal "$COURSE"
+npm run session -- list
+npm run session -- check personal "$COURSE"
+```
+
+Sign in through the dedicated Chromium window, open the course, leave the window open and press Enter in your terminal. The tool closes Chromium and reopens the profile headlessly. Repeat `check` from another terminal session to verify persistence. Use another name for a second profile. Names start with a lowercase letter or digit and may contain lowercase letters, digits, hyphens and underscores (40 characters maximum).
+
+- `classroom-visible` means the classroom showed a link to a course. Empty classrooms may return `unverified`.
+- `course-visible` means the requested page showed a course title. A public course cannot establish that a login persisted.
+- `login-required` means the site indicated a sign-in was needed. Run `login` again for the same profile.
+- `access-denied` means the server returned HTTP 403. Check course access.
+- `unverified` means the expected course could not be confirmed. The page layout or redirect may have changed.
+
+Only `course-visible` or `classroom-visible` exits successfully for login and check. The proof of concept uses the existing course title selector. It does not enumerate communities or download videos.
+
+Treat `~/.skool-skrap/profiles/` as sensitive. Each directory holds browser data that may grant account access. Use it only for this workflow and never share it. Listing profiles shows directories, including incomplete sign-ins. The CLI leaves the original `cookie.json` untouched.
+
+## Original scraper prerequisites
 
 - Node.js 18 or newer
 - npm (bundled with Node.js)

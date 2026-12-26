@@ -2,3 +2,5 @@ downloads/
 node_modules/
 cookie.json
 stream-links.json
+.build/
+skool-companion.zip

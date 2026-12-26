@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { checkCourse, courseUrl, profilePath, withProfile } from './session'
+
+test('profile paths cannot escape the profile directory', () => {
+  for (const name of ['../me', '', '.', '/tmp', 'Me']) {
+    assert.throws(() => profilePath('/profiles', name))
+  }
+})
+
+test('only Skool course URLs are accepted and lesson queries are removed', () => {
+  const target = 'https://www.skool.com/demo/classroom/abc'
+  assert.equal(courseUrl('https://www.skool.com/demo/classroom/'), 'https://www.skool.com/demo/classroom')
+  assert.equal(courseUrl(target + '/?md=test#section'), target)
+  for (const input of ['http://www.skool.com/demo/classroom/abc', target + '/extra',
+    'https://www.skool.com@example.org/demo/classroom/abc', 'file:///tmp/demo']) {
+    assert.throws(() => courseUrl(input))
+  }
+})
+
+test('persistent sign-in, profile isolation and course status', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'skool-test-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const a = profilePath(root, 'personal')
+  const b = profilePath(root, 'work')
+  await Promise.all([a, b].map(dir => mkdir(dir, { mode: 0o700 })))
+  const base = 'https://fixture.invalid'
+  const course = base + '/demo/classroom/abc'
+
+  await withProfile(a, false, async page => {
+    await page.route('**/*', route => route.fulfill({
+      headers: { 'Set-Cookie': 'signed=yes; Max-Age=600; Path=/; Secure; HttpOnly' },
+      body: 'Signed in'
+    }))
+    await page.goto(base)
+  })
+
+  async function probe(directory: string) {
+    return withProfile(directory, false, async page => {
+      await page.route('**/*', async route => {
+        const path = new URL(route.request().url()).pathname
+        const signed = (await route.request().headerValue('cookie')) === 'signed=yes'
+        if (path === '/demo/classroom' && signed) {
+          return route.fulfill({ contentType: 'text/html', body: '<a href="/demo/classroom/abc">Example</a>' })
+        }
+        if (path === '/denied') return route.fulfill({ status: 403 })
+        if (path === '/unknown') return route.fulfill({ body: 'Unknown' })
+        return route.fulfill({ contentType: 'text/html', body: signed
+          ? '<h1 class="CourseMenuTopTitleText">Example course</h1>'
+          : '<input type="password">' })
+      })
+      const result = await checkCourse(page, course)
+      if (directory === a) {
+        assert.equal(await checkCourse(page, base + '/unknown', 200), 'unverified')
+        assert.equal(await checkCourse(page, base + '/demo/classroom'), 'classroom-visible')
+        await page.context().clearCookies()
+        assert.equal(await checkCourse(page, course), 'login-required')
+        assert.equal(await checkCourse(page, base + '/denied'), 'access-denied')
+      }
+      return result
+    })
+  }
+  assert.equal(await probe(b), 'login-required')
+  assert.equal(await probe(a), 'course-visible')
+})
