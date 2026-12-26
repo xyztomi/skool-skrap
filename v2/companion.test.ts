@@ -79,6 +79,41 @@ test('popup previews fixtures and sends only the confirmed lesson to the termina
   assert.equal(await inspect(lessonUrl, nav), 'Lesson URL detected')
   assert.equal(await inspect(lessonUrl, '<a href="?md=example">First lesson</a>'), 'Course detected')
   assert.match(await page.locator('p').innerText(), /Lesson · First lesson/)
+  const outline = page.getByRole('region', { name: 'Course outline' })
+  assert.match(await outline.innerText(), /may be incomplete/i)
+  await inspect(lessonUrl, `
+    <a href="?md=first">Welcome</a>
+    <a hidden href="?md=example">Hidden</a>
+    <a href="/demo/classroom/abc/?md=example">Welcome</a>
+    <a href="?md=example">Duplicate</a>
+    <a href="/demo/classroom/other?md=wrong">Other course</a>`)
+  assert.deepEqual(await outline.locator('li').allInnerTexts(), ['Welcome\nfirst', 'Welcome\nexample'])
+  assert.equal(await outline.locator('[aria-current="page"] code').innerText(), 'example')
+  await inspect(lessonUrl, `
+    <div data-rbd-draggable-id="set-start">
+      <button aria-expanded="true">Basics</button>
+      <div data-rbd-draggable-id="setModule-42"><a href="?md=example"><span class="MenuItemTitle">Welcome</span> 5 min</a></div>
+      <div data-rbd-draggable-id="setModule-43">Practice</div>
+    </div>
+    <div data-rbd-draggable-id="module-7"><a href="?md=1&md=2">Ambiguous</a></div>
+    <div data-rbd-draggable-id="set-end" aria-expanded="false">Advanced</div>`)
+  const rows = outline.locator('ol > li')
+  assert.deepEqual(await rows.locator(':scope > code').allTextContents(), ['start', 'example', 'Unresolved', 'Unresolved', 'end'])
+  assert.deepEqual(await outline.locator('ol ol li').allInnerTexts(), ['Welcome\nexample', 'Practice\nUnresolved'])
+  assert.match(await rows.last().innerText(), /Advanced.*collapsed/i)
+  assert.match(await outline.innerText(), /Basics/)
+  await page.locator('section').evaluate(element => {
+    element.innerHTML = '<div data-section-id="" aria-busy="true"><h3>Advanced</h3></div>'
+  })
+  await page.getByText('Check again', { exact: true }).click()
+  assert.match(await outline.innerText(), /Loading/)
+  assert.deepEqual(await rows.locator('code').allTextContents(), ['Unresolved'])
+  await page.locator('section').evaluate(element => {
+    element.innerHTML = '<div data-section-id="end"><h3>Advanced</h3><a href="?md=example">Final</a></div>'
+  })
+  await page.getByText('Check again', { exact: true }).click()
+  assert.doesNotMatch(await outline.innerText(), /Loading|Basics|Collapsed/)
+  assert.equal(await outline.locator('[aria-current="page"]').innerText(), 'Final\nexample')
   assert.equal(await inspect(lessonUrl, '<input type=password>'), 'Sign-in required')
   assert.equal(await inspect(classroom, '<input type=password>'), 'Sign-in required')
   assert.equal(await inspect('https://example.org/demo/classroom', links), 'Open a Skool classroom')

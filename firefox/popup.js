@@ -13,8 +13,8 @@ function inspectClassroom() {
     origin: location.origin, community, course, lesson: lessonId,
     courseTitle: null, lessonTitle: null, estimated: false
   }
-  function detected(heading, detail) {
-    return { heading, detail, page }
+  function detected(heading, detail, outline) {
+    return { heading, detail, page, outline }
   }
   const visible = element => element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
     element.getClientRects().length > 0
@@ -27,9 +27,45 @@ function inspectClassroom() {
     const lines = document.body.innerText.split(/\n+/)
       .map(line => line.trim().replace(/\s+/g, ' ')).filter(Boolean)
     const hasLesson = Boolean(lessonId)
-    const lessonLinks = Array.from(document.links).filter(link =>
-      link.origin === location.origin && link.pathname === location.pathname &&
-      new URLSearchParams(link.search).get('md') && visible(link))
+    const sectionSelector = '[data-rbd-draggable-id^="set-"], [data-section-id]'
+    const rowSelector = '[data-rbd-draggable-id^="module-"], [data-rbd-draggable-id^="setModule-"], [data-lesson-id]'
+    const outline = {
+      entries: [],
+      loading: Array.from(document.querySelectorAll('[aria-busy="true"], [role="progressbar"]:not([aria-valuenow])')).some(visible)
+    }
+    const sections = new Map()
+    const lessons = new Map()
+    const validId = value => value && /^[\w-]{1,128}$/.test(value) ? value : null
+
+    for (const node of document.querySelectorAll(sectionSelector + ', ' + rowSelector + ', a[href]')) {
+      if (!visible(node) || node.closest('[aria-hidden="true"]')) continue
+      const parent = sections.get(node.parentElement.closest(sectionSelector))
+      if (parent?.collapsed) continue
+      const entries = parent ? parent.children : outline.entries
+      if (node.matches(sectionSelector)) {
+        const id = validId(node.dataset.sectionId ?? node.dataset.rbdDraggableId.slice(4))
+        const label = node.querySelector('[class*="SetTitle"], button, [aria-expanded], h2, h3')
+        const title = displayTitle(label?.innerText || node.innerText.split('\n')[0], 180)
+        const collapsed = node.matches('[aria-expanded="false"]') || label?.ariaExpanded === 'false'
+        const section = { id, title, collapsed, children: [] }
+        sections.set(node, section)
+        entries.push(section)
+        continue
+      }
+      if (node.parentElement.closest(rowSelector)) continue
+      const row = node.matches(rowSelector)
+      const link = node.matches('a') ? node : Array.from(node.querySelectorAll('a[href]')).find(visible)
+      const sameCourse = link && link.origin === location.origin &&
+        link.pathname.replace(/\/$/, '') === location.pathname.replace(/\/$/, '')
+      const values = sameCourse ? new URLSearchParams(link.search).getAll('md') : []
+      if (!row && !values.length) continue
+      const id = validId(values.length > 1 ? null : values[0] ?? node.dataset.lessonId)
+      if (id && lessons.has(id)) continue
+      const label = node.querySelector('[class*="MenuItemTitle"]') || link || node
+      const entry = { id, title: displayTitle(label.innerText, 180), selected: Boolean(id && id === lessonId) }
+      entries.push(entry)
+      if (id) lessons.set(id, entry)
+    }
 
     // The sidebar title precedes a percentage. The selected lesson often
     // appears twice, once in the sidebar and once above the player.
@@ -42,11 +78,10 @@ function inspectClassroom() {
       seen.add(line)
       return false
     })
-    const selected = lessonLinks.find(link =>
-      new URL(link.href).searchParams.get('md') === lessonId)
-    const lesson = selected?.innerText?.trim() || repeated
+    const selected = lessons.get(lessonId)
+    const lesson = selected?.title || repeated
     let title = heading?.innerText.trim()
-    if (!title && progress > 0 && (lesson || lessonLinks.length || (hasLesson && afterProgress.length >= 2))) {
+    if (!title && progress > 0 && (lesson || outline.entries.length || (hasLesson && afterProgress.length >= 2))) {
       const candidate = lines[progress - 1]
       if (!/^(Classroom|About|Community|Members|Calendar|Map|Leaderboards)$/i.test(candidate) &&
           candidate !== lesson && candidate.length <= 140) title = candidate
@@ -61,14 +96,15 @@ function inspectClassroom() {
     }
     page.courseTitle = displayTitle(title, 140)
     page.lessonTitle = displayTitle(lesson, 180)
-    if (page.courseTitle || lessonLinks.length || page.lessonTitle) {
+    if (page.courseTitle || outline.entries.length || page.lessonTitle) {
       const detail = [community, page.courseTitle]
       if (page.lessonTitle) detail.push('Lesson · ' + page.lessonTitle)
-      page.estimated = Boolean((page.courseTitle && !heading) || (page.lessonTitle && !selected?.innerText.trim()))
+      page.estimated = Boolean((page.courseTitle && !heading) || (page.lessonTitle && !selected?.title))
       if (page.estimated) detail.push('Estimated titles')
-      return detected('Course detected', detail.filter(Boolean).join('\n'))
+      return detected('Course detected', detail.filter(Boolean).join('\n'), outline)
     }
-    if (hasLesson) return detected('Lesson URL detected', 'Could not confirm the course title. Check again after the lesson loads.')
+    if (hasLesson) return detected('Lesson URL detected', 'Could not confirm the course title. Check again after the lesson loads.', outline)
+    if (outline.loading) return { heading: 'Course loading', detail: community, outline }
   } else {
     const paths = new Set()
     for (const link of document.links) {
@@ -149,6 +185,41 @@ async function inspect() {
   return frame.result
 }
 
+function renderOutline(outline) {
+  const region = document.querySelector('#outline')
+  region.hidden = !outline
+  const list = region.querySelector('ol')
+  list.replaceChildren()
+  if (!outline) return
+  function renderEntry(entry) {
+    const item = document.createElement('li')
+    if (entry.children) {
+      const heading = document.createElement('strong')
+      heading.textContent = entry.title || 'Untitled section'
+      if (entry.collapsed) heading.textContent += ' · Collapsed'
+      else if (!entry.children.length) heading.textContent += ' · No visible lessons'
+      item.append(heading)
+    } else {
+      item.textContent = entry.title || 'Untitled lesson'
+    }
+    const source = document.createElement('code')
+    source.textContent = entry.id || 'Unresolved'
+    item.append(source)
+    if (entry.selected) item.setAttribute('aria-current', 'page')
+    if (entry.children?.length) {
+      const nested = document.createElement('ol')
+      nested.append(...entry.children.map(renderEntry))
+      item.append(nested)
+    }
+    return item
+  }
+  list.append(...outline.entries.map(renderEntry))
+  list.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
+  region.querySelector('#notice').textContent = outline.loading ?
+    'Loading… Choose Check again when the course finishes loading.' :
+    'Outline may be incomplete. Expand sections, then choose Check again.'
+}
+
 async function check() {
   button.disabled = true
   panel.hidden = true
@@ -169,6 +240,7 @@ async function check() {
   document.querySelector('h1').textContent = message.heading
   document.querySelector('p').textContent = message.detail
   preview = message.page
+  renderOutline(message.outline)
   document.querySelector('#source').textContent = preview ?
     [preview.community, 'classroom', preview.course].filter(Boolean).join('/') +
       (preview.lesson ? '?md=' + preview.lesson : '') : ''
