@@ -6,6 +6,8 @@ For v2, read [ADR-0005](docs/adr/0005-firefox-companion.md). The Firefox compani
 
 For classroom detection and sharing, see `firefox/popup.js`, `v2/companion.test.ts` and [ADR-0006](docs/adr/0006-local-pairing.md). Firefox serializes the injected inspection function, so keep it self-contained.
 
+For standalone video downloads and playback verification, see `v2/media.ts`, `v2/media.test.ts` and [ADR-0004](docs/adr/0004-video-download-engine.md).
+
 `main.js` starts the CLI. `src/index.js` coordinates browser setup, authentication, lesson discovery, stream collection, and JSON output. Keep browser configuration in `src/puppeteer.js` and URL and path settings in `src/config.js`.
 
 When Skool changes its layout, check `src/menu.js` for section expansion and `src/scrapeCourse.js` for lesson selectors. For missing streams, inspect `src/playback.js` and `src/streams.js`. Shared helpers live in `src/utils/`. The root contains `skool.png` and the separate Bash downloader.
@@ -23,6 +25,8 @@ Run commands from the repository root with Node.js 18 or newer. The original scr
 Use CommonJS (`require` and `module.exports`), two-space indentation, single quotes, and no trailing semicolons. Follow existing camelCase names such as `scrapeCourse.js` and `collectStreamUrls`. Use uppercase snake case for configuration constants such as `TARGET_URL`. No formatter or linter is configured.
 
 ## Testing Guidelines
+
+Run `npm run test:media` for focused media checks. When filtering test output in Bash or Zsh, enable `set -o pipefail` first so a failed test fails the pipeline. For long output, capture the log and check the test exit status before displaying excerpts.
 
 Run `npx playwright install chromium` once. Run `npm test` locally with loopback and isolated Chromium access. See `package.json` for the current checks. The original scraper still requires manual checks.
 

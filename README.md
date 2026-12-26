@@ -24,6 +24,13 @@ Use Node.js 24 or newer and run `npm ci`. Install yt-dlp and FFmpeg (including
 libx264 for conversion) on PATH. The full `npm test` suite also uses these tools
 with generated video and a loopback server.
 
+For a local sample, run `npm run demo:media` and leave that terminal open.
+It generates a short moving test pattern and prints a loopback URL.
+In a second terminal, run `mkdir -p downloads` and then `npm run media -- ./downloads`.
+Paste the URL at the hidden prompt. Choose another folder if `video.mp4` already
+exists. Stop the demo with Ctrl+C. Run `npm run test:media`
+for the automated media checks.
+
 Run `npm run media -- "/path/to/existing folder"`. At the hidden prompt, paste
 one on-demand HTTP or HTTPS video URL you have permission to save and press Enter.
 For noninteractive use, pipe one URL line to standard input. Keep URLs out of
