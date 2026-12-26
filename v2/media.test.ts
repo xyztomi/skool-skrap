@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
+import { generateVideo, serveMedia } from './mediaFixture'
 
 function folder(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'media check-'))
@@ -23,37 +23,16 @@ async function runMediaCli(directory: string, source: string, env = process.env)
   return { status, output }
 }
 
-async function serve(t: TestContext, video?: Buffer, dash?: string) {
-  const name = dash ? 'private.mpd' : 'private.mp4'
-  const assets = new Map<string, Buffer>()
-  if (dash) {
-    for (const file of readdirSync(dash)) assets.set('/' + file, readFileSync(join(dash, file)))
-  }
-  const server = createServer((request, response) => {
-    const path = request.url?.split('?')[0] ?? ''
-    const data = assets.get(path) ?? video
-    const type = path.endsWith('.mpd') ? 'application/dash+xml' : 'video/mp4'
-    response.writeHead(data ? 200 : 404, { 'Content-Type': type, 'Content-Length': data?.length ?? 0 })
-    response.end(data)
-  })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
+async function serve(t: TestContext, assets: Map<string, Buffer> = new Map(), name = 'private.mp4') {
+  const { server, url } = await serveMedia(assets, name)
   t.after(() => server.close())
-  const address = server.address()
-  assert.ok(address && typeof address === 'object')
-  return `http://127.0.0.1:${address.port}/${name}?token=secret`
-}
-
-function generateVideo(t: TestContext, name: string, options: string[] = []) {
-  const fixture = join(folder(t), name)
-  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=160x90:d=1', ...options, fixture])
-  return readFileSync(fixture)
+  return url + '?token=secret'
 }
 
 test('save one MP4 that decodes offline without displaying the source', async t => {
   const directory = folder(t)
-  const video = generateVideo(t, 'fixture.mp4')
-  const result = await runMediaCli(directory, await serve(t, video))
+  const video = generateVideo()
+  const result = await runMediaCli(directory, await serve(t, new Map([['private.mp4', video]])))
   assert.equal(result.status, 0, result.output)
   assert.match(result.output, /Saved video.mp4/)
   assert.doesNotMatch(result.output, /private|secret|127\.0\.0\.1/)
@@ -104,8 +83,8 @@ test('a failed transfer leaves no partial files or private diagnostics', async t
 
 test('convert video that cannot be copied directly into MP4', async t => {
   const directory = folder(t)
-  const video = generateVideo(t, 'fixture.mkv', ['-c:v', 'huffyuv'])
-  const result = await runMediaCli(directory, await serve(t, video))
+  const video = generateVideo('fixture.mkv', ['-c:v', 'huffyuv'])
+  const result = await runMediaCli(directory, await serve(t, new Map([['private.mp4', video]])))
   assert.equal(result.status, 0, result.output)
   assert.deepEqual(readdirSync(directory), ['video.mp4'])
 })
@@ -115,8 +94,45 @@ test('combine separate video and audio tracks from a local DASH source', async t
   const dash = folder(t)
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=160x90:d=1',
     '-f', 'lavfi', '-i', 'anullsrc=d=1', '-f', 'dash', join(dash, 'private.mpd')])
-  const result = await runMediaCli(directory, await serve(t, undefined, dash))
+  const assets = new Map(readdirSync(dash).map(file => [file, readFileSync(join(dash, file))]))
+  const result = await runMediaCli(directory, await serve(t, assets, 'private.mpd'))
   assert.equal(result.status, 0, result.output)
   execFileSync('ffmpeg', ['-v', 'error', '-xerror', '-i', join(directory, 'video.mp4'),
     '-map', '0:v:0', '-map', '0:a:0', '-abort_on', 'empty_output_stream', '-f', 'null', '-'])
+})
+
+test('keep signed URLs out of yt-dlp and FFmpeg arguments', async t => {
+  const bin = folder(t)
+  const log = join(bin, 'calls')
+  const env = {
+    ...process.env,
+    ORIGINAL_PATH: process.env.PATH,
+    PATH: bin + ':' + process.env.PATH,
+    CALL_LOG: log
+  }
+  // Keep the wrappers on PATH for nested tool calls. Record only tool names and
+  // leak markers so a failure cannot copy the source into test diagnostics.
+  for (const tool of ['yt-dlp', 'ffmpeg']) {
+    writeFileSync(join(bin, tool), `#!/bin/sh
+for arg do
+  case "$arg" in
+    *private.mp4*|*secret*) echo leak >> "$CALL_LOG" ;;
+  esac
+done
+case " $* " in
+  *" --version "*|*" -version "*) ;;
+  *) echo ${tool} >> "$CALL_LOG" ;;
+esac
+real=$(PATH="$ORIGINAL_PATH" command -v ${tool}) || exit 1
+exec "$real" "$@"
+`, { mode: 0o755 })
+  }
+
+  const url = await serve(t, new Map([['private.mp4', generateVideo()]]))
+  const result = await runMediaCli(folder(t), url, env)
+  assert.equal(result.status, 0, result.output)
+  const calls = readFileSync(log, 'utf8').trim().split('\n')
+  assert.ok(calls.includes('yt-dlp'))
+  assert.ok(calls.includes('ffmpeg'))
+  assert.ok(!calls.includes('leak'), 'A media tool received private source data in its arguments')
 })
