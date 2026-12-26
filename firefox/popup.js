@@ -7,8 +7,9 @@ function inspectClassroom() {
   const course = match[2] || null
   const ids = new URLSearchParams(location.search).getAll('md')
   const lessonId = ids[0] ?? null
+  const validId = value => value && /^[\w-]{1,128}$/.test(value) ? value : null
   if (location.username || location.password || ids.length > 1 || (!course && ids.length) ||
-      [community, course, lessonId].some(id => id !== null && !/^[\w-]{1,128}$/.test(id))) return null
+      [community, course, lessonId].some(id => id !== null && !validId(id))) return null
   const page = {
     origin: location.origin, community, course, lesson: lessonId,
     courseTitle: null, lessonTitle: null, estimated: false
@@ -29,42 +30,67 @@ function inspectClassroom() {
     const hasLesson = Boolean(lessonId)
     const sectionSelector = '[data-rbd-draggable-id^="set-"], [data-section-id]'
     const rowSelector = '[data-rbd-draggable-id^="module-"], [data-rbd-draggable-id^="setModule-"], [data-lesson-id]'
+    const inView = node => visible(node) && !node.closest('[aria-hidden="true"]')
+    const candidates = (root, selector) => Array.from(root.querySelectorAll(selector)).filter(inView)
+    const coursePath = '/' + community + '/classroom/' + course
+    function lessonLink(link) {
+      return link.origin === location.origin && link.pathname.replace(/\/$/, '') === coursePath &&
+        new URLSearchParams(link.search).has('md')
+    }
+
+    // Prefer the sidebar over next/previous links in the lesson body.
+    const menus = candidates(document, 'aside, nav, [role="navigation"], [class*="CourseMenuWrapper"]')
+    const menu = menus.find(node => candidates(node, sectionSelector + ', ' + rowSelector).length) ||
+      menus.find(node => candidates(node, 'a[href]').some(lessonLink)) || document
+    const busy = '[aria-busy="true"], [role="progressbar"]:not([aria-valuenow])'
     const outline = {
       entries: [],
-      loading: Array.from(document.querySelectorAll('[aria-busy="true"], [role="progressbar"]:not([aria-valuenow])')).some(visible)
+      loading: Boolean(menu.matches?.(busy) || candidates(menu, busy).length)
     }
     const sections = new Map()
     const lessons = new Map()
-    const validId = value => value && /^[\w-]{1,128}$/.test(value) ? value : null
 
-    for (const node of document.querySelectorAll(sectionSelector + ', ' + rowSelector + ', a[href]')) {
-      if (!visible(node) || node.closest('[aria-hidden="true"]')) continue
-      const parent = sections.get(node.parentElement.closest(sectionSelector))
-      if (parent?.collapsed) continue
+    function readSection(node) {
+      const id = validId(node.dataset.sectionId ?? node.dataset.rbdDraggableId.slice(4))
+      const own = selector => candidates(node, selector).find(child =>
+        child.closest(sectionSelector) === node && !child.closest(rowSelector))
+      const label = own('[class*="SetTitle"], h2, h3') || own('button, [aria-expanded]')
+      const title = displayTitle(label?.innerText || node.innerText.split('\n')[0], 180)
+      const collapsed = node.matches('[aria-expanded="false"]') || Boolean(own('[aria-expanded="false"]'))
+      return { id, title, collapsed, children: [] }
+    }
+
+    function readLesson(node) {
+      const links = (node.matches('a') ? [node] : candidates(node, 'a[href]')).filter(lessonLink)
+      if (!node.matches(rowSelector) && !links.length) return
+      // Drag handles identify menu rows. Only lesson IDs identify the selected lesson.
+      const ids = new Set()
+      if (node.dataset.lessonId) ids.add(node.dataset.lessonId)
+      for (const link of links) {
+        const values = new URLSearchParams(link.search).getAll('md')
+        ids.add(values.length === 1 ? values[0] : null)
+      }
+      const id = ids.size === 1 ? validId([...ids][0]) : null
+      const label = candidates(node, '[class*="MenuItemTitle"]')[0] || links[0] || node
+      return { id, title: displayTitle(label.innerText, 180), selected: Boolean(id && id === lessonId) }
+    }
+
+    for (const node of candidates(menu, sectionSelector + ', ' + rowSelector + ', a[href]')) {
+      if (node.parentElement.closest(rowSelector)) continue
+      const container = node.parentElement.closest(sectionSelector)
+      const parent = sections.get(container)
+      if (container && (!parent || parent.collapsed)) continue
       const entries = parent ? parent.children : outline.entries
       if (node.matches(sectionSelector)) {
-        const id = validId(node.dataset.sectionId ?? node.dataset.rbdDraggableId.slice(4))
-        const label = node.querySelector('[class*="SetTitle"], button, [aria-expanded], h2, h3')
-        const title = displayTitle(label?.innerText || node.innerText.split('\n')[0], 180)
-        const collapsed = node.matches('[aria-expanded="false"]') || label?.ariaExpanded === 'false'
-        const section = { id, title, collapsed, children: [] }
+        const section = readSection(node)
         sections.set(node, section)
         entries.push(section)
-        continue
+      } else {
+        const entry = readLesson(node)
+        if (!entry || lessons.has(entry.id)) continue
+        entries.push(entry)
+        if (entry.id) lessons.set(entry.id, entry)
       }
-      if (node.parentElement.closest(rowSelector)) continue
-      const row = node.matches(rowSelector)
-      const link = node.matches('a') ? node : Array.from(node.querySelectorAll('a[href]')).find(visible)
-      const sameCourse = link && link.origin === location.origin &&
-        link.pathname.replace(/\/$/, '') === location.pathname.replace(/\/$/, '')
-      const values = sameCourse ? new URLSearchParams(link.search).getAll('md') : []
-      if (!row && !values.length) continue
-      const id = validId(values.length > 1 ? null : values[0] ?? node.dataset.lessonId)
-      if (id && lessons.has(id)) continue
-      const label = node.querySelector('[class*="MenuItemTitle"]') || link || node
-      const entry = { id, title: displayTitle(label.innerText, 180), selected: Boolean(id && id === lessonId) }
-      entries.push(entry)
-      if (id) lessons.set(id, entry)
     }
 
     // The sidebar title precedes a percentage. The selected lesson often
