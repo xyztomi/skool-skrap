@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+
+# Git supplies one update per line. Test the working tree once per push.
+while read -r local_ref tip remote_ref base
+do
+  case "$remote_ref" in
+    refs/heads/*) ;;
+    *) continue ;;
+  esac
+  [ "$local_ref" != '(delete)' ] || continue
+
+  # A new branch has no remote tip. Compare it with its fork point.
+  case "$base" in
+    *[!0]*) ;;
+    *) base=$(git merge-base origin/main "$tip" 2>/dev/null || true) ;;
+  esac
+  if [ -n "$base" ] && git diff --quiet "$base" "$tip" -- firefox v2 src main.js package.json package-lock.json .githooks
+  then
+    continue
+  fi
+  exec npm test </dev/null
+done

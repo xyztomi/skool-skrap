@@ -4,6 +4,8 @@
 
 For v2, read [ADR-0005](docs/adr/0005-firefox-companion.md). The Firefox companion in `firefox/` handles classroom detection. The Playwright session CLI in `v2/` is experimental.
 
+For classroom detection and sharing, see `firefox/popup.js`, `v2/companion.test.ts` and [ADR-0006](docs/adr/0006-local-pairing.md). Firefox serializes the injected inspection function, so keep it self-contained.
+
 `main.js` starts the CLI. `src/index.js` coordinates browser setup, authentication, lesson discovery, stream collection, and JSON output. Keep browser configuration in `src/puppeteer.js` and URL and path settings in `src/config.js`.
 
 When Skool changes its layout, check `src/menu.js` for section expansion and `src/scrapeCourse.js` for lesson selectors. For missing streams, inspect `src/playback.js` and `src/streams.js`. Shared helpers live in `src/utils/`. The root contains `skool.png` and the separate Bash downloader.
@@ -34,7 +36,7 @@ Follow the history’s imperative commit subjects, such as “Set Puppeteer to r
 
 ### Issue tracker
 
-Before starting a ticket, reviewing a change or merging a PR, follow [GitHub Flow](docs/agents/issue-tracker.md) for branch creation, review scope and cleanup.
+Before starting a ticket, reviewing a change, opening a PR or merging, follow [GitHub Flow](docs/agents/issue-tracker.md). If manual verification needs the user, notify them and wait before opening the PR.
 
 ### Triage labels
 

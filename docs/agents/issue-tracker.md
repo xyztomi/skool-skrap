@@ -30,7 +30,16 @@ Use issues for work requests and PRs for delivery. The v2 rewrite continues on
    before publishing. Repeat review after fixes.
 3. Run `npm test` locally on the final revision. Record results and any manual
    checks in the PR. GitHub runs only the range and Firefox package checks.
-4. Open the PR against `main`. Include `Closes #<issue>` for a resolved ticket.
+4. Before opening a PR, identify any remaining checks that need the user's
+   access or judgment, such as comparing new selectors with a signed-in
+   Firefox classroom. Run checks you can perform independently first.
+   If the user is needed, notify them in chat and pause before creating
+   the PR, including a draft. Give the revision, what passed, the shortest
+   steps to reproduce and the expected result. Ask for a pass, a redacted
+   failure report or explicit deferral. Silence leaves the check pending.
+   Fix failures and repeat affected checks after changes. Record the result
+   or explicit deferral in the PR. When no user check is needed, proceed.
+5. Open the PR against `main`. Include `Closes #<issue>` for a resolved ticket.
    Add exactly one plain line to the PR body, replacing both placeholders
    with the full commit IDs recorded during review.
 
@@ -38,14 +47,14 @@ Use issues for work requests and PRs for delivery. The v2 rewrite continues on
    Reviewed range: <base>...<head>
    ```
 
-5. Before merging, verify the live PR with
+6. Before merging, verify the live PR with
    `gh api repos/xyztomi/skool-skrap/pulls/<number> | node .github/check-review.js`.
    The line records the reviewer's scope. It cannot prove that review happened.
    If either commit changed, review and test the updated branch, then replace
    the line. Explain the resolution on the issue and check the PR's closing
    references. For an authorized merge use
    `gh pr merge <number> --auto --merge --match-head-commit <head>`.
-6. Verify the merge and automatic issue closure. GitHub deletes the merged
+7. Verify the merge and automatic issue closure. GitHub deletes the merged
    remote branch. Switch to `main`, fast-forward, fetch with `--prune` and
    delete only the completed local branch with `git branch -d <branch>` after
    confirming its tip is an ancestor of `main`. Preserve any unmerged work.

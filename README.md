@@ -26,6 +26,23 @@ Open a classroom in your signed-in Firefox profile. From the extensions menu, ch
 
 The count may include locked courses or omit content that has not loaded yet. Detection confirms page structure only. It cannot establish sign-in or download permission.
 
+### Test the companion locally
+
+Use Node.js 24 or newer. Run `npm ci` and `npx playwright install chromium` once.
+Run `npm run test:companion` for popup checks or `npm test` for the full suite.
+The popup and classroom run in separate isolated documents. Only the delivery
+test starts the terminal receiver in the popup suite.
+
+The reduced `v2/fixtures/firefox-flat.html` follows a Firefox classroom menu.
+Other fixtures simulate edge cases. Keep only the necessary menu structure
+when adding samples. Replace titles, IDs and paths consistently. Omit media,
+inline styles with URLs, scripts and private data.
+
+To enable the pre-push hook in a clone without custom hooks, run
+`git config --local core.hooksPath .githooks`. It runs `npm test` once for
+branch pushes touching application code, fixtures, dependencies or the hook.
+It tests the current checkout. Push the checked-out branch from a clean tree.
+
 ### Compare the outline with an authorized classroom
 
 1. Open a course you can access in Firefox. Select a lesson and open the companion. Compare the visible lessons and section headings with the sidebar in order. For a flat course, expect a single list.

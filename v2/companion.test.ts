@@ -1,49 +1,72 @@
 import { readFileSync } from 'node:fs'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { extensionOrigin, startTerminal } from './testTerminal'
 
-test('popup previews fixtures and sends only the confirmed lesson to the terminal', { timeout: 15000 }, async t => {
+const classroom = 'https://www.skool.com/demo/classroom'
+const lessonUrl = classroom + '/abc?md=example'
+const nav = '<nav><a>Community</a><a>Classroom</a><a>Calendar</a></nav>'
+
+function fixture(name: string) {
+  return readFileSync('v2/fixtures/' + name + '.html', 'utf8')
+}
+
+async function popup(t: TestContext, deliver?: (raw: string) => Promise<number>) {
   const browser = await chromium.launch()
   t.after(() => browser.close())
   const page = await browser.newPage()
+  const tab = await browser.newPage()
+  page.setDefaultTimeout(2000)
+  await tab.route('**/*', route => route.fulfill({ contentType: 'text/html', body: '<body></body>' }))
   await page.route('**/*', route => route.fulfill({
     contentType: 'text/html',
-    body: readFileSync('firefox/popup.html', 'utf8').replace('<script src="popup.js"></script>', '<section></section>')
+    body: readFileSync('firefox/popup.html', 'utf8').replace('<script src="popup.js"></script>', '')
   }))
-  const classroom = 'https://www.skool.com/demo/classroom'
+
+  // Run the serialized inspector in a separate document, as Firefox does.
+  await page.exposeFunction('activeUrl', () => tab.url())
+  await page.exposeFunction('inspectTab', (source: string) => {
+    assert.equal(new URL(tab.url()).hostname, 'www.skool.com')
+    return tab.evaluate('(' + source + ')()')
+  })
+  const requests: string[] = []
+  await page.exposeFunction('deliver', (raw: string) => {
+    requests.push(raw)
+    return deliver?.(raw) ?? 500
+  })
+  async function setBody(html: string) {
+    await tab.evaluate(body => { document.body.innerHTML = body }, html)
+  }
+  const ready = page.locator('body > button:enabled')
   async function inspect(url: string, body: string) {
-    await page.goto(url)
-    await page.locator('section').evaluate((element, html) => { element.innerHTML = html }, body)
-    // Mock the Firefox popup API, running the serialized function in the fixture.
+    await tab.goto(url)
+    await setBody(body)
+    await page.goto('https://popup.test/')
     await page.addScriptTag({ content: `
-      window.fetch = async (url, options) => {
-        return { status: await window.deliver(JSON.stringify({ url, ...options })) }
-      }
+      window.fetch = async (url, options) => ({
+        status: await window.deliver(JSON.stringify({ url, ...options }))
+      })
       window.browser = {
-        tabs: { query: async () => [{ url: location.href, id: 1 }] },
-        scripting: { executeScript: async ({ func }) => {
-          if (location.hostname !== 'www.skool.com') throw Error('Unexpected injection')
-          return [{ result: func() }]
-        }}
+        tabs: { query: async () => [{ url: await window.activeUrl(), id: 1 }] },
+        scripting: { executeScript: async ({ func }) => [{ result: await window.inspectTab(func.toString()) }] }
       }` })
     await page.addScriptTag({ path: 'firefox/popup.js' })
+    await ready.waitFor()
     return page.locator('h1').innerText()
   }
-  const requests: string[] = []
-  const { code, port, key, nextLine } = await startTerminal(t)
-  const endpoint = 'http://127.0.0.1:' + port + '/share'
-  // Simulate Firefox's extension origin while delivering the actual popup request.
-  await page.exposeFunction('deliver', async (raw: string) => {
-    requests.push(raw)
-    const { url, headers, method, body } = JSON.parse(raw)
-    assert.equal(url, endpoint)
-    const response = await fetch(endpoint, {
-      method, body, headers: { ...headers, origin: extensionOrigin }, redirect: 'error'
-    })
-    return response.status
-  })
+  async function refresh(body: string) {
+    await setBody(body)
+    await page.getByText('Check again', { exact: true }).click()
+    await ready.waitFor()
+  }
+  const outline = page.getByRole('region', { name: 'Course outline' })
+  const rows = outline.locator('ol > li')
+  return { page, tab, inspect, refresh, outline, rows, requests }
+}
+
+test('classroom counts visible course links and clears stale results', async t => {
+  const { page, inspect, refresh } = await popup(t)
   const links = `
     <a href="/demo/classroom/abc">One</a>
     <a href="/demo/classroom/abc/?md=2">Duplicate</a>
@@ -52,10 +75,12 @@ test('popup previews fixtures and sends only the confirmed lesson to the termina
     <a href="https://example.org/demo/classroom/c">External</a>`
   assert.equal(await inspect(classroom, links), 'Classroom detected')
   assert.equal(await page.locator('p').innerText(), 'demo · 1 visible course link')
-  await page.locator('section').evaluate(element => element.replaceChildren())
-  await page.getByText('Check again').click()
+  await refresh('')
   assert.equal(await page.locator('h1').innerText(), 'Page unverified')
-  const nav = '<nav><a>Community</a><a>Classroom</a><a>Calendar</a></nav>'
+})
+
+test('classroom estimates visible cards without course links', async t => {
+  const { page, inspect } = await popup(t)
   const tiles = `
     <style>nav a {display:inline-block} .cover {width:348px;height:196px}</style>
     <div class="CourseCard"><img class="cover"></div>
@@ -66,8 +91,11 @@ test('popup previews fixtures and sends only the confirmed lesson to the termina
   assert.match(await page.locator('p').innerText(), /3 possible course cards/)
   assert.equal(await inspect(classroom, nav), 'Classroom detected')
   assert.match(await page.locator('p').innerText(), /count unavailable/)
+})
+
+test('course preview distinguishes estimated titles and filters private text', async t => {
+  const { page, inspect } = await popup(t)
   assert.equal(await inspect(classroom + '/abc', '<div class="CourseMenuTopTitleText">Intro</div>'), 'Course detected')
-  const lessonUrl = classroom + '/abc?md=example'
   const course = `${nav}<aside>
     <div>Example Course</div><div><span>0</span><span>%</span></div>
     <div>First lesson</div><div>Example Lesson</div><div>Next lesson</div>
@@ -79,72 +107,74 @@ test('popup previews fixtures and sends only the confirmed lesson to the termina
   assert.equal(await inspect(lessonUrl, nav), 'Lesson URL detected')
   assert.equal(await inspect(lessonUrl, '<a href="?md=example">First lesson</a>'), 'Course detected')
   assert.match(await page.locator('p').innerText(), /Lesson · First lesson/)
-  async function refreshOutline(html: string) {
-    await page.locator('section').evaluate((element, body) => { element.innerHTML = body }, html)
-    await page.getByText('Check again', { exact: true }).click()
-  }
-  const outline = page.getByRole('region', { name: 'Course outline' })
+})
+
+test('Firefox sortable menu preserves eight lessons and selects the sixth by URL', async t => {
+  const { page, inspect, rows, outline } = await popup(t)
+  assert.equal(await inspect(lessonUrl, fixture('firefox-flat')), 'Course detected')
+  assert.equal(await page.locator('p').innerText(), 'demo\nSample course\nLesson · Lesson 6\nEstimated titles')
+  assert.deepEqual(await rows.locator('code').allTextContents(),
+    ['first', 'second', 'third', 'fourth', 'fifth', 'example', 'seventh', 'eighth'])
+  assert.equal(await outline.locator('[aria-current="page"]').innerText(), 'Lesson 6\nexample')
+})
+
+test('flat outline distinguishes repeated titles and ignores hidden and foreign links', async t => {
+  const { inspect, outline } = await popup(t)
+  await inspect(lessonUrl, '<a href="?md=example">Only visible lesson</a>')
   assert.match(await outline.innerText(), /may be incomplete/i)
-  await inspect(lessonUrl, `
-    <a href="?md=first">Welcome</a>
-    <a hidden href="?md=example">Hidden</a>
-    <a href="/demo/classroom/abc/?md=example">Welcome</a>
-    <a href="?md=example">Duplicate</a>
-    <a href="/demo/classroom/other?md=wrong">Other course</a>`)
+  await inspect(lessonUrl, fixture('flat'))
   assert.deepEqual(await outline.locator('li').allInnerTexts(), ['Welcome\nfirst', 'Welcome\nexample'])
   assert.equal(await outline.locator('[aria-current="page"] code').innerText(), 'example')
-  await inspect(lessonUrl, `
-    <div data-rbd-draggable-id="set-start">
-      <button aria-expanded="true">Basics</button>
-      <div data-rbd-draggable-id="setModule-42"><a href="?md=example"><span class="MenuItemTitle">Welcome</span> 5 min</a></div>
-      <div data-rbd-draggable-id="setModule-43">Practice</div>
-    </div>
-    <div data-rbd-draggable-id="module-7"><a href="?md=1&md=2">Ambiguous</a></div>
-    <div data-rbd-draggable-id="set-end" aria-expanded="false">Advanced</div>`)
-  const rows = outline.locator('ol > li')
+})
+
+test('sections preserve classroom order and show unresolved rows', async t => {
+  const { inspect, outline, rows } = await popup(t)
+  await inspect(lessonUrl, fixture('sections'))
   assert.deepEqual(await rows.locator(':scope > code').allTextContents(), ['start', 'example', 'Unresolved', 'Unresolved', 'end'])
   assert.deepEqual(await outline.locator('ol ol li').allInnerTexts(), ['Welcome\nexample', 'Practice\nUnresolved'])
   assert.match(await rows.last().innerText(), /Advanced.*collapsed/i)
   assert.match(await outline.innerText(), /Basics/)
-  await refreshOutline('<div data-section-id="" aria-busy="true"><h3>Advanced</h3></div>')
+})
+
+test('refresh replaces collapsed and loading sections with the selected lesson', async t => {
+  const { inspect, refresh, rows, outline } = await popup(t)
+  await inspect(lessonUrl, fixture('sections'))
+  assert.match(await outline.innerText(), /Basics/)
+  await refresh('<div data-section-id="" aria-busy="true"><h3>Advanced</h3></div>')
   assert.match(await outline.innerText(), /Loading/)
   assert.deepEqual(await rows.locator('code').allTextContents(), ['Unresolved'])
-  await refreshOutline('<div data-section-id="end"><h3>Advanced</h3><a href="?md=example">Final</a></div>')
+  await refresh('<div data-section-id="end"><h3>Advanced</h3><a href="?md=example">Final</a></div>')
   assert.doesNotMatch(await outline.innerText(), /Loading|Basics|Collapsed/)
   assert.equal(await outline.locator('[aria-current="page"]').innerText(), 'Final\nexample')
-  await inspect(lessonUrl, `
-    <main aria-busy="true"><a href="?md=example">Next lesson</a></main>
-    <aside>
-      <div data-section-id="a"><h3>Start</h3>
-        <div data-lesson-id="example">
-          <a aria-hidden="true" href="?md=wrong">Copy</a>
-          <a href="?md=example"><span hidden class="MenuItemTitle">Hidden</span>Selected</a>
-        </div>
-        <div data-lesson-id="x"><a href="?md=y">Conflict</a></div>
-        <div data-rbd-draggable-id="module-z"><a href="?md=z">One</a><a href="?md=w">Two</a></div>
-      </div>
-      <div data-section-id="b"><span class="SetTitle">Later</span><button aria-expanded="false">Toggle</button>
-        <a href="?md=closed">Closed</a>
-      </div>
-    </aside>`)
+})
+
+test('sidebar ignores hidden copies and flags conflicting lesson IDs', async t => {
+  const { page, inspect, outline, rows } = await popup(t)
+  await inspect(lessonUrl, fixture('sidebar'))
   assert.deepEqual(await rows.locator('code').allTextContents(), ['a', 'example', 'Unresolved', 'Unresolved', 'b'])
   assert.match(await page.locator('p').innerText(), /Lesson · Selected/)
   assert.match(await outline.innerText(), /Later · Collapsed/)
   assert.doesNotMatch(await outline.innerText(), /Loading|Hidden|Closed/)
-  await inspect(lessonUrl, `
-    <nav><a href="?md=next">Next lesson</a></nav>
-    <div><div data-rbd-draggable-id="module-8"><a href="?md=example">Current</a></div>
-      <div data-rbd-draggable-id="module-9"><a href="?md=next">Final</a></div></div>`)
+})
+
+test('explicit lesson rows take priority over navigation', async t => {
+  const { inspect, rows } = await popup(t)
+  await inspect(lessonUrl, fixture('navigation'))
   assert.deepEqual(await rows.allInnerTexts(), ['Current\nexample', 'Final\nnext'])
+})
+
+test('sign-in and non-Skool pages do not offer pairing', async t => {
+  const { inspect, page } = await popup(t)
   assert.equal(await inspect(lessonUrl, '<input type=password>'), 'Sign-in required')
   assert.equal(await inspect(classroom, '<input type=password>'), 'Sign-in required')
-  assert.equal(await inspect('https://example.org/demo/classroom', links), 'Open a Skool classroom')
+  assert.equal(await inspect('https://example.org/demo/classroom', fixture('flat')), 'Open a Skool classroom')
+  assert.equal(await page.locator('fieldset').isVisible(), false)
+})
 
-  await inspect(lessonUrl + '&token=private#secret', `
-    <div class="CourseMenuTopTitleText">Intro</div>
-    <input hidden type=password value="password">
-    <a href="?md=example">First<br>lesson</a>`)
-  await page.evaluate(() => { document.cookie = 'session=private' })
+test('cancel and changed selection prevent delivery', async t => {
+  const { page, tab, inspect, requests } = await popup(t)
+  await inspect(lessonUrl, fixture('flat'))
+  const code = 'personal:12345:' + 'a'.repeat(32)
   const input = page.getByLabel('Pairing code')
   await input.fill(code, { timeout: 1500 })
   const send = page.getByRole('button', { name: 'Send to personal' })
@@ -154,12 +184,32 @@ test('popup previews fixtures and sends only the confirmed lesson to the termina
   assert.equal(await input.inputValue(), '')
   assert.deepEqual(requests, [])
   await input.fill(code)
-  await page.evaluate(() => history.replaceState(null, '', '?md=changed'))
+  await tab.evaluate(() => history.replaceState(null, '', '?md=changed'))
   await send.click()
   await page.getByText(/Page changed/).waitFor({ timeout: 1500 })
   assert.deepEqual(requests, [])
-  await page.evaluate(() => history.replaceState(null, '', '?md=example&token=private#secret'))
-  await page.getByText('Check again', { exact: true }).click()
+})
+
+test('delivery sends only the confirmed lesson to the terminal', { timeout: 15000 }, async t => {
+  const { code, port, key, nextLine } = await startTerminal(t)
+  const endpoint = 'http://127.0.0.1:' + port + '/share'
+  // Simulate Firefox's extension origin while delivering the actual popup request.
+  const { page, tab, inspect, requests } = await popup(t, async raw => {
+    const { url, headers, method, body } = JSON.parse(raw)
+    assert.equal(url, endpoint)
+    const response = await fetch(endpoint, {
+      method, body, headers: { ...headers, origin: extensionOrigin }, redirect: 'error'
+    })
+    return response.status
+  })
+
+  await inspect(lessonUrl + '&token=private#secret', `
+    <div class="CourseMenuTopTitleText">Intro</div>
+    <input hidden type=password value="password">
+    <a href="?md=example">First<br>lesson</a>`)
+  await tab.evaluate(() => { document.cookie = 'session=private' })
+  const input = page.getByLabel('Pairing code')
+  const send = page.getByRole('button', { name: 'Send to personal' })
   await input.fill(code.replace('personal:', 'other:'))
   await page.getByRole('button', { name: 'Send to other' }).click()
   await page.getByText(/Could not confirm delivery/).waitFor({ timeout: 1500 })
