@@ -84,7 +84,7 @@ function fingerprint() {
 function testDelivery() {
   if (process.argv.length > 2) throw new Error('Use npm test for custom test arguments')
   const file = run('git', 'rev-parse', '--git-path', 'delivery-test.json')
-  const key = fingerprint()
+  let key = fingerprint()
   let receipt
   try {
     receipt = JSON.parse(readFileSync(file, 'utf8'))
@@ -95,7 +95,12 @@ function testDelivery() {
     console.log(`Reusing passed npm test from ${receipt.commit} for the same tree and environment.`)
     return
   }
-  rmSync(file, { force: true })
+  try {
+    rmSync(file, { force: true })
+  } catch {
+    console.warn('Cannot clear the previous result. Running without caching.')
+    key = undefined
+  }
   const result = spawnSync(process.execPath, [process.env.npm_execpath, 'test'], { stdio: 'inherit' })
   if (result.status !== 0) {
     process.exitCode = result.status || 1
