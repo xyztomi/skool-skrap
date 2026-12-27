@@ -23,6 +23,8 @@ export function courseUrl(input: string) {
   return url.origin + url.pathname.replace(/\/$/, '')
 }
 
+export class ProfileError extends Error {}
+
 export async function withProfile<T>(
   directory: string,
   visible: boolean,
@@ -34,10 +36,14 @@ export async function withProfile<T>(
   }: { signal?: AbortSignal; executablePath?: string; headless?: boolean } = {}
 ) {
   signal?.throwIfAborted()
-  if (visible) await mkdir(directory, { recursive: true, mode: 0o700 })
-  const info = await lstat(directory)
-  if (!info.isDirectory() || (process.platform !== 'win32' && info.mode & 0o077)) {
-    throw new Error('Profile must be a private directory.')
+  try {
+    if (visible) await mkdir(directory, { recursive: true, mode: 0o700 })
+    const info = await lstat(directory)
+    if (!info.isDirectory() || (process.platform !== 'win32' && info.mode & 0o077)) {
+      throw new ProfileError()
+    }
+  } catch {
+    throw new ProfileError()
   }
 
   // Use the same Chromium engine for interactive login and background checks.
@@ -60,11 +66,10 @@ export async function withProfile<T>(
   }
 }
 
-export async function checkCourse(
+async function navigate(
   page: Page,
-  target: string,
-  timeout = 15000
-): Promise<'unverified' | 'login-required' | 'access-denied' | 'course-visible' | 'classroom-visible'> {
+  target: string
+): Promise<'network' | 'login-required' | 'access-denied' | 'unverified' | 'loaded'> {
   // Chromium can reject navigation on an empty HTTP error response.
   let status = 0
   function recordStatus(response: Response) {
@@ -75,17 +80,30 @@ export async function checkCourse(
   page.on('response', recordStatus)
   try {
     await page.goto(target, { waitUntil: 'domcontentloaded' })
-  } catch (error) {
-    if (status < 400) throw error
+  } catch {
+    if (status < 400) return 'network'
   } finally {
     page.off('response', recordStatus)
   }
   if (status === 401) return 'login-required'
   if (status === 403) return 'access-denied'
   if (status < 200 || status >= 300) return 'unverified'
+  if (new URL(page.url()).origin !== new URL(target).origin) return 'unverified'
+  return 'loaded'
+}
 
+export async function openLogin(page: Page) {
+  return navigate(page, 'https://www.skool.com/login')
+}
+
+export async function checkCourse(
+  page: Page,
+  target: string,
+  timeout = 15000
+): Promise<'unverified' | 'network' | 'login-required' | 'access-denied' | 'course-visible' | 'classroom-visible'> {
+  const result = await navigate(page, target)
+  if (result !== 'loaded') return result
   const location = new URL(page.url())
-  if (location.origin !== new URL(target).origin) return 'unverified'
   if (/^\/(login|signup)(\/|$)/.test(location.pathname)) return 'login-required'
 
   const classroom = target.endsWith('/classroom')
@@ -101,13 +119,13 @@ export async function checkCourse(
     throw error
   }
   if (await password.first().isVisible()) return 'login-required'
+  if (!(await title.first().isVisible())) return 'unverified'
   const current = new URL(page.url())
   if (
     current.origin + current.pathname.replace(/\/$/, '') + current.search !== target ||
     current.hash ||
     current.username ||
-    current.password ||
-    !(await title.first().isVisible())
+    current.password
   )
     return 'unverified'
   return classroom ? 'classroom-visible' : 'course-visible'

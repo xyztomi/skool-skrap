@@ -2,7 +2,7 @@ import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { chromium } from 'patchright'
-import { checkCourse, profilePath, withProfile } from './session'
+import { checkCourse, openLogin, ProfileError, profilePath, withProfile } from './session'
 import { parseTarget, type Target } from './target'
 
 export function connection(profile: string, launch = withProfile) {
@@ -20,12 +20,23 @@ export function connection(profile: string, launch = withProfile) {
     target: Target,
     signal: AbortSignal,
     signIn?: () => Promise<boolean>
-  ): Promise<'unverified' | 'login-required' | 'access-denied' | 'cancelled' | 'ready' | 'unavailable' | 'missing'> {
+  ): Promise<
+    | 'network'
+    | 'permissions'
+    | 'unverified'
+    | 'login-required'
+    | 'access-denied'
+    | 'cancelled'
+    | 'ready'
+    | 'unavailable'
+    | 'missing'
+  > {
     let url = 'https://www.skool.com/' + target.community + '/classroom'
     if (target.course) url += '/' + target.course
     if (target.lesson) url += '?md=' + target.lesson
     if (!parseTarget(url)) return 'unverified'
     const original = authorization()
+    const cancelled = () => signal.aborted || authorization() !== original
     if (!original && !signIn) return 'login-required'
     try {
       if (signIn) {
@@ -33,24 +44,33 @@ export function connection(profile: string, launch = withProfile) {
           directory,
           true,
           async page => {
-            await page.goto(url, { waitUntil: 'domcontentloaded' })
+            const status = await openLogin(page)
+            if (status !== 'loaded') return status
             return !signal.aborted && (await signIn())
           },
           { signal }
         )
-        if (!completed) return 'cancelled'
+        if (cancelled() || !completed) return 'cancelled'
+        if (completed !== true) return completed
       }
-      if (signal.aborted || authorization() !== original) return 'cancelled'
+      if (cancelled()) return 'cancelled'
       const result = await launch(directory, false, page => checkCourse(page, url), { signal })
-      if (signal.aborted || authorization() !== original) return 'cancelled'
+      if (cancelled()) return 'cancelled'
       if (result === 'login-required') disconnect()
       if (result === 'course-visible' || result === 'classroom-visible') {
         if (!original) writeFileSync(grant, crypto.randomUUID(), { mode: 0o600, flag: 'wx' })
         return 'ready'
       }
       return result
-    } catch {
-      if (signal.aborted) return 'cancelled'
+    } catch (error) {
+      if (cancelled()) return 'cancelled'
+      if (error instanceof ProfileError) {
+        if (!existsSync(directory)) {
+          disconnect()
+          return 'login-required'
+        }
+        return 'permissions'
+      }
       return existsSync(chromium.executablePath()) ? 'unavailable' : 'missing'
     }
   }
