@@ -1,9 +1,11 @@
+import { discover } from './discovery'
+import type { SharedPage } from './library'
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { chromium } from 'patchright'
 import { checkCourse, openLogin, ProfileError, profilePath, withProfile } from './session'
-import { parseTarget, type Target } from './target'
+import { parseTarget, targetUrl, type Target } from './target'
 
 export function connection(profile: string, launch = withProfile, report?: (line: string) => void) {
   const root = join(homedir(), '.skool-skrap')
@@ -35,17 +37,16 @@ export function connection(profile: string, launch = withProfile, report?: (line
     | 'http-error'
     | 'network'
     | 'permissions'
+    | 'lesson-missing'
     | 'unverified'
     | 'login-required'
     | 'access-denied'
     | 'cancelled'
-    | 'ready'
+    | SharedPage
     | 'unavailable'
     | 'missing'
   > {
-    let url = 'https://www.skool.com/' + target.community + '/classroom'
-    if (target.course) url += '/' + target.course
-    if (target.lesson) url += '?md=' + target.lesson
+    const url = targetUrl(target)
     if (!parseTarget(url)) return 'unverified'
     const original = authorization()
     if (original === null) return 'grant-error'
@@ -73,21 +74,21 @@ export function connection(profile: string, launch = withProfile, report?: (line
         false,
         async page => {
           report?.('Browser launched for headless check')
-          return checkCourse(page, url, undefined, report)
+          const status = await checkCourse(page, url, undefined, report, true)
+          if (cancelled()) return 'cancelled' as const
+          if (status !== 'course-visible' && status !== 'classroom-visible') return status
+          return discover(page, target)
         },
         { signal }
       )
       if (cancelled()) return 'cancelled'
       if (result === 'login-required' && original && !disconnect()) return 'grant-error'
-      if (result === 'course-visible' || result === 'classroom-visible') {
-        if (!original) {
-          try {
-            writeFileSync(grant, crypto.randomUUID(), { mode: 0o600, flag: 'wx' })
-          } catch {
-            return 'grant-error'
-          }
+      if (typeof result === 'object' && !original) {
+        try {
+          writeFileSync(grant, crypto.randomUUID(), { mode: 0o600, flag: 'wx' })
+        } catch {
+          return 'grant-error'
         }
-        return 'ready'
       }
       return result
     } catch (error) {
@@ -116,7 +117,7 @@ export function connection(profile: string, launch = withProfile, report?: (line
     async check(...args: Parameters<typeof check>) {
       const result = await check(...args)
       const checkMode = !args[2] ? 'Automatic' : args[2] === 'saved' ? 'Saved' : 'Interactive'
-      report?.(checkMode + ' profile check · ' + result)
+      report?.(checkMode + ' profile check · ' + (typeof result === 'object' ? 'ready' : result))
       return result
     }
   }

@@ -1,3 +1,4 @@
+import { browse, recoveryOptions, preview, type Library } from './selection'
 import type { Target } from './target'
 import { promptTarget } from './promptTarget'
 
@@ -52,7 +53,8 @@ const recovery = {
   missing: 'Run npx patchright install chromium, then retry.',
   unavailable: 'Close other windows for this Chromium profile and retry.',
   'access-denied': 'Check your course access in Skool.',
-  unverified: 'The page loaded, but Chromium could not recognize the course or classroom.',
+  'lesson-missing': 'Lesson ID missing from the visible outline. Refresh or check the link.',
+  unverified: 'Unknown layout. Refresh or retry with --diagnostic.',
   redirected: 'Skool opened a different page. Check the target link.',
   'http-error': 'Skool returned an error. Try again later.',
   saved: 'Chromium has a saved profile. Check it to reconnect.',
@@ -60,11 +62,10 @@ const recovery = {
   'login-required': 'Chromium needs sign-in.'
 }
 
-async function downloadFromUrl(connection: Connection, pending?: Target) {
+async function downloadFromUrl(connection: Connection, library: Library, profile: string, pending?: Target) {
   const { select } = await import('@clack/prompts')
   while (true) {
     if (pending) {
-      const scope = pending.lesson ? 'Lesson' : pending.course ? 'Course' : 'Classroom'
       const state = connection.state()
       let result =
         state === 'connected'
@@ -75,11 +76,18 @@ async function downloadFromUrl(connection: Connection, pending?: Target) {
               ? ('saved' as const)
               : ('login-required' as const)
       while (true) {
+        if (typeof result === 'object') {
+          const action = await preview(library, profile, result)
+          if (action === 'discard') return
+          if (action === 'replace') break
+          if (typeof action === 'object') pending = action
+          else if (action !== 'refresh') return pending
+          result = await verify(connection, pending, 'automatic')
+          continue
+        }
+        const scope = pending.lesson ? 'Lesson' : pending.course ? 'Course' : 'Classroom'
         const next = await select({
-          message:
-            result === 'ready'
-              ? `${scope} ready for discovery. Chromium connected.`
-              : `${scope} link kept. ${recovery[result]}`,
+          message: scope + ' link kept. ' + recovery[result],
           options: [
             ...(connection.state() === 'disconnected' &&
             connection.saved() &&
@@ -90,13 +98,15 @@ async function downloadFromUrl(connection: Connection, pending?: Target) {
             ...(result === 'login-required' || result === 'saved'
               ? [{ label: 'Sign in with Chromium', value: 'login' }]
               : []),
-            { label: 'Back', value: 'back' },
-            { label: 'Replace URL', value: 'replace' },
-            { label: 'Discard URL', value: 'discard' }
+            ...recoveryOptions
           ]
         })
         if (next === 'discard') return
         if (next === 'replace') break
+        if (next === 'refresh') {
+          result = await verify(connection, pending, 'automatic')
+          continue
+        }
         if (next !== 'login' && next !== 'saved') return pending
         result = await verify(connection, pending, next)
       }
@@ -107,12 +117,10 @@ async function downloadFromUrl(connection: Connection, pending?: Target) {
   }
 }
 
-export async function runMenu(profile: string, pages: number, connection: Connection) {
+export async function runMenu(profile: string, library: Library, connection: Connection) {
   const { select, isCancel, outro } = await import('@clack/prompts')
   const screens = {
-    'My Library': pages
-      ? `Saved pages: ${pages}. Browsing is coming soon.`
-      : 'Library is empty. Start with Download from URL.',
+    'My Library': '',
     'Resume Downloads': 'No downloads to resume.',
     Profiles: '',
     Settings: 'Best available quality. Custom settings are coming soon.'
@@ -128,7 +136,10 @@ export async function runMenu(profile: string, pages: number, connection: Connec
     })
     if (isCancel(action) || action === 'Exit') break
     if (action === 'Download from URL') {
-      pending = await downloadFromUrl(connection, pending)
+      pending = await downloadFromUrl(connection, library, profile, pending)
+    } else if (action === 'My Library') {
+      const target = await browse(library, profile)
+      if (target) pending = await downloadFromUrl(connection, library, profile, target)
     } else {
       const next = await select({
         message:

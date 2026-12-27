@@ -1,3 +1,4 @@
+import { discover } from './discovery'
 import { classroomLayout, layouts } from './browserFixtures'
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
@@ -141,5 +142,86 @@ test('a course named classroom still requires a course marker', async t => {
     assert.equal(await checkCourse(page, course, 600), 'course-visible')
     body = '<a href="/demo/classroom/classroom/other">Other</a>'
     assert.equal(await checkCourse(page, course, 350), 'unverified')
+  })
+})
+
+test('discovery waits for lazy sections and discards navigation during expansion', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'discovery-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const course = 'https://www.skool.com/demo/classroom/abc'
+  const target = { community: 'demo', course: 'abc', lesson: 'example' }
+  await withProfile(directory, false, async page => {
+    let moved = false
+    await page.route('**/*', route =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: `<h1 class="CourseMenuTopTitleText">Course</h1>
+      <aside aria-busy="true"><div data-section-id="one">
+        <button aria-expanded="false">Start</button></div></aside>
+      <script>
+        const menu = document.querySelector('aside')
+        const button = document.querySelector('button')
+        button.onclick = () => {
+          button.ariaExpanded = 'true'
+          setTimeout(() => {
+            if (${moved}) history.replaceState(null,'','?md=other')
+            button.insertAdjacentHTML('afterend','<a href="?md=example">Welcome</a>')
+            menu.ariaBusy = 'false'
+          }, 250)
+        }
+      </script>`
+      })
+    )
+    const open = async () => {
+      assert.equal(await checkCourse(page, course + '?md=example'), 'course-visible')
+      return discover(page, target)
+    }
+    const found = await open()
+    assert.ok(typeof found === 'object')
+    assert.equal(found.lessonTitle, 'Welcome')
+    assert.equal(found.outline?.loading, false)
+    moved = true
+    assert.equal(await open(), 'redirected')
+  })
+})
+
+test('a course heading and a next link outside the menu cannot confirm a lesson', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'outside-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const url = 'https://www.skool.com/demo/classroom/abc?md=example'
+  await withProfile(directory, false, async page => {
+    await page.route('**/*', route =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: '<h1 class="CourseMenuTopTitleText">Course</h1><main><a href="?md=example">Next</a></main>'
+      })
+    )
+    assert.equal(await checkCourse(page, url), 'course-visible')
+    assert.equal(await discover(page, { community: 'demo', course: 'abc', lesson: 'example' }, 650), 'unverified')
+  })
+})
+
+test('classroom discovery waits for loading after scrolling and excludes hidden links', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'classroom-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  await withProfile(directory, false, async page => {
+    await page.route('**/*', route =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: `<!doctype html><main aria-busy="true" style="height:2500px">
+      <a href="/demo/classroom/abc">First</a>
+      <a aria-hidden="true" href="/demo/classroom/hidden">Hidden</a>
+      </main><script>
+        window.onscroll = () => setTimeout(() => {
+          document.querySelector('main').ariaBusy='false'
+          document.querySelector('main').insertAdjacentHTML('beforeend','<a href="/demo/classroom/end">End</a>')
+        }, 800)
+      </script>`
+      })
+    )
+    assert.equal(await checkCourse(page, 'https://www.skool.com/demo/classroom'), 'classroom-visible')
+    const found = await discover(page, { community: 'demo' })
+    assert.ok(typeof found === 'object')
+    assert.deepEqual(found.links, ['abc', 'end'])
   })
 })

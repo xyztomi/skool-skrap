@@ -30,16 +30,21 @@ Disconnect Chromium** revokes automatic reuse. It preserves the library and
 the Chromium session on disk. Keep `~/.skool-skrap/chromium/` private.
 The development session CLI uses a separate directory.
 
-For a live check, paste a private course link you can access. After **Course
-ready for discovery**, exit and run `npm run tui` again. Paste the same link
-and verify readiness without a visible window or sign-in. Report only the
-outcome. A public page cannot prove that sign-in persisted.
+A lesson opens directly in review. For a classroom, choose a confirmed
+course. Estimated cards have no confirmed link. In a course, use the arrows
+and Enter to toggle the visible course, a section or one lesson. Choose
+**Review selection** to check the count and order. Missing IDs and collapsed
+or loading sections can leave gaps. Choose **Refresh** to check again.
 
-The current preview checks the page address and visible classroom or course
-markers, including matching sidebar links. A redirect or unfamiliar layout
-leaves the link available for retry.
-Lesson selection and video downloads remain follow-up work in the
-[v2 workflow](https://github.com/xyztomi/skool-skrap/issues/1).
+**My Library** reopens saved items through Chromium. Course choices are saved
+per profile as you edit them. A pasted lesson leaves that course draft intact.
+Keep the library and terminal output private. This preview stops before
+[video downloads](https://github.com/xyztomi/skool-skrap/issues/8).
+
+For a live check, paste an authorized private course link and compare the
+section order and lesson rows with the visible outline in Skool. Restart
+`npm run tui` and reopen the course from **My Library** to check profile
+reuse. Report only the outcome.
 
 ### Diagnose a page check
 

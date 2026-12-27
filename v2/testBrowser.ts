@@ -23,6 +23,29 @@ run((directory, visible, action, options) =>
           })
         }
         const lesson = 'https://www.skool.com/demo/classroom/abc?md='
+        const classroom = 'https://www.skool.com/demo/classroom'
+        if (url === classroom || url === classroom + '/abc') {
+          if (!(await route.request().headerValue('cookie'))) return route.fulfill({ status: 401 })
+          const final = '<div data-lesson-id="end">Finale</div>'
+          const body =
+            url === classroom
+              ? '<a href="/demo/classroom/abc">Course</a><div class="CourseCard" style="width:200px;height:80px"></div>'
+              : existsSync(join(homedir(), 'changed'))
+                ? '<aside><a href="?md=end">Updated</a><a href="?md=example">Welcome</a></aside>'
+                : classroomLayout('sections.html').replace(
+                    '<div data-rbd-draggable-id="module-7">',
+                    final + '<div data-rbd-draggable-id="module-7">'
+                  )
+          return route.fulfill({ contentType: 'text/html', body })
+        }
+        if (url === classroom + '/collapsed?md=second')
+          return route.fulfill({
+            contentType: 'text/html',
+            body: `<aside><div data-section-id="start"><button aria-expanded="false"
+            onclick="this.ariaExpanded='true'; this.nextElementSibling.hidden=false">Basics</button>
+            <div hidden><a href="?md=first">Welcome</a><a href="?md=second">Welcome</a></div>
+          </div></aside>`
+          })
         if (url === lesson + 'held') {
           console.log('Fixture waiting')
           while (!existsSync(join(homedir(), 'release'))) await delay(50)

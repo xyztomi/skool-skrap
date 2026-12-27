@@ -1,0 +1,105 @@
+import { readOutline } from './draft'
+import type { openLibrary, SharedPage } from './library'
+import type { Target } from './target'
+
+export type Library = ReturnType<typeof openLibrary>
+
+const back = { label: 'Back', value: 'back' }
+const replace = { label: 'Replace URL', value: 'replace' }
+const discard = { label: 'Discard URL', value: 'discard' }
+const refresh = { label: 'Refresh', value: 'refresh' }
+export const recoveryOptions = [back, replace, refresh, discard]
+const navigation = [refresh, back, replace, discard]
+
+export async function browse(library: Library, profile: string) {
+  const { select } = await import('@clack/prompts')
+  const entries: { label: string; value: Target }[] = []
+  for (const page of library.pages(profile)) {
+    const { community, course, lesson } = page
+    const label = community + ' · ' + (course ? page.courseTitle || course : 'Classroom')
+    entries.push({ label, value: { community, course: course ?? undefined } })
+    if (course && lesson)
+      entries.push({ label: label + ' · ' + (page.lessonTitle || 'Lesson'), value: { community, course, lesson } })
+  }
+  const choice = await select<Target | string>({
+    message: entries.length
+      ? 'My Library · Open and refresh in Chromium'
+      : 'Library is empty. Start with Download from URL.',
+    options: [...entries, back]
+  })
+  if (typeof choice === 'object') return choice
+}
+
+export async function preview(library: Library, profile: string, page: SharedPage) {
+  const { select } = await import('@clack/prompts')
+  library.save(profile, page)
+  const { community, course, lesson } = page
+  if (!course) {
+    const links = page.links ?? []
+    const estimate = page.cards
+      ? ' · Incomplete · ' + page.cards + ' estimated additional cards'
+      : page.estimated
+        ? ' · Incomplete · Refresh to retry'
+        : ' · Visible links only'
+    return select<Target | string>({
+      message: community + ' · ' + links.length + ' confirmed courses' + estimate,
+      options: [...links.map(id => ({ label: 'Course · ' + id, value: { community, course: id } })), ...navigation]
+    })
+  }
+
+  // A pasted lesson is a separate scope. Preserve the course draft.
+  const chosen = lesson ? new Set([lesson]) : library.draft(profile, page)
+  const { lessons, labels, items, gaps } = readOutline(page, chosen)
+  const missing = [...chosen].filter(id => !lessons.has(id))
+  const title =
+    profile + ' · ' + community + ' / ' + (page.courseTitle || course) + (page.estimated ? ' (estimated)' : '')
+  let review = Boolean(lesson)
+  while (true) {
+    const selected = [...lessons].filter(id => chosen.has(id))
+    const absent = missing.filter(id => chosen.has(id))
+    const warnings = [...gaps]
+    if (absent.length) warnings.push(absent.length + ' saved lessons missing from current outline')
+    const status = warnings.length
+      ? 'Incomplete · ' + warnings.join(', ') + ' · Refresh to retry'
+      : 'Visible lessons only'
+    const summary = title + ' · ' + selected.length + ' selected · ' + status
+    if (review) {
+      console.log((lesson ? 'Lesson ready' : 'Review selection') + ' · ' + summary)
+      for (const id of selected) console.log(labels.get(id))
+      const next = await select({
+        message: 'Preview only · No download started',
+        options: [back, ...(lesson ? [] : [{ label: 'Edit selection', value: 'edit' }]), refresh, replace, discard]
+      })
+      if (next !== 'edit') return next
+      review = false
+      continue
+    }
+
+    const scopes = [{ label: 'Whole course · visible lessons', ids: [...lessons] }, ...items]
+    const action = await select<string | string[]>({
+      message: summary,
+      options: [
+        { label: 'Review selection', value: 'review' },
+        ...scopes.map(({ label, ids }) => ({
+          label: (ids.length && ids.every(id => chosen.has(id)) ? '[x] ' : '[ ] ') + label,
+          value: ids,
+          disabled: !ids.length
+        })),
+        ...(absent.length ? [{ label: 'Remove missing lessons', value: absent }] : []),
+        ...navigation
+      ]
+    })
+    if (action === 'review') {
+      review = true
+      continue
+    }
+    if (!Array.isArray(action)) return action
+    const ids = action
+    const clear = ids.every(id => chosen.has(id))
+    for (const id of ids) {
+      if (clear) chosen.delete(id)
+      else chosen.add(id)
+    }
+    library.saveDraft(profile, page, chosen)
+  }
+}

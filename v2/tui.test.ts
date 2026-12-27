@@ -13,3 +13,9 @@ test('sign in once, verify the lesson headlessly across restarts, and disconnect
 }, t => {
   runPty(t, 'v2/testPatchrightPty.py', { env: { FIXTURE_CHROMIUM: chromium.executablePath() }, timeout: 60000 })
 })
+
+test('choose a confirmed course and reopen a draft against a changed outline', {
+  skip: process.platform === 'win32' && 'Requires a POSIX pseudo-terminal'
+}, t => {
+  runPty(t, 'v2/testSelectionPty.py', { env: { FIXTURE_CHROMIUM: chromium.executablePath() }, timeout: 60000 })
+})

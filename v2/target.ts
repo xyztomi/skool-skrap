@@ -11,3 +11,10 @@ export function parseTarget(input: string): Target | undefined {
   const [, community, course, lesson] = match
   return { community, course, lesson }
 }
+
+export function targetUrl(target: Target) {
+  let url = 'https://www.skool.com/' + target.community + '/classroom'
+  if (target.course) url += '/' + target.course
+  if (target.lesson) url += '?md=' + target.lesson
+  return url
+}
