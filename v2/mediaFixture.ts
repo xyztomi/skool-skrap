@@ -36,6 +36,25 @@ export async function serveMedia(assets: Map<string, Buffer>, name: string) {
   return { server, url: `http://127.0.0.1:${address.port}/${name}` }
 }
 
+export function generateDash(dash: string) {
+  execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=s=160x90:d=1',
+    '-f',
+    'lavfi',
+    '-i',
+    'anullsrc=d=1',
+    '-f',
+    'dash',
+    join(dash, 'private.mpd')
+  ])
+  return new Map(readdirSync(dash).map(file => [file, readFileSync(join(dash, file))]))
+}
+
 export function generateHls() {
   const directory = mkdtempSync(join(tmpdir(), 'hls-fixture-'))
   try {

@@ -1,0 +1,199 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test, { type TestContext } from 'node:test'
+import { chromium } from 'patchright'
+import { connection } from './connection'
+import { generateDash, generateHls, generateVideo, serveMedia, verifyOffline } from './mediaFixture'
+import type { withProfile } from './session'
+
+const target = { community: 'demo', course: 'abc', lesson: 'example' }
+
+async function fixture(t: TestContext, content: () => string) {
+  const original = process.env.HOME
+  const home = mkdtempSync(join(tmpdir(), 'lesson-'))
+  process.env.HOME = home
+  t.after(() => {
+    if (original === undefined) delete process.env.HOME
+    else process.env.HOME = original
+    rmSync(home, { recursive: true, force: true })
+  })
+  assert.equal(homedir(), home)
+  mkdirSync(join(home, '.skool-skrap'))
+  writeFileSync(join(home, '.skool-skrap', 'chromium-demo'), 'grant')
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const launch: typeof withProfile = async (directory, visible, run) => {
+    assert.equal(directory, join(home, '.skool-skrap', 'chromium', 'demo'))
+    assert.equal(visible, false)
+    const page = await browser.newPage()
+    await page.route('**/*', route =>
+      route.request().isNavigationRequest()
+        ? route.fulfill({
+            contentType: 'text/html',
+            body: '<aside><a data-lesson-id="example" href="?md=example">Lesson</a></aside>' + content()
+          })
+        : route.fulfill({
+            status: route.request().url().includes('expired.mp4')
+              ? 410
+              : route.request().url().includes('denied')
+                ? 403
+                : 200,
+            contentType: 'application/vnd.apple.mpegurl',
+            body: '#EXTM3U'
+          })
+    )
+    try {
+      return await run(page)
+    } finally {
+      await page.close()
+    }
+  }
+  const profile = connection('demo', launch)
+  return {
+    home,
+    profile,
+    save: (signal = new AbortController().signal) => profile.downloadConfirmed(target, home, signal)
+  }
+}
+
+test('pass only the lesson player’s delayed master playlist to yt-dlp', async t => {
+  const assets = generateHls()
+  assets.set(
+    'lesson123.m3u8',
+    Buffer.from(
+      '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000\nmissing.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nstream.m3u8\n'
+    )
+  )
+  const { server, url } = await serveMedia(assets, 'lesson123.m3u8')
+  t.after(() => server.close())
+  const { home, save } = await fixture(
+    t,
+    () => `
+    <script>fetch('/preview.mp4')</script>
+    <main data-lesson-id="example"><video preload="none" src="${url}?token=private"></video></main>
+    <script>
+      fetch('/ad.m3u8')
+      setTimeout(()=>fetch('${url}?token=private',{mode:'no-cors'}),900)
+    </script>`
+  )
+  assert.equal(await save(), 'saved')
+  await verifyOffline(server, join(home, 'video.mp4'))
+})
+
+test('rediscover an expired direct MP4 once with a fresh authorized page', async t => {
+  const { server, url } = await serveMedia(new Map([['fresh.mp4', generateVideo()]]), 'fresh.mp4')
+  t.after(() => server.close())
+  let visits = 0
+  const { save } = await fixture(
+    t,
+    () =>
+      `<main data-lesson-id="example"><video src="${++visits === 1 ? '/expired.mp4' : url}?sig=secret"></video></main>`
+  )
+  assert.equal(await save(), 'saved')
+  assert.equal(visits, 2)
+})
+
+test('reject unsupported formats, ambiguous players and restricted playback without guessing from other requests', async t => {
+  let body = '<video src="/movie.webm"></video>'
+  const { save } = await fixture(t, () => '<main data-lesson-id="example">' + body + '</main>')
+  assert.equal(await save(), 'unsupported')
+  body = '<video src="/one.mp4"></video><video src="/two.mp4"></video>'
+  assert.equal(await save(), 'ambiguous')
+  body = '<video data-drm src="/movie.mpd"></video>'
+  assert.equal(await save(), 'restricted')
+  body = '<video src="/denied.mpd?secret"></video><script>fetch("/denied.mpd?secret")</script>'
+  assert.equal(await save(), 'access-denied')
+  body = '<div data-lesson-id="example" data-video-status="none">Text only</div>'
+  assert.equal(await save(), 'no-video')
+})
+
+test('initialize only the visible attachment and honor the matching player denial', async t => {
+  const { save } = await fixture(
+    t,
+    () => `
+    <button class="skool-mux-attachment" onclick="initialize()">Video</button>
+    <script>
+      function initialize(){
+        document.querySelector('button').outerHTML = '<mux-player playback-id="lesson123" custom-domain="example.org">Lesson</mux-player>'
+        fetch('https://stream.other.org/lesson123.m3u8',{mode:'no-cors'})
+        setTimeout(()=>fetch('https://stream.example.org/lesson123.m3u8?denied',{mode:'no-cors'}),250)
+      }
+    </script>`
+  )
+  assert.equal(await save(), 'access-denied')
+})
+
+test('ignore stale preloads from before player initialization and never play the lesson', async t => {
+  const { save } = await fixture(
+    t,
+    () => `
+    <button class="skool-mux-attachment" onclick="initialize()">Video</button>
+    <script>
+      fetch('https://stream.mux.com/lesson123.m3u8?old',{mode:'no-cors'})
+      function initialize(){
+        document.querySelector('button').outerHTML = '<mux-player playback-id="lesson123">Lesson</mux-player>'
+        const video=document.createElement('video')
+        video.play().then(()=>{if(video.paused) fetch('https://stream.mux.com/lesson123.m3u8?denied',{mode:'no-cors'})})
+      }
+    </script>`
+  )
+  assert.equal(await save(), 'access-denied')
+})
+
+test('missing requests remain unresolved and cancellation or disconnect ends the task', async t => {
+  let loaded = () => {}
+  const { save, profile } = await fixture(t, () => {
+    loaded()
+    return '<main data-lesson-id="other"><video src="/other.mp4"></video></main><script>fetch("/part.mp4")</script>'
+  })
+  assert.equal(await save(), 'lookup-timeout')
+  const controller = new AbortController()
+  loaded = () => setTimeout(() => controller.abort(), 750)
+  assert.equal(await save(controller.signal), 'cancelled')
+  loaded = () => setTimeout(() => profile.disconnect(), 750)
+  assert.equal(await save(), 'cancelled')
+  assert.equal(await save(), 'login-required')
+})
+
+test('a temporary lesson redirect during lookup invalidates the whole task', async t => {
+  const { save } = await fixture(
+    t,
+    () => `
+    <main data-lesson-id="example"><video src="/movie.mp4"></video></main>
+    <script>setTimeout(()=>{history.pushState({},'', '?md=other');history.back()},700)</script>`
+  )
+  assert.equal(await save(), 'redirected')
+})
+
+test('an expired source cannot retry again or transfer under a changed lesson', async t => {
+  let visits = 0
+  const { save } = await fixture(t, () => {
+    visits++
+    if (visits === 4) return "<script>history.replaceState({},'', '?md=other')</script>"
+    return '<main data-lesson-id="example"><video src="/expired.mp4"></video></main>'
+  })
+  assert.equal(await save(), 'expired')
+  assert.equal(visits, 2)
+  assert.equal(await save(), 'redirected')
+  assert.equal(visits, 4)
+})
+
+test('download the DASH manifest and ignore individual MP4 fragments', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'dash-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const { server, url } = await serveMedia(generateDash(directory), 'private.mpd')
+  t.after(() => server.close())
+  const { home, save } = await fixture(
+    t,
+    () => `
+    <main data-lesson-id="example"><video preload="none" src="${url}?token=private"></video></main>
+    <script>
+      fetch('/init.mp4')
+      fetch('${url}?token=private',{mode:'no-cors'})
+    </script>`
+  )
+  assert.equal(await save(), 'saved')
+  await verifyOffline(server, join(home, 'video.mp4'))
+})
