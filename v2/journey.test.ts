@@ -45,7 +45,7 @@ if len(matches) != 1:
 (Path.home() / 'transfer').touch(exist_ok=len(playlists) > 1)
 if any('://' in arg or 'signedSecret' in arg or 'fixture=yes' in arg for arg in args):
     sys.exit(1)
-if os.environ.get('FIXTURE_LESSON') == 'destination-error':
+if os.environ.get('FIXTURE_LESSON') == 'destination-error' or (Path.home() / 'full').exists():
     sys.exit('ERROR: unable to write data: [Errno 28] No space left on device')
 sys.exit(subprocess.run(['yt-dlp', *args], input=(matches[0] + '\\n').encode()).returncode)
 `,

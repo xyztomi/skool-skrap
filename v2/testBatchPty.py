@@ -40,3 +40,19 @@ with terminal(command, columns=180) as app:
     assert totals in library
     app.step(b'\x1b', b'Exit')
     app.exit(exit_menu)
+
+(Path.home() / 'full').touch()
+with terminal(command, columns=180, timeout=20) as app:
+    app.step(b'', b'Exit')
+    app.step(down + b'\r', b'Open and refresh')
+    app.step(b'\r', b'Discard URL')
+    app.step(b'\r', b'Edit selection')
+    app.step(down * 2 + b'\r', b'Apply once')
+    app.open_quality()
+    app.step(down * 2 + b'\r', b'Apply once')
+    app.step(down * 2 + b'\r', b'Edit selection')
+    retry = app.step(down + b'\r', b'Edit selection', heading=b'Check available space')
+    assert b'Lesson 2/5' not in retry
+    assert b'5 selected' in retry and b'720p max' in retry
+    app.step(b'\r', b'Exit')
+    app.exit(exit_menu)

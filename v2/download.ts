@@ -1,14 +1,15 @@
-import { linkSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmdirSync, rmSync } from 'node:fs'
+import { linkSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Connection } from './connection'
 import type { OutlineLesson } from './draft'
 import type { DownloadStatus } from './library'
-import { preflightTools } from './media'
+import { preflightTools, probePublication } from './media'
 import type { Library } from './selection'
 import type { DownloadSettings } from './settings'
 
 type Outcome = Awaited<ReturnType<Connection['downloadConfirmed']>>
-type Course = { community: string; course: string; title: string }
+export type DownloadResult = 'done' | { reviewFrom: number }
+export type Course = { community: string; course: string; title: string }
 
 export function showTotals(counts: Record<DownloadStatus, number>) {
   const { completed, failed, unresolved, pending, active } = counts
@@ -95,7 +96,7 @@ export async function downloadSelection(
   lessons: OutlineLesson[],
   settings: DownloadSettings,
   report: (outcome: Outcome) => void
-): Promise<'review' | 'done'> {
+): Promise<DownloadResult> {
   const { log } = await import('@clack/prompts')
   const { run, items } = library.confirmDownload(profile, course.community, course.course, lessons, settings)
   const controller = new AbortController()
@@ -113,17 +114,22 @@ export async function downloadSelection(
       mkdirSync(settings.destination, { recursive: true, mode: 0o700 })
       root = realpathSync(settings.destination)
       for (const lesson of lessons) folder(root, course, lesson, false)
-      rmdirSync(mkdtempSync(join(root, '.probe-')))
+      const probe = mkdtempSync(join(root, '.probe-'))
+      try {
+        probePublication(probe)
+      } finally {
+        rmSync(probe, { recursive: true, force: true })
+      }
     } catch {
       report('destination-error')
       totals()
-      return 'review'
+      return { reviewFrom: 0 }
     }
     const missing = await preflightTools(signal)
     if (signal.aborted || missing) {
       report(signal.aborted ? 'cancelled' : 'missing-tool')
       totals()
-      return signal.aborted ? 'done' : 'review'
+      return signal.aborted ? 'done' : { reviewFrom: 0 }
     }
     for (const [index, { download, lesson, target }] of items.entries()) {
       if (signal.aborted) break
@@ -159,9 +165,10 @@ export async function downloadSelection(
       if (outcome === 'cancelled' || outcome === 'login-required' || outcome === 'grant-error') break
       if (
         outcome === 'missing-tool' ||
-        (items.length === 1 && (outcome === 'no-format' || outcome === 'destination-error'))
+        outcome === 'destination-error' ||
+        (items.length === 1 && outcome === 'no-format')
       )
-        return 'review'
+        return { reviewFrom: index }
     }
     return 'done'
   } finally {

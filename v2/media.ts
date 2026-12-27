@@ -206,6 +206,16 @@ type SaveOptions = {
   maxHeight?: number
 }
 
+// The caller owns this empty staging directory and cleans it on failure.
+export function probePublication(stage: string) {
+  const probe = join(stage, 'probe')
+  const linked = join(stage, 'linked')
+  writeFileSync(probe, '')
+  linkSync(probe, linked)
+  rmSync(linked)
+  rmSync(probe)
+}
+
 export async function saveVideo(directory: string, source: string, signal: AbortSignal, options?: SaveOptions) {
   if (await preflightTools(signal)) return signal.aborted ? 'cancelled' : 'missing-tool'
   return saveWithTools(directory, source, signal, options)
@@ -228,12 +238,7 @@ async function saveWithTools(
     return 'destination-error'
   }
   try {
-    const probe = join(stage, 'probe')
-    const linked = join(stage, 'linked')
-    writeFileSync(probe, '')
-    linkSync(probe, linked)
-    rmSync(linked)
-    rmSync(probe)
+    probePublication(stage)
 
     // Keep even the public origin out of argv. The signed source still travels only on stdin.
     const config = join(stage, 'referrer.conf')

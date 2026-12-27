@@ -27,11 +27,24 @@ with terminal(command, timeout=20) as app:
     app.step(b'\r', b'Exit')
     app.exit(b'\x1b[A\r')
 
-with terminal(command) as app:
+(home / 'Downloads' / 'demo').unlink()
+# Simulate a filesystem that accepts directories but cannot publish hard links.
+shim = home / 'no-links.cjs'
+shim.write_text("require('node:fs').linkSync = () => { throw new Error('Unsupported filesystem') }")
+with terminal([sys.argv[1], '--require', str(shim), *command[1:]], timeout=15) as app:
     app.step(b'', b'Exit')
     library = app.step(down + b'\r', b'Open and refresh')
     assert b'Remaining 2' in library
-    (home / 'Downloads' / 'demo').unlink()
+    app.step(b'\r', b'Discard URL')
+    app.step(b'\r', b'Edit selection')
+    blocked = app.step(down + b'\r', b'Edit selection', heading=b'Check available space')
+    assert b'Remaining 2' in blocked and b'Media discovery' not in app.output
+    app.step(b'\r', b'Exit')
+    app.exit(b'\x1b[A\r')
+
+with terminal(command, timeout=15) as app:
+    app.step(b'', b'Exit')
+    app.step(down + b'\r', b'Open and refresh')
     app.step(b'\r', b'Discard URL')
     app.step(b'\r', b'Edit selection')
     app.step(down + b'\r', b'Media discovery')

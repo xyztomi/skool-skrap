@@ -1,7 +1,7 @@
 import { editSettings, settingsSummary, type DownloadSettings } from './settings'
 import { readOutline, type OutlineLesson } from './draft'
 import type { openLibrary, DiscoveredPage } from './library'
-import { showTotals } from './download'
+import { showTotals, type Course, type DownloadResult } from './download'
 import type { Target } from './target'
 
 export type Library = ReturnType<typeof openLibrary>
@@ -68,11 +68,7 @@ export async function preview(
   library: Library,
   profile: string,
   page: DiscoveredPage,
-  download: (
-    course: { community: string; course: string; title: string },
-    lessons: OutlineLesson[],
-    settings: DownloadSettings
-  ) => Promise<'review' | 'done'>
+  download: (course: Course, lessons: OutlineLesson[], settings: DownloadSettings) => Promise<DownloadResult>
 ) {
   const { select } = await import('@clack/prompts')
   library.save(profile, page)
@@ -108,7 +104,7 @@ export async function preview(
   let settings = library.settings(profile)
   let review = Boolean(lesson)
   while (true) {
-    const selected = [...lessons].filter(id => chosen.has(id))
+    const selected = ordered.filter(item => chosen.has(item.id))
     const absent = missing.filter(id => chosen.has(id))
     const warnings = [...gaps]
     if (absent.length)
@@ -121,7 +117,7 @@ export async function preview(
     const summary = title + ' · ' + selected.length + ' selected · ' + status
     if (review) {
       console.log((lesson ? 'Lesson ready' : 'Review selection') + ' · ' + summary)
-      for (const id of selected) console.log(labels.get(id))
+      for (const { id } of selected) console.log(labels.get(id))
       for (const id of absent) console.log('Missing from outline · ' + id)
       console.log(settingsSummary(settings))
       const canDownload = selected.length > 0
@@ -147,15 +143,11 @@ export async function preview(
       }
       if (next === 'download' && canDownload) {
         const scope = { community, course, title: page.courseTitle || course }
-        if (
-          (await download(
-            scope,
-            ordered.filter(item => chosen.has(item.id)),
-            settings
-          )) === 'review'
-        )
-          continue
-        return 'done'
+        const result = await download(scope, selected, settings)
+        if (result === 'done') return 'done'
+        // Keep the interrupted lesson and the unattempted tail in review.
+        for (const item of selected.slice(0, result.reviewFrom)) chosen.delete(item.id)
+        continue
       }
       if (next !== 'edit') return next
       review = false
