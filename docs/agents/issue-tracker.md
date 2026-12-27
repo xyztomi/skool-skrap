@@ -58,17 +58,11 @@ and GitHub review requirements in place.
    was reviewed. Use full review when the base or requirements change or
    prior evidence is missing. Wait for standards and spec reviews on the
    final range before pushing. Plain `npm run review` prints the log and stat.
-3. Run changed-file lint, typecheck and affected tests locally. For example,
-   `npm run test:focus -- .build/loading.test.js` builds before running.
-   The pre-push hook runs changed-file lint. Leave the full suite to the
-   existing PR workflow. For optional local verification see
-   [local checks](../../README.md#local-delivery-checks).
-   Record local and live results separately in the PR. Confirm both GitHub
-   jobs passed on the reviewed head before merge.
-   For #8, run `REQUIRE_LESSON_JOURNEY=1 npm test`. The test in
-   `v2/journey.test.ts` must drive the real menu with isolated Patchright
-   Chromium fixtures. Only the browser fixture receives the media URL. CI requires
-   this test when the PR body includes `Closes #8`.
+3. Run changed-file lint and the [focused local checks](../../README.md#local-delivery-checks)
+   for the behavior that changed. Leave the full suite to PR CI, including
+   the unconditional single-lesson journey. After a review fix, rerun only
+   affected checks. Record local and live results separately in the PR.
+   Confirm both GitHub jobs passed on the reviewed head before merge.
 4. Verify independently before asking the learner for help.
    - Run the relevant checks in [browser verification](browser-verification.md).
      Follow the section for the affected runtime.
