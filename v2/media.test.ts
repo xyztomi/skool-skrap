@@ -5,7 +5,8 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
-import { generateHls, generateVideo, serveMedia, verifyOffline } from './mediaFixture'
+import { saveVideo } from './media'
+import { generateDash, generateHls, generateVideo, serveMedia, verifyOffline } from './mediaFixture'
 
 function folder(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'media check-'))
@@ -134,23 +135,7 @@ test('drop source metadata when video requires conversion to MP4', async t => {
 
 test('combine separate video and audio tracks from a local DASH source', async t => {
   const directory = folder(t)
-  const dash = folder(t)
-  execFileSync('ffmpeg', [
-    '-v',
-    'error',
-    '-f',
-    'lavfi',
-    '-i',
-    'color=s=160x90:d=1',
-    '-f',
-    'lavfi',
-    '-i',
-    'anullsrc=d=1',
-    '-f',
-    'dash',
-    join(dash, 'private.mpd')
-  ])
-  const assets = new Map(readdirSync(dash).map(file => [file, readFileSync(join(dash, file))]))
+  const assets = generateDash(folder(t))
   const result = await runMediaCli(directory, await serve(t, assets, 'private.mpd'))
   assert.equal(result.status, 0, result.output)
   execFileSync('ffmpeg', [
@@ -218,5 +203,56 @@ test('standalone media command saves a local HLS playlist for offline playback',
   const result = await runMediaCli(directory, url + '?token=secret')
   assert.equal(result.status, 0, result.output)
   assert.doesNotMatch(result.output, /stream\.m3u8|secret|127\.0\.0\.1/)
+  await verifyOffline(server, join(directory, 'video.mp4'))
+})
+
+test('only explicit expiry permits rediscovery after a refused transfer', async t => {
+  const directory = folder(t)
+  const { server, url } = await serveMedia(new Map(), 'expired.mp4')
+  t.after(() => server.close())
+  server.removeAllListeners('request')
+  let status = 410
+  server.on('request', (_, response) => response.writeHead(status).end())
+  const { signal } = new AbortController()
+  assert.equal(await saveVideo(directory, url, signal), 'expired')
+  status = 403
+  assert.equal(await saveVideo(directory, url, signal), 'download-denied')
+  const denied = await runMediaCli(directory, url + '?token=private')
+  assert.equal(denied.status, 1)
+  assert.match(denied.output, /provider denied this download/)
+  assert.doesNotMatch(denied.output, /private|127\.0\.0\.1|expired\.mp4/)
+  status = 401
+  assert.equal(await saveVideo(directory, url, signal), 'download-auth-required')
+  assert.deepEqual(readdirSync(directory), [])
+})
+
+test('cancelling an active transfer removes the staged files', async t => {
+  const directory = folder(t)
+  const { server, url } = await serveMedia(new Map(), 'video.mp4')
+  t.after(() => server.close())
+  const controller = new AbortController()
+  server.once('request', () => controller.abort())
+  assert.equal(await saveVideo(directory, url, controller.signal), 'cancelled')
+  assert.deepEqual(readdirSync(directory), [])
+})
+
+test('the HLS master keeps the highest quality available for offline playback', async t => {
+  const directory = folder(t)
+  const assets = generateHls()
+  assets.set(
+    'master.m3u8',
+    Buffer.from(
+      [
+        '#EXTM3U',
+        '#EXT-X-STREAM-INF:BANDWIDTH=100000,RESOLUTION=160x90',
+        'unavailable.m3u8',
+        '#EXT-X-STREAM-INF:BANDWIDTH=500000,RESOLUTION=320x180',
+        'stream.m3u8'
+      ].join('\n')
+    )
+  )
+  const { server, url } = await serveMedia(assets, 'master.m3u8')
+  t.after(() => server.close())
+  assert.equal(await saveVideo(directory, `${url}?token=secret`, new AbortController().signal), 'saved')
   await verifyOffline(server, join(directory, 'video.mp4'))
 })

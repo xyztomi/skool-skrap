@@ -1,3 +1,5 @@
+import { observeLesson, type MediaLookup } from './lessonMedia'
+import { saveVideo } from './media'
 import { discover } from './discovery'
 import type { DiscoveredPage } from './library'
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -32,7 +34,8 @@ export function connection(profile: string, launch = withProfile, report?: (line
     target: Target,
     signal: AbortSignal,
     authorizationStep?: 'saved' | (() => Promise<boolean>),
-    sample?: Sample
+    sample?: Sample,
+    media?: MediaLookup
   ): Promise<
     | 'grant-error'
     | 'redirected'
@@ -77,17 +80,24 @@ export function connection(profile: string, launch = withProfile, report?: (line
         async page => {
           report?.('Browser launched for headless check')
           const { invalidated, denied } = trackDocument(page, url, report)
-          const status = await Promise.race([checkCourse(page, url, undefined, report, true), denied])
-          if (cancelled()) return 'cancelled' as const
-          if (status !== 'course-visible' && status !== 'classroom-visible') return status
-          const found = await discover(page, target, { invalidated })
-          if (typeof found !== 'object') return found
-          if (sample && !cancelled() && !invalidated()) await sample(page, found)
-          const evidence = await readiness(page, url).catch(() => 'unverified' as const)
-          const failure = invalidated()
-          if (failure) return failure
-          if (evidence !== 'verified' && evidence !== 'partial') return evidence
-          return { found, evidence }
+          const observer = media && (await observeLesson(page, media.lesson))
+          try {
+            const status = await Promise.race([checkCourse(page, url, undefined, report, true), denied])
+            if (cancelled()) return 'cancelled' as const
+            if (status !== 'course-visible' && status !== 'classroom-visible') return status
+            const found = await discover(page, target, { invalidated })
+            if (typeof found !== 'object') return found
+            if (sample && !cancelled() && !invalidated()) await sample(page, found)
+            if (observer && media) media.result = await observer.resolve(() => cancelled() || Boolean(invalidated()))
+            const evidence = await readiness(page, url).catch(() => 'unverified' as const)
+            const failure = invalidated()
+            if (failure) return failure
+            if (evidence !== 'verified' && evidence !== 'partial') return evidence
+            if (media && evidence !== 'verified') return 'unverified' as const
+            return { found, evidence }
+          } finally {
+            observer?.stop()
+          }
         },
         { signal }
       )
@@ -125,6 +135,35 @@ export function connection(profile: string, launch = withProfile, report?: (line
       return id ? 'connected' : 'disconnected'
     },
     disconnect,
+    async downloadConfirmed(target: Required<Target>, destination: string, signal: AbortSignal) {
+      const lesson = { ...target }
+      if (!lesson.lesson || !lesson.course || !parseTarget(targetUrl(lesson))) return 'unverified'
+      const grant = authorization()
+      if (!grant) return grant === null ? 'grant-error' : 'login-required'
+      const controller = new AbortController()
+      const active = AbortSignal.any([signal, controller.signal])
+      const revoked = () => authorization() !== grant
+      const monitor = setInterval(() => {
+        if (revoked()) controller.abort()
+      }, 100)
+      try {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (active.aborted || revoked()) return 'cancelled'
+          const media: MediaLookup = { lesson: lesson.lesson }
+          const result = await check(lesson, active, undefined, undefined, media)
+          if (typeof result === 'string') return result
+          if (active.aborted || revoked()) return 'cancelled'
+          const outcome =
+            typeof media.result === 'object'
+              ? await saveVideo(destination, media.result.source, active, media.result.publicSkoolReferrer)
+              : media.result
+          if (outcome !== 'expired') return outcome ?? 'lookup-timeout'
+        }
+        return 'expired'
+      } finally {
+        clearInterval(monitor)
+      }
+    },
     inspect(target: Target, signal: AbortSignal, sample: Sample) {
       return check(target, signal, undefined, sample)
     },
