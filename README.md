@@ -57,8 +57,8 @@ Run `npm run test:companion` for popup checks, `npm run test:share` for the
 sharing terminal or `npm test` for the full suite. The terminal tests need
 loopback access. On macOS and Linux, install Python 3 for the pseudo-terminal
 check that verifies screen and scrollback clearing. Windows skips that check.
-The popup and classroom run in separate isolated documents. Only the delivery
-test starts the terminal receiver in the popup suite.
+The popup and classroom run in separate isolated documents. Popup tests
+that send outlines to the terminal also need loopback access.
 
 For a focused run, pass a test name pattern followed by one or more compiled
 test files. This command builds once before running both files. Allow isolated
