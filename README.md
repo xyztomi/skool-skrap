@@ -1,10 +1,16 @@
 # Skool Skrap
 
-## Planned v2 workflow
+## Terminal menu preview
 
-The [product spec](https://github.com/xyztomi/skool-skrap/issues/1) starts with **Download from URL** in one terminal menu. Paste a Skool link, review the selection and confirm. Firefox handles discovery in the background after initial authorization. See [ADR-0007](docs/adr/0007-terminal-url-workflow.md).
+With Node.js 24 or newer, run `npm ci` once and then `npm run tui`.
+Press Enter on **Download from URL**, paste one HTTPS classroom, course or
+lesson link from www.skool.com and press Enter. The input is masked.
+Use the arrow keys to navigate and Esc to go back.
 
-The unified menu is still in development. The Firefox sharing and standalone media commands below are prototype checks.
+The menu checks the link and keeps it in memory until you discard it or exit.
+Choose **Download from URL** again to return to it or replace it. Firefox
+is disconnected in this preview. Discovery and downloads from the menu
+are still in development. See the [v2 workflow](https://github.com/xyztomi/skool-skrap/issues/1).
 
 ## Original scraper
 
