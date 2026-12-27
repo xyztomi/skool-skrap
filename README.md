@@ -2,16 +2,44 @@
 
 ## Terminal menu preview
 
-With Node.js 24 or newer, run `npm ci` once and then `npm run tui`.
+Use Node.js 24+ and run the following from the repository root.
+
+```sh
+npm ci
+npx patchright install chromium
+npm run tui
+```
+
 Press Enter on **Download from URL**, paste one HTTPS classroom, course or
 lesson link from www.skool.com and press Enter. The input is masked.
 Use the arrow keys to navigate and Esc to go back. Paste one line at a time.
 Terminals without bracketed paste can treat a newline as pressing Enter.
 
 The menu checks the link and keeps it in memory until you discard it or exit.
-Choose **Download from URL** again to return to it or replace it. Firefox
-is disconnected in this preview. Discovery and downloads from the menu
-are still in development. See the [v2 workflow](https://github.com/xyztomi/skool-skrap/issues/1).
+If **Check saved profile** appears, choose it to verify your existing session
+and authorize automatic reuse. Otherwise choose **Sign in with Chromium**. Sign in to Skool in the
+dedicated window, leave it open and choose **Continue** in the terminal.
+Patchright closes the window and checks the same link headlessly. After a
+successful check, subsequent runs reuse this profile automatically. No
+extension setup is required. Press any key during a check to cancel it.
+Return to **Download from URL** to retry, replace or discard the link.
+
+**Chromium connected** indicates permission to reuse a profile. If sign-in
+expires, the terminal keeps the link and offers sign-in again. **Profiles →
+Disconnect Chromium** revokes automatic reuse. It preserves the library and
+the Chromium session on disk. Keep `~/.skool-skrap/chromium/` private.
+The development session CLI uses a separate directory.
+
+For a live check, paste a private course link you can access. After **Course
+ready for discovery**, exit and run `npm run tui` again. Paste the same link
+and verify readiness without a visible window or sign-in. Report only the
+outcome. A public page cannot prove that sign-in persisted.
+
+The current preview checks the page address and visible classroom or course
+markers, including matching sidebar links. A redirect or unfamiliar layout
+leaves the link available for retry.
+Lesson selection and video downloads remain follow-up work in the
+[v2 workflow](https://github.com/xyztomi/skool-skrap/issues/1).
 
 ## Original scraper
 
@@ -57,7 +85,7 @@ saving `video.mp4`. Use a writable local folder that supports hard links and
 has room for both the download and the processed file. Existing files are never
 replaced.
 
-## Firefox companion preview
+## Historical Firefox companion preview
 
 In Firefox 142 or newer, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and select `firefox/manifest.json` from this repository or the ZIP built by `npm run package:firefox`. Firefox removes the temporary add-on on restart.
 
@@ -150,7 +178,7 @@ Firefox cannot confirm completeness. For gaps, expand sections, wait for loading
 
 ## V2 session proof of concept
 
-The TypeScript CLI under `v2/` runs separately from the original scraper. Use Node.js 24 or newer for development. From the repository root, run `npm ci` and `npx playwright install chromium firefox` once. Run `npm test` to compile and exercise isolated profiles against simulated responses.
+The TypeScript CLI under `v2/` runs separately from the original scraper. Use Node.js 24 or newer for development. From the repository root, run `npm ci`, `npx patchright install chromium` and `npx playwright install chromium firefox` once. Run `npm test` to compile and exercise isolated profiles against simulated responses.
 
 Choose a private classroom or course you can access. Classroom links end in `/classroom`. Replace the example URL with its classroom link.
 

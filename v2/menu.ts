@@ -1,21 +1,105 @@
 import type { Target } from './target'
 import { promptTarget } from './promptTarget'
 
-async function downloadFromUrl(pending?: Target) {
+import type { Connection } from './connection'
+
+async function verify(connection: Connection, target: Target, mode: 'automatic' | 'saved' | 'login') {
+  const { select } = await import('@clack/prompts')
+  const controller = new AbortController()
+  const { stdin } = process
+  const raw = stdin.isRaw
+  const cancel = () => controller.abort()
+  function listen() {
+    console.log('Checking Chromium. Press any key to cancel.')
+    stdin.setRawMode(true)
+    stdin.once('data', cancel)
+    stdin.resume()
+  }
+  function stop() {
+    stdin.off('data', cancel)
+    stdin.pause()
+    stdin.setRawMode(raw)
+  }
+  async function signIn() {
+    stop()
+    const result = await select({
+      message: 'Finish signing in to Skool in Chromium. Leave the window open.',
+      options: [
+        { value: 'continue', label: 'Continue' },
+        { value: 'back', label: 'Back' }
+      ]
+    })
+    if (result !== 'continue') return false
+    listen()
+    return true
+  }
+  listen()
+  try {
+    return await connection.check(
+      target,
+      controller.signal,
+      mode === 'login' ? signIn : mode === 'saved' ? 'saved' : undefined
+    )
+  } finally {
+    stop()
+  }
+}
+
+const recovery = {
+  'grant-error': 'Restore access to the Chromium authorization file in ~/.skool-skrap/ and retry.',
+  network: 'Check your network connection and retry.',
+  permissions: 'Restore owner-only write access to ~/.skool-skrap/chromium/ and your profile, then retry.',
+  missing: 'Run npx patchright install chromium, then retry.',
+  unavailable: 'Close other windows for this Chromium profile and retry.',
+  'access-denied': 'Check your course access in Skool.',
+  unverified: 'The page loaded, but Chromium could not recognize the course or classroom.',
+  redirected: 'Skool opened a different page. Check the target link.',
+  'http-error': 'Skool returned an error. Try again later.',
+  saved: 'Chromium has a saved profile. Check it to reconnect.',
+  cancelled: 'Check cancelled.',
+  'login-required': 'Chromium needs sign-in.'
+}
+
+async function downloadFromUrl(connection: Connection, pending?: Target) {
   const { select } = await import('@clack/prompts')
   while (true) {
     if (pending) {
       const scope = pending.lesson ? 'Lesson' : pending.course ? 'Course' : 'Classroom'
-      const next = await select({
-        message: `${scope} ready for discovery. Firefox is unavailable. Link kept until exit.`,
-        options: [
-          { label: 'Back', value: 'back' },
-          { label: 'Replace URL', value: 'replace' },
-          { label: 'Discard URL', value: 'discard' }
-        ]
-      })
-      if (next === 'discard') return
-      if (next !== 'replace') return pending
+      const state = connection.state()
+      let result =
+        state === 'connected'
+          ? await verify(connection, pending, 'automatic')
+          : state === 'grant-error'
+            ? state
+            : connection.saved()
+              ? ('saved' as const)
+              : ('login-required' as const)
+      while (true) {
+        const next = await select({
+          message:
+            result === 'ready'
+              ? `${scope} ready for discovery. Chromium connected.`
+              : `${scope} link kept. ${recovery[result]}`,
+          options: [
+            ...(connection.state() === 'disconnected' &&
+            connection.saved() &&
+            result !== 'login-required' &&
+            result !== 'cancelled'
+              ? [{ label: 'Check saved profile', value: 'saved' }]
+              : []),
+            ...(result === 'login-required' || result === 'saved'
+              ? [{ label: 'Sign in with Chromium', value: 'login' }]
+              : []),
+            { label: 'Back', value: 'back' },
+            { label: 'Replace URL', value: 'replace' },
+            { label: 'Discard URL', value: 'discard' }
+          ]
+        })
+        if (next === 'discard') return
+        if (next === 'replace') break
+        if (next !== 'login' && next !== 'saved') return pending
+        result = await verify(connection, pending, next)
+      }
     }
     const target = await promptTarget()
     if (target) pending = target
@@ -23,30 +107,40 @@ async function downloadFromUrl(pending?: Target) {
   }
 }
 
-export async function runMenu(profile: string, pages: number) {
+export async function runMenu(profile: string, pages: number, connection: Connection) {
   const { select, isCancel, outro } = await import('@clack/prompts')
   const screens = {
     'My Library': pages
       ? `Saved pages: ${pages}. Browsing is coming soon.`
       : 'Library is empty. Start with Download from URL.',
     'Resume Downloads': 'No downloads to resume.',
-    Profiles: `Active profile: ${profile}. Firefox connection setup is coming soon.`,
+    Profiles: '',
     Settings: 'Best available quality. Custom settings are coming soon.'
   }
   let pending: Target | undefined
   while (true) {
+    const state = connection.state()
+    const connected = state === 'connected'
+    const status = state === 'grant-error' ? recovery[state] : 'Chromium ' + state
     const action = await select({
-      message: `Skool Skrap · ${profile} · Firefox disconnected`,
+      message: `Skool Skrap · ${profile} · ${status}`,
       options: ['Download from URL', ...Object.keys(screens), 'Exit'].map(label => ({ label, value: label }))
     })
     if (isCancel(action) || action === 'Exit') break
     if (action === 'Download from URL') {
-      pending = await downloadFromUrl(pending)
+      pending = await downloadFromUrl(connection, pending)
     } else {
-      await select({
-        message: screens[action as keyof typeof screens],
-        options: [{ label: 'Back', value: 'back' }]
+      const next = await select({
+        message:
+          action === 'Profiles'
+            ? `Active profile: ${profile}. ${connected ? 'Chromium connected.' : 'Sign in from Download from URL.'}`
+            : screens[action as keyof typeof screens],
+        options: [
+          { label: 'Back', value: 'back' },
+          ...(action === 'Profiles' && connected ? [{ label: 'Disconnect Chromium', value: 'disconnect' }] : [])
+        ]
       })
+      if (next === 'disconnect' && !connection.disconnect()) console.log(recovery['grant-error'])
     }
   }
   outro('Goodbye')

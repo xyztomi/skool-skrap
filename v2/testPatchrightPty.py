@@ -1,0 +1,81 @@
+import os
+import sys
+from pathlib import Path
+
+from terminalPty import terminal
+
+command = [sys.argv[1], '.build/testBrowser.js']
+url = b'https://www.skool.com/demo/classroom/course?md=privateLesson'
+down = b'\x1b[B'
+exit_menu = b'\x1b[A\r'
+
+# The normal entry point must recover when Chromium is not installed.
+os.environ['PLAYWRIGHT_BROWSERS_PATH'] = str(Path.home() / 'empty-cache')
+with terminal([sys.argv[1], '.build/tui.js']) as app:
+    app.step(b'', b'Exit')
+    app.step(b'\r', b'Paste')
+    grant = Path.home() / '.skool-skrap' / 'chromium-personal'
+    grant.mkdir()
+    app.paste(url, b'authorization file', closes_prompt=True)
+    grant.rmdir()
+    app.step(b'\r', b'Exit')
+    app.step(b'\r', b'Sign in with Chromium')
+    parent = Path.home() / '.skool-skrap' / 'chromium'
+    parent.touch()
+    app.step(b'\r', b'Restore owner-only')
+    parent.unlink()
+    app.step(b'\r', b'Exit')
+    app.step(b'\r', b'Sign in with Chromium')
+    app.step(b'\r', b'npx patchright install chromium')
+    app.step(b'\r', b'Exit')
+    app.step(b'\r', b'Sign in with Chromium')
+    app.step(b'\x1b', b'Exit')
+    app.exit(exit_menu)
+
+with terminal(command, timeout=25) as app:
+    app.step(b'', b'Chromium disconnected')
+    app.step(b'\r', b'Paste')
+    app.paste(url.replace(b'privateLesson', b'moved'), b'Sign in with Chromium', closes_prompt=True)
+    app.step(b'\r', b'Continue')
+    result = app.step(b'\r', b'Discard URL')
+    assert b'different page' in result and b'Check saved profile' in result
+    app.step(b'\x1b', b'Exit')
+    app.exit(exit_menu)
+
+with terminal(command, timeout=25) as app:
+    app.step(b'', b'Chromium disconnected')
+    app.step(b'\r', b'Paste')
+    app.paste(url, b'Check saved profile', closes_prompt=True)
+    app.step(b'\r', b'Lesson ready')
+    assert b'Continue' not in app.output
+    app.step(b'\r', b'Exit')
+    app.exit(exit_menu)
+    assert b'privateLesson' not in app.output
+
+with terminal(command, timeout=25) as app:
+    app.step(b'', b'Chromium connected')
+    app.step(b'\r', b'Paste')
+    app.paste(url, b'Lesson ready', closes_prompt=True)
+    assert b'Continue' not in app.output and b'privateLesson' not in app.output
+    app.step(b'\r', b'Exit')
+    app.step(b'\r', b'Checking Chromium')
+    app.step(b'\x1b', b'Check cancelled')
+    app.step(down + b'\r', b'Paste')
+    app.paste(url.replace(b'privateLesson', b'expired'), b'Sign in with Chromium', closes_prompt=True)
+    app.step(b'\r', b'Continue')
+    app.step(b'\r', b'Lesson ready')
+    app.step(b'\r', b'Exit')
+    with terminal(command) as peer:
+        peer.step(b'', b'Chromium connected')
+        peer.step(b'\r', b'Paste')
+        peer.paste(url.replace(b'privateLesson', b'held'), b'Fixture waiting', closes_prompt=True)
+        app.step(down * 3 + b'\r', b'Disconnect Chromium')
+        app.step(down + b'\r', b'Chromium disconnected')
+        (Path.home() / 'release').touch()
+        peer.step(b'', b'Check cancelled')
+        assert b'Lesson ready' not in peer.output
+        peer.step(b'\r', b'Exit')
+        peer.exit(exit_menu)
+    app.step(b'\r', b'Sign in with Chromium')
+    app.step(b'\x1b', b'Exit')
+    app.exit(exit_menu)

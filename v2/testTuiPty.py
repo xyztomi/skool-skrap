@@ -4,7 +4,7 @@ from terminalPty import terminal
 
 with terminal([sys.argv[1], '.build/tui.js'], columns=32) as app:
     menu = app.step(b'', b'Exit')
-    assert b'personal' in menu and b'Firefox disconnected' in menu
+    assert b'personal' in menu and b'Chromium disconnected' in menu
     app.step(b'\r', b'Paste')
     base = b'https://www.skool.com/demo/classroom'
     for control in [b'\t', b'\x00', b'\x1b[31m']:
@@ -26,21 +26,21 @@ with terminal([sys.argv[1], '.build/tui.js'], columns=32) as app:
     ]:
         app.step(invalid + b'\r', b'Invalid')
     app.paste(base + b'/abc?md=example', b'Back', closes_prompt=True)
-    app.step(b'\r', b'Exit')
-    app.step(b'\r', b'Lesson ready')
-    app.step(b'\x1b[B\r', b'Paste')
-    app.submit_or_cancel(b'\x1b', b'Lesson ready')
-    app.step(b'\x1b[B\r', b'Paste')
-    app.submit_or_cancel(base + b'/course-2/\r', b'Course ready')
-    app.step(b'\x1b[B\r', b'Paste')
-    app.submit_or_cancel(base + b'/\r', b'Classroom ready')
-    app.step(b'\r', b'Exit')
+    app.step(b'\x1b', b'Exit')
+    app.step(b'\r', b'Lesson link kept')
+    app.step(b'\x1b[B' * 2 + b'\r', b'Paste')
+    app.submit_or_cancel(b'\x1b', b'Lesson link kept')
+    app.step(b'\x1b[B' * 2 + b'\r', b'Paste')
+    app.submit_or_cancel(base + b'/course-2/\r', b'Course link kept')
+    app.step(b'\x1b[B' * 2 + b'\r', b'Paste')
+    app.submit_or_cancel(base + b'/\r', b'Classroom link kept')
+    app.step(b'\x1b', b'Exit')
     labels = [b'Download from URL', b'My Library', b'Resume Downloads', b'Profiles', b'Settings', b'Exit']
     positions = [menu.index(label) for label in labels]
     assert positions == sorted(positions)
     for index, message in enumerate([b'Library is empty', b'No downloads', b'Active profile', b'Best available'], 1):
         app.step(b'\x1b[B' * index + b'\r', message)
-        app.step(b'\r', b'Exit')
+        app.step(b'\x1b', b'Exit')
     app.step(b'\r', b'Discard URL')
     app.step(b'\x1b[A\r', b'Exit')
     app.step(b'\r', b'Paste')
