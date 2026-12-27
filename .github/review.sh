@@ -6,10 +6,18 @@ fail() {
   exit 1
 }
 
-case "${1-}" in
-  *[!0-9]*) fail 'Use npm run review [-- PR_NUMBER]' ;;
-esac
-[ "$#" -le 1 ] || fail 'Use npm run review [-- PR_NUMBER]'
+usage='Use npm run review [-- PR_NUMBER] or npm run review -- --brief [ISSUE_NUMBER]'
+brief=false
+if [ "${1-}" = '--brief' ]; then
+  brief=true
+  shift
+fi
+[ "$#" -le 1 ] || fail "$usage"
+if [ "$#" -eq 1 ]; then
+  case "$1" in
+    ''|*[!0-9]*) fail "$usage" ;;
+  esac
+fi
 changes=$(git status --porcelain)
 [ -z "$changes" ] || fail 'Commit or set aside local changes before reviewing.'
 git fetch origin main
@@ -22,7 +30,9 @@ if git diff --quiet "$range"; then
 fi
 git diff --check "$range"
 
-if [ "$#" -eq 1 ]; then
+if [ "$brief" = true ]; then
+  node .github/review-brief.js "$base" "$head" "$@"
+elif [ "$#" -eq 1 ]; then
   pr=$(gh api "repos/xyztomi/skool-skrap/pulls/$1")
   printf '%s\n' "$pr" | node .github/check-review.js "$range"
   echo "PR #$1 matches the local review range."

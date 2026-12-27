@@ -149,3 +149,15 @@ test('cache misses identify changed inputs without printing environment values',
   writeFileSync(join(root, 'changed.js'), 'x')
   assert.match(missReason(receipt, receipt.inputs, now, root), /compiled output/)
 })
+
+test('pre-push runs changed-file lint without duplicating the CI suite', { skip: process.platform === 'win32' }, t => {
+  const cwd = temporaryDirectory(t)
+  writeFileSync(join(cwd, 'npm'), '#!/bin/sh\necho "$@"\n', { mode: 0o700 })
+  const result = execFileSync('sh', [join(__dirname, '..', '.githooks', 'pre-push')], {
+    cwd,
+    env: { ...process.env, PATH: cwd + ':' + process.env.PATH },
+    input: 'refs/heads/work abc refs/heads/work def\n',
+    encoding: 'utf8'
+  })
+  assert.equal(result.trim(), 'run lint:changed -- def')
+})

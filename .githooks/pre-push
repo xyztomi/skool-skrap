@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-# Git supplies one update per line. Test the working tree once per push.
+# Git supplies one update per line. Run fast checks locally. CI owns the full suite.
 while read -r local_ref tip remote_ref base
 do
   case "$remote_ref" in
@@ -16,9 +16,4 @@ do
     *) base=$(git merge-base origin/main "$tip" 2>/dev/null || true) ;;
   esac
   npm run lint:changed -- "$base" </dev/null
-  if [ -n "$base" ] && git diff --quiet "$base" "$tip" -- .github v2 src main.js package.json package-lock.json .githooks
-  then
-    continue
-  fi
-  exec npm run test:delivery </dev/null
 done

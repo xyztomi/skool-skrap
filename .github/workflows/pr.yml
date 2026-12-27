@@ -24,6 +24,7 @@ jobs:
       - name: Compare the reviewed range with the pull request
         run: jq '.pull_request' "$GITHUB_EVENT_PATH" | node .github/check-review.js
   test:
+    needs: verify
     name: Account-free terminal, media and browser tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
