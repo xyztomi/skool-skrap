@@ -5,7 +5,8 @@
 With Node.js 24 or newer, run `npm ci` once and then `npm run tui`.
 Press Enter on **Download from URL**, paste one HTTPS classroom, course or
 lesson link from www.skool.com and press Enter. The input is masked.
-Use the arrow keys to navigate and Esc to go back.
+Use the arrow keys to navigate and Esc to go back. Paste one line at a time.
+Terminals without bracketed paste can treat a newline as pressing Enter.
 
 The menu checks the link and keeps it in memory until you discard it or exit.
 Choose **Download from URL** again to return to it or replace it. Firefox
@@ -81,7 +82,7 @@ Use Node.js 24 or newer. Run `npm ci` and `npx playwright install chromium firef
 Run `npm run test:companion` for popup checks, `npm run test:share` for the
 sharing terminal or `npm test` for the full suite. The terminal tests need
 loopback access. On macOS and Linux, install Python 3 for the pseudo-terminal
-check that verifies screen and scrollback clearing. Windows skips that check.
+checks for menu navigation and scrollback clearing. Windows skips both checks.
 Each popup test runs in Chromium and Firefox with separate popup and classroom documents. Popup tests
 that send outlines to the terminal also need loopback access.
 

@@ -33,9 +33,9 @@ with subprocess.Popen([sys.argv[1], '.build/tui.js'], stdin=slave, stdout=slave)
         step(b'\r', b'Paste')
         base = b'https://www.skool.com/demo/classroom'
         for invalid in [
-            base + b"/abc?md=one\n" + base + b"/two",
-            b"\x1b[200~" + base + b"/abc?md=one\n" + base + b"/two\x1b[201~",
-            b"\x1b[200~" + base + b"/abc?md=one\r\n" + base + b"/two\x1b[201~",
+            base + b'/abc?md=one\n' + base + b'/two',
+            b'\x1b[200~' + base + b'/abc?md=one\n' + base + b'/two\x1b[201~',
+            b'\x1b[200~' + base + b'/abc?md=one\r\n' + base + b'/two\x1b[201~',
             b'https://private@www.skool.com/demo/classroom',
             b'https://www.skool.com.private/demo/classroom',
             b'http://www.skool.com/demo/classroom',

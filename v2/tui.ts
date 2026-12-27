@@ -20,6 +20,6 @@ async function run() {
 }
 
 run().catch(() => {
-  console.error('Unable to open the menu. Check local profile storage.')
+  console.error('Unable to run the terminal menu.')
   process.exitCode = 1
 })
