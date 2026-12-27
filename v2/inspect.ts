@@ -121,10 +121,30 @@ export function inspectClassroom(): { page: DiscoveredPage } | { status: 'login-
       return { id, title: displayTitle(label.innerText, 180), selected: Boolean(id && id === lessonId) }
     }
 
+    // A flat menu without a sidebar landmark can mix marked rows and
+    // plain sibling links. Keep only links bracketed by visible rows.
+    const mixedLinks = new Set<Element>()
+    const lastRow = new Map<Element, Element>()
+    for (const row of explicit) {
+      const parent = row.parentElement
+      if (!parent || !row.matches(rowSelector)) continue
+      const previous = lastRow.get(parent)
+      lastRow.set(parent, row)
+      if (!previous) continue
+      for (
+        let sibling = previous.nextElementSibling;
+        sibling && sibling !== row;
+        sibling = sibling.nextElementSibling
+      ) {
+        if (sibling.matches('a[href]')) mixedLinks.add(sibling)
+      }
+    }
+
     for (const node of menuNodes) {
       if (node.parentElement?.closest(rowSelector)) continue
       if (
         node.matches('a') &&
+        !mixedLinks.has(node) &&
         !node.closest(entrySelector + ', aside, [class*="CourseMenuWrapper"], [aria-roledescription="sortable"]')
       )
         continue

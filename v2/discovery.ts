@@ -33,7 +33,7 @@ function reveal({ url, classroom }: { url: string; classroom: boolean }) {
     if (button.dataset.skoolExpanded) continue
     button.dataset.skoolExpanded = 'true'
     button.click()
-    return true
+    return 'expanded' as const
   }
   // A layout can scroll the whole document or a nested, unlabelled menu.
   const anchors = classroom
@@ -58,7 +58,22 @@ function reveal({ url, classroom }: { url: string; classroom: boolean }) {
     scrolled = true
   }
   const busy = '[aria-busy=true], [role=progressbar]:not([aria-valuenow])'
-  return scrolled || (classroom && Array.from(document.querySelectorAll(busy)).some(visible))
+  if (scrolled) return 'scrolled' as const
+  return classroom && Array.from(document.querySelectorAll(busy)).some(visible)
+}
+
+// A virtual menu can recycle rows. Join only a suffix and prefix with
+// matching stable IDs. Without an overlap, a scroll may have skipped rows.
+function retainFlatRows(entries: Entry[], previous: Entry[]) {
+  if (!previous.length || previous.some(row => 'children' in row)) return true
+  if ([...previous, ...entries].some(row => !row.id || 'children' in row)) return false
+  const start = previous.findIndex(row => row.id === entries[0]?.id)
+  if (start < 0 || !previous.slice(start).every((row, i) => row.id === entries[i]?.id)) return false
+  const visible = new Set(entries.map(row => row.id))
+  const prefix = previous.slice(0, start)
+  if (prefix.some(row => visible.has(row.id))) return false
+  entries.unshift(...prefix)
+  return true
 }
 
 // Single-open accordions hide siblings when expanded. Keep only children
@@ -92,11 +107,14 @@ export async function discover(
   const deadline = Date.now() + timeout
   let previous = ''
   let sections: Entry[] = []
+  let expanded = false
+  let scrolled = false
+  let incomplete = false
   let changed = Date.now()
   while (true) {
     const initial = failure()
     if (initial) return initial
-    let loading: boolean
+    let action: ReturnType<typeof reveal> = false
     let matched: boolean
     let result: ReturnType<typeof inspectClassroom>
     try {
@@ -104,7 +122,14 @@ export async function discover(
       if (result && 'status' in result) return result.status
       // Opening another accordion section can hide the requested lesson.
       matched = !target.lesson || Boolean(result?.page && readOutline(result.page).lessons.has(target.lesson))
-      loading = target.lesson && matched ? false : await page.evaluate(reveal, { url, classroom: !target.course })
+      // An initially busy menu may need its first click. Once opened, let
+      // the section finish loading or reach the task deadline.
+      const outline = result?.page.outline
+      const waiting = outline?.loading && (expanded || outline.entries.every(row => 'selected' in row))
+      if (!(target.lesson && matched) && !waiting) {
+        action = await page.evaluate(reveal, { url, classroom: !target.course })
+        if (action === 'expanded') expanded = true
+      }
     } catch (error) {
       if (page.isClosed()) throw error
       // A full navigation can destroy the execution context between samples.
@@ -122,16 +147,18 @@ export async function discover(
       return 'redirected'
     if (!target.lesson && found?.outline && !found.outline.loading) {
       retainSections(found.outline.entries, sections)
+      if (scrolled && !retainFlatRows(found.outline.entries, sections)) incomplete = true
       sections = found.outline.entries
+      if (action === 'scrolled') scrolled = true
     }
     const snapshot = JSON.stringify(found)
-    if (loading || previous !== snapshot) changed = Date.now()
+    if (action || previous !== snapshot) changed = Date.now()
     previous = snapshot
     const expired = Date.now() >= deadline
     if (found && (found.outline?.entries.length || found.links?.length || found.cards)) {
       const settled = !found.outline?.loading && Date.now() - changed >= 450
       if (matched && (settled || expired)) {
-        if (!settled) {
+        if (!settled || incomplete) {
           if (found.outline) found.outline.loading = true
           else found.estimated = true
         }

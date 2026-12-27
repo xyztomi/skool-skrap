@@ -233,6 +233,7 @@ test('classroom discovery waits for loading after scrolling and excludes hidden 
 
 const orderedLessons: Record<string, string[]> = {
   'flat.html': ['first', 'example'],
+  'mixed.html': ['example', 'two', 'three'],
   'sortable-flat.html': ['first', 'second', 'third', 'fourth', 'fifth', 'example', 'seventh', 'eighth'],
   'navigation.html': ['example', 'next'],
   'sections.html': ['example'],
@@ -268,31 +269,28 @@ test('Chromium task discovery returns shared outlines in classroom order', async
   }
 })
 
-test('flat sortable menus load later lessons on document scroll', async t => {
-  const browser = await chromium.launch()
-  t.after(() => browser.close())
-  const page = await browser.newPage()
-  await page.route('**/*', route =>
-    route.fulfill({
-      contentType: 'text/html',
-      body:
-        '<!doctype html>' +
-        classroomLayout('sortable-flat.html') +
-        `
-    <div style="height:2500px"></div>
-    <script>
-      window.onscroll = () => {
-        document.querySelector('.menu').insertAdjacentHTML('beforeend',
-          '<div aria-roledescription="sortable"><a href="?md=last">Last</a></div>')
-      }
-    </script>`
-    })
-  )
-  await page.goto('https://www.skool.com/demo/classroom/abc')
-  const found = await discover(page, { community: 'demo', course: 'abc' })
-  assert.ok(typeof found === 'object')
-  assert.deepEqual(ids(found.outline?.entries ?? []), [...orderedLessons['sortable-flat.html'], 'last'])
-})
+for (const { container, style } of [
+  { container: 'window', style: 'body { height: 2500px }' },
+  { container: 'menu', style: '.menu { height: 60px; overflow: auto }' }
+]) {
+  test(`flat sortable menus load later lessons on ${container} scroll`, async t => {
+    const browser = await chromium.launch()
+    t.after(() => browser.close())
+    const page = await browser.newPage()
+    const body = `<!doctype html><style>${style}</style>
+      ${classroomLayout('sortable-flat.html')}
+      <script>
+        const menu = document.querySelector('.menu')
+        ${container}.addEventListener('scroll', () => menu.insertAdjacentHTML('beforeend',
+          '<div aria-roledescription="sortable"><a href="?md=last">Last</a></div>'), {once:true})
+      </script>`
+    await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body }))
+    await page.goto('https://www.skool.com/demo/classroom/abc')
+    const found = await discover(page, { community: 'demo', course: 'abc' })
+    assert.ok(typeof found === 'object')
+    assert.deepEqual(ids(found.outline?.entries ?? []), [...orderedLessons['sortable-flat.html'], 'last'])
+  })
+}
 
 test('classroom cover tiles without explicit cards give estimates only', async t => {
   const browser = await chromium.launch()
@@ -331,28 +329,4 @@ test('review keeps the matching accordion section open', async t => {
   const found = await discover(page, { community: 'demo', course: 'abc', lesson: 'example' }, { timeout: 1000 })
   assert.ok(typeof found === 'object')
   assert.equal(found.lessonTitle, 'Exact')
-})
-
-test('flat sortable menus also load rows inside a scrolling container', async t => {
-  const browser = await chromium.launch()
-  t.after(() => browser.close())
-  const page = await browser.newPage()
-  await page.route('**/*', route =>
-    route.fulfill({
-      contentType: 'text/html',
-      body:
-        '<!doctype html><style>.menu { height: 60px; overflow:auto }</style>' +
-        classroomLayout('sortable-flat.html') +
-        `
-      <script>
-        const menu = document.querySelector('.menu')
-        menu.addEventListener('scroll', () => menu.insertAdjacentHTML('beforeend',
-          '<div aria-roledescription="sortable"><a href="?md=last">Last</a></div>'), {once:true})
-      </script>`
-    })
-  )
-  await page.goto('https://www.skool.com/demo/classroom/abc')
-  const found = await discover(page, { community: 'demo', course: 'abc' })
-  assert.ok(typeof found === 'object')
-  assert.deepEqual(ids(found.outline?.entries ?? []), [...orderedLessons['sortable-flat.html'], 'last'])
 })
