@@ -67,6 +67,10 @@ function fingerprint() {
       process.arch,
       release(),
       directoryKey('node_modules'),
+      run('yt-dlp', '--ignore-config', '--version'),
+      run('ffmpeg', '-version'),
+      run('ffprobe', '-version'),
+      run('python3', '--version'),
       tools,
       env
     ]
@@ -98,10 +102,14 @@ function testDelivery() {
     return
   }
   if (key && key === fingerprint()) {
-    const commit = run('git', 'rev-parse', 'HEAD')
-    writeFileSync(file, JSON.stringify({ key, commit, build: directoryKey('.build'), passedAt: Date.now() }), {
-      mode: 0o600
-    })
+    try {
+      const commit = run('git', 'rev-parse', 'HEAD')
+      writeFileSync(file, JSON.stringify({ key, commit, build: directoryKey('.build'), passedAt: Date.now() }), {
+        mode: 0o600
+      })
+    } catch {
+      console.warn('Suite passed. Could not record a reusable result.')
+    }
   }
 }
 
