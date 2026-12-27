@@ -196,13 +196,14 @@ test('record appends private revision notes to the selected scope offline and re
 })
 
 test('record rejects unsafe input and missing, busy, dirty, stale or invalid briefs without overwriting', t => {
-  const { git, brief, record, commit } = fixture(t)
+  const { git, brief, review, record, commit } = fixture(t)
   const append = () => record('private note', 'finding')
   assert.throws(append, /Could not record/)
   const { file } = brief()
   const before = readFileSync(file, 'utf8')
+  // Argument and worktree checks exit before reading stdin. Piping a note can race that exit.
   for (const args of [[], ['unknown'], ['live', 'bad'], ['live', '--all', '9']])
-    assert.throws(() => record('private', ...args), /Use npm/)
+    assert.throws(() => review('--record', ...args), /Use npm/)
   for (const input of [' ', 'two\nlines', 'https://private.invalid', 'Cookie: private', '\0'])
     assert.throws(() => record(input, 'live'), /Could not record/)
   writeFileSync(file + '.lock', 'busy')
@@ -210,7 +211,7 @@ test('record rejects unsafe input and missing, busy, dirty, stale or invalid bri
   assert.equal(readFileSync(file + '.lock', 'utf8'), 'busy')
   rmSync(file + '.lock')
   git('mv', 'changed file', 'renamed')
-  assert.throws(append, /Commit or set aside/)
+  assert.throws(() => review('--record', 'finding'), /Commit or set aside/)
   commit('Next')
   assert.throws(append, /Could not record/)
   assert.equal(readFileSync(file, 'utf8'), before)
