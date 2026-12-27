@@ -50,7 +50,9 @@ export async function promptTarget() {
   stdin.resume()
   try {
     stdout.write('\x1b[?2004hPaste Skool URL (hidden). Enter to submit, Esc to go back.\n')
-    return await new Promise<Target | undefined>(resolve => { finish = resolve })
+    return await new Promise<Target | undefined>(resolve => {
+      finish = resolve
+    })
   } finally {
     stdin.off('keypress', keypress)
     stdin.pause()

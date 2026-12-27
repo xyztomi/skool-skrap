@@ -1,0 +1,10 @@
+line-length = 120
+
+[lint]
+extend-select = ["Q000"]
+
+[lint.flake8-quotes]
+inline-quotes = "single"
+
+[format]
+quote-style = "single"

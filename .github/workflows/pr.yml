@@ -41,10 +41,15 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
+      - run: |
+          pipx install ruff==0.17.8
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: npm run lint:changed -- ${{ github.event.pull_request.base.sha }}
       - run: npx playwright install --with-deps chromium firefox
       - name: Allow the Playwright Chromium sandbox on Ubuntu
         run: |
@@ -60,7 +65,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           pipx install yt-dlp
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Require the complete journey when closing issue 8
         run: |
           if jq -e '.pull_request.body // "" | test("(?i)\\b(close[sd]?|fix(es|ed)?|resolve[sd]?)\\s+(xyztomi/skool-skrap)?#8\\b")' "$GITHUB_EVENT_PATH" > /dev/null; then

@@ -26,7 +26,9 @@ async function downloadFromUrl(pending?: Target) {
 export async function runMenu(profile: string, pages: number) {
   const { select, isCancel, outro } = await import('@clack/prompts')
   const screens = {
-    'My Library': pages ? `Saved pages: ${pages}. Browsing is coming soon.` : 'Library is empty. Start with Download from URL.',
+    'My Library': pages
+      ? `Saved pages: ${pages}. Browsing is coming soon.`
+      : 'Library is empty. Start with Download from URL.',
     'Resume Downloads': 'No downloads to resume.',
     Profiles: `Active profile: ${profile}. Firefox connection setup is coming soon.`,
     Settings: 'Best available quality. Custom settings are coming soon.'
