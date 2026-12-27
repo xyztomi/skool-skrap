@@ -1,7 +1,7 @@
 // Only this local wrapper reuses results. CI and plain npm test always run.
 const { execFileSync, spawnSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
-const { readFileSync, writeFileSync, rmSync, statSync, realpathSync } = require('node:fs')
+const { globSync, readFileSync, writeFileSync, rmSync, statSync, realpathSync } = require('node:fs')
 const { release } = require('node:os')
 
 function reusable(receipt, key, now) {
@@ -13,6 +13,23 @@ function run(command, ...args) {
   return execFileSync(command, args, { encoding: 'utf8' }).trim()
 }
 
+function metadata(file) {
+  const path = realpathSync(file)
+  const { size, mtimeMs, mode } = statSync(path)
+  return [path, size, mtimeMs, mode]
+}
+
+// Playwright uses a separate executable for default headless launches.
+// Only reuse with an unambiguous matching revision in its POSIX cache.
+function chromiumMetadata(executable) {
+  const match = executable.match(/^(.*)\/chromium-(\d+)\//)
+  if (!match) throw new Error('Unknown Chromium layout')
+  const cwd = `${match[1]}/chromium_headless_shell-${match[2]}`
+  const shells = globSync('*/chrome-headless-shell', { cwd })
+  if (shells.length !== 1) throw new Error('Unknown headless shell layout')
+  return [metadata(executable), metadata(`${cwd}/${shells[0]}`)]
+}
+
 function fingerprint() {
   if (process.env.CI || process.platform === 'win32' || run('git', 'status', '--porcelain', '--untracked-files=all'))
     return
@@ -22,15 +39,10 @@ function fingerprint() {
       process.execPath,
       process.env.npm_execpath,
       'node_modules/.package-lock.json',
-      chromium.executablePath(),
       firefox.executablePath(),
       ...['python3', 'ffmpeg', 'ffprobe', 'yt-dlp'].map(tool => run('which', tool))
     ]
-    const tools = files.map(file => {
-      const path = realpathSync(file)
-      const { size, mtimeMs, mode } = statSync(path)
-      return [path, size, mtimeMs, mode]
-    })
+    const tools = [...files.map(metadata), ...chromiumMetadata(chromium.executablePath())]
     // Git exports hook bookkeeping that is absent during a direct invocation.
     const env = Object.keys(process.env)
       .sort()
@@ -72,4 +84,4 @@ function testDelivery() {
 
 if (require.main === module) testDelivery()
 
-module.exports = { reusable }
+module.exports = { reusable, chromiumMetadata }

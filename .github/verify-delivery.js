@@ -25,8 +25,19 @@ function github(...args) {
   return JSON.parse(execFileSync('gh', args, { encoding: 'utf8' }))
 }
 
+const repo = 'xyztomi/skool-skrap'
+
+function isProjectOrigin(url) {
+  const location = url
+    .toLowerCase()
+    .replace(/\/?$/, '')
+    .replace(/\.git$/, '')
+  return ['https://github.com/', 'git@github.com:', 'ssh://git@github.com/'].some(prefix => location === prefix + repo)
+}
+
 function verify(number, expectedIssue) {
-  const repo = 'xyztomi/skool-skrap'
+  if (!isProjectOrigin(git('remote', 'get-url', 'origin')))
+    throw new Error(`Expected origin to point to github.com/${repo}`)
   const fields = 'state,baseRefName,headRefName,isCrossRepository,mergeCommit,closingIssuesReferences'
   const pr = github('pr', 'view', number, '--repo', repo, '--json', fields)
   const refs = pr.closingIssuesReferences
@@ -73,4 +84,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { deliveryProblems }
+module.exports = { deliveryProblems, isProjectOrigin }

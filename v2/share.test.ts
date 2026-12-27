@@ -1,10 +1,9 @@
-import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { extensionOrigin, startTerminal, temporaryHome } from './testTerminal'
+import { extensionOrigin, runPty, startTerminal, temporaryHome } from './testTerminal'
 
 const page = {
   origin: 'https://www.skool.com',
@@ -155,10 +154,7 @@ test('disconnect revokes the code and leaves local videos intact', { timeout: 50
 test('creating and switching profiles clears the screen and scrollback before showing the selection', {
   skip: process.platform === 'win32' && 'Requires a POSIX pseudo-terminal'
 }, t => {
-  execFileSync('python3', ['-B', 'v2/testSharePty.py', process.execPath], {
-    env: { ...process.env, HOME: temporaryHome(t) },
-    timeout: 10000
-  })
+  runPty(t, 'v2/testSharePty.py')
 })
 
 const classroom = { course: null, courseTitle: null, lesson: null, lessonTitle: null, estimated: false }

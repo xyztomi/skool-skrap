@@ -100,8 +100,8 @@ when adding samples. Replace titles, IDs and paths consistently. Omit media,
 inline styles with URLs, scripts and private data.
 
 To enable the pre-push hook in a clone without custom hooks, run
-`git config --local core.hooksPath .githooks`. It runs `npm test` once for
-branch pushes touching application code, fixtures, dependencies or the hook.
+`git config --local core.hooksPath .githooks`. It runs [local delivery checks](#local-delivery-checks) for
+branch pushes touching application code, fixtures, dependencies or automation.
 It tests the current checkout. Push the checked-out branch from a clean tree.
 
 ### Compare the outline with an authorized classroom

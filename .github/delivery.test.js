@@ -1,7 +1,10 @@
 const assert = require('node:assert/strict')
 const test = require('node:test')
-const { reusable } = require('./test-delivery')
-const { deliveryProblems } = require('./verify-delivery')
+const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = require('node:fs')
+const { tmpdir } = require('node:os')
+const { dirname, join } = require('node:path')
+const { reusable, chromiumMetadata } = require('./test-delivery')
+const { deliveryProblems, isProjectOrigin } = require('./verify-delivery')
 
 const delivered = {
   pr: { state: 'MERGED', baseRefName: 'main', headRefName: 'feat/menu', isCrossRepository: false },
@@ -46,4 +49,27 @@ test('only a recent successful matching local suite may be reused', () => {
   assert.equal(reusable(receipt, 'matching', now - 1), false)
   assert.equal(reusable(null, 'matching', now), false)
   assert.equal(reusable({}, undefined, now), false)
+})
+
+test('verification rejects forks even when their main branch matches', () => {
+  assert.ok(isProjectOrigin('https://github.com/xyztomi/skool-skrap.git'))
+  assert.ok(isProjectOrigin('git@github.com:xyztomi/skool-skrap.git'))
+  assert.ok(!isProjectOrigin('https://github.com/fork/skool-skrap.git'))
+  assert.ok(!isProjectOrigin('https://other.example/xyztomi/skool-skrap.git'))
+})
+
+test('changing or removing the Chromium headless shell invalidates tool metadata', t => {
+  const root = mkdtempSync(join(tmpdir(), 'browser-tools-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const chrome = join(root, 'chromium-1260', 'chrome')
+  const shell = join(root, 'chromium_headless_shell-1260', 'chrome-linux', 'chrome-headless-shell')
+  mkdirSync(dirname(chrome), { recursive: true })
+  mkdirSync(dirname(shell), { recursive: true })
+  writeFileSync(chrome, 'chrome')
+  writeFileSync(shell, 'shell')
+  const initial = chromiumMetadata(chrome)
+  writeFileSync(shell, 'new shell')
+  assert.notDeepEqual(chromiumMetadata(chrome), initial)
+  rmSync(shell)
+  assert.throws(() => chromiumMetadata(chrome))
 })
