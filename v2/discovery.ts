@@ -107,6 +107,7 @@ export async function discover(
   const deadline = Date.now() + timeout
   let previous = ''
   let sections: Entry[] = []
+  const observed = new Set<string>()
   let expanded = false
   let scrolled = false
   let incomplete = false
@@ -156,9 +157,12 @@ export async function discover(
     previous = snapshot
     const expired = Date.now() >= deadline
     if (found && (found.outline?.entries.length || found.links?.length || found.cards)) {
+      // Recycled rows may disappear even when the number of rows stays constant.
+      const current = found.outline ? readOutline(found).lessons : new Set(found.links)
+      for (const id of current) observed.add(id)
       const settled = !found.outline?.loading && Date.now() - changed >= 450
       if (matched && (settled || expired)) {
-        if (!settled || incomplete) {
+        if (!settled || incomplete || current.size < observed.size) {
           if (found.outline) found.outline.loading = true
           else found.estimated = true
         }

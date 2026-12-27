@@ -43,24 +43,46 @@ test('a busy accordion finishes loading before the next section opens', async t 
   assert.deepEqual([...result.lessons], ['example', 'last'])
 })
 
-function virtualMenu(next: string) {
+function virtualMenu(scope: 'flat' | 'section' | 'classroom', next = ['middle', 'last']) {
+  const prefix = scope === 'classroom' ? '/demo/classroom/' : '?md='
+  const links = (ids: string[]) => ids.map(id => `<a href="${prefix}${id}">${id}</a>`).join('')
+  const section = scope === 'section' ? 'data-section-id="unit"' : ''
   return `<!doctype html><aside style="height:50px; overflow:auto">
-    <div style="height:100px"><a href="?md=example">Lesson</a><a href="?md=middle">Lesson</a></div>
+    <div ${section} style="height:100px">${links(['example', 'middle'])}</div>
   </aside>
   <script>
     document.querySelector('aside').onscroll = () => {
-      document.querySelector('div').innerHTML = '${next}'
+      document.querySelector('div').innerHTML = '${links(next)}'
     }
   </script>`
 }
 
 test('overlapping virtual rows preserve flat lesson order by ID', async t => {
-  const result = await outline(t, virtualMenu('<a href="?md=middle">Lesson</a><a href="?md=last">Lesson</a>'))
+  const result = await outline(t, virtualMenu('flat'))
   assert.deepEqual([...result.lessons], ['example', 'middle', 'last'])
   assert.equal(result.gaps.size, 0)
 })
 
 test('disjoint virtual rows signal incomplete discovery', async t => {
-  const result = await outline(t, virtualMenu('<a href="?md=last">Lesson</a>'))
+  const result = await outline(t, virtualMenu('flat', ['last']))
   assert.ok(result.gaps.has('loading'))
+})
+
+test('a section that loses lessons while scrolling signals incomplete discovery', async t => {
+  const result = await outline(t, virtualMenu('section'))
+  assert.deepEqual([...result.lessons], ['middle', 'last'])
+  assert.ok(result.gaps.has('loading'))
+})
+
+test('a classroom that loses confirmed courses while scrolling signals incomplete discovery', async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  const body = virtualMenu('classroom')
+  await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body }))
+  await page.goto('https://www.skool.com/demo/classroom')
+  const found = await discover(page, { community: 'demo' })
+  assert.ok(typeof found === 'object')
+  assert.deepEqual(found.links, ['middle', 'last'])
+  assert.equal(found.estimated, true)
 })
