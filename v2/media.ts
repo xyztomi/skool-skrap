@@ -7,6 +7,7 @@ function run(tool: string, args: string[], cwd: string, signal: AbortSignal, inp
   return new Promise<
     | 'ok'
     | 'missing-tool'
+    | 'destination-error'
     | 'no-format'
     | 'failed'
     | 'cancelled'
@@ -26,19 +27,23 @@ function run(tool: string, args: string[], cwd: string, signal: AbortSignal, inp
       failed = true
     })
     child.stderr.setEncoding('utf8').on('data', chunk => {
-      if (input) diagnostic = (diagnostic + chunk).slice(-4096)
+      diagnostic = (diagnostic + chunk).slice(-4096)
     })
     // Wait for the process to close even on abort, before removing its work directory.
     child.on('close', code => {
       if (signal.aborted) return resolve('cancelled')
       if (!child.pid) return resolve('missing-tool')
       if (!failed && code === 0) return resolve('ok')
-      if (/\bDRM\b/i.test(diagnostic)) return resolve('restricted')
-      if (/HTTP Error 410\b|\b(?:URL|token|signature|request) (?:has )?expired\b/i.test(diagnostic))
-        return resolve('expired')
-      if (/HTTP Error 401\b/i.test(diagnostic)) return resolve('download-auth-required')
-      if (/HTTP Error 403\b/i.test(diagnostic)) return resolve('download-denied')
-      if (/Requested format is not available/i.test(diagnostic)) return resolve('no-format')
+      if (input) {
+        if (/\bDRM\b/i.test(diagnostic)) return resolve('restricted')
+        if (/HTTP Error 410\b|\b(?:URL|token|signature|request) (?:has )?expired\b/i.test(diagnostic))
+          return resolve('expired')
+        if (/HTTP Error 401\b/i.test(diagnostic)) return resolve('download-auth-required')
+        if (/HTTP Error 403\b/i.test(diagnostic)) return resolve('download-denied')
+        if (/Requested format is not available/i.test(diagnostic)) return resolve('no-format')
+      }
+      if (/No space left on device|Disk quota exceeded|Read-only file system|Permission denied/i.test(diagnostic))
+        return resolve('destination-error')
       resolve('failed')
     })
     child.stdin.end(input)

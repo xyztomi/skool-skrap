@@ -10,6 +10,7 @@ import { temporaryHome } from './testTerminal'
 
 const failures = [
   'no-format',
+  'destination-error',
   'download-denied',
   'transfer-failed',
   'missing-source',
@@ -59,6 +60,8 @@ if sys.stdin.buffer.read() != b'https://stream.fixture.invalid/privatePlayback.m
     sys.exit(1)
 if any('://' in arg or 'signedSecret' in arg or 'fixture=yes' in arg for arg in args):
     sys.exit(1)
+if os.environ['FIXTURE_LESSON'] == 'destination-error':
+    sys.exit('ERROR: unable to write data: [Errno 28] No space left on device')
 sys.exit(subprocess.run(['yt-dlp', *args], input=b'${url}\\n').returncode)
 `,
     { mode: 0o700 }
@@ -89,7 +92,7 @@ sys.exit(subprocess.run(['yt-dlp', *args], input=b'${url}\\n').returncode)
   }
   assert.deepEqual(requested, new Set(expected))
   const files = readdirSync(home, { recursive: true, encoding: 'utf8' })
-  assert.equal(files.includes('transfer'), expectsPlaylist)
+  assert.equal(files.includes('transfer'), expectsPlaylist || outcome === 'destination-error')
   assert.ok(!files.some(file => file.endsWith('lesson.json')))
   const library = readFileSync(join(home, '.skool-skrap', 'library.sqlite'))
   for (const value of ['fixture.invalid', 'privatePlayback', 'signedSecret', 'fixture=yes'])

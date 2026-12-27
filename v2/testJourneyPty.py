@@ -13,6 +13,12 @@ down = b'\x1b[B'
 defaults = bytes(Path.home() / 'Downloads')
 lesson = b'https://www.skool.com/demo/classroom/abc?md=privateVideo'
 
+
+def open_quality(app):
+    app.step(down * 2 + b'\r', b'Apply once')
+    app.step(b'\r', b'480p')
+
+
 with terminal(command, timeout=35, read_size=32) as app:
     app.step(b'', b'Exit')
     app.step(b'\r', b'Paste')
@@ -44,24 +50,22 @@ with terminal(command, timeout=35, read_size=32) as app:
         retry = app.step(b'', b'Discard URL')
         assert b'Change for this download' in retry and b'6. Lesson 6' in retry
         assert not (Path.home() / 'transfer').exists()
-        app.step(down * 2 + b'\r', b'Apply once')
-        app.step(b'\r', b'480p')
+        open_quality(app)
         app.step(down * 2 + b'\r', b'Apply once')
         app.step(down + b'\r', b'Destination folder')
         app.step(b'~/My videos\r', b'Apply once')
         changed = app.step(down * 2 + b'\r', b'Discard URL')
         assert b'720p max' in changed and bytes(Path.home() / 'My videos') in changed
         assert b'6. Lesson 6' in changed and b'1 selected' in changed
-    if outcome == 'no-format':
-        app.step(down * 2 + b'\r', b'Apply once')
-        app.step(b'\r', b'480p')
+    if outcome in ('no-format', 'destination-error'):
+        open_quality(app)
         app.step(down * 3 + b'\r', b'Apply once')
         assert b'480p max' in app.step(down * 2 + b'\r', b'Discard URL')
-        result = app.step(down + b'\r', b'No format fits')
+        message = b'No format fits' if outcome == 'no-format' else b'Check available space and write access'
+        result = app.step(down + b'\r', message)
         retry = app.step(b'', b'Discard URL')
         assert b'480p max' in retry and b'6. Lesson 6' in retry and b'1 selected' in retry
-        app.step(down * 2 + b'\r', b'Apply once')
-        app.step(b'\r', b'480p')
+        open_quality(app)
         app.step(down + b'\r', b'Apply once')
         assert b'480p max' in app.step(b'\x1b', b'Discard URL')
         app.step(b'\r', b'Exit')
@@ -74,6 +78,7 @@ with terminal(command, timeout=35, read_size=32) as app:
         stages.append(b'Video saved')
     else:
         messages = {
+            'destination-error': b'Check available space and write access',
             'no-format': b'No format fits',
             'download-denied': b'HTTP 403',
             'transfer-failed': b'Transfer failed',
