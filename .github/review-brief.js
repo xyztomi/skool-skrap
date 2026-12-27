@@ -8,7 +8,7 @@ function git(...args) {
 }
 
 function requirements(number, includeParent = true) {
-  const fields = includeParent ? 'number,title,body,parent' : 'number,title,body'
+  const fields = includeParent ? 'number,title,body,parent,blockedBy' : 'number,title,body'
   const output = execFileSync('gh', ['issue', 'view', String(number), '--json', fields], { encoding: 'utf8' })
   const issue = JSON.parse(output)
   if (includeParent && issue.parent) issue.parent = requirements(issue.parent.number, false)

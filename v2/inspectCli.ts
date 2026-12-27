@@ -54,15 +54,25 @@ export function compareRendered({ target, ids }: { target: Target; ids: string[]
       )
         collapsed++
     }
+    // Flat outlines can mix marked rows and unmarked links. A trailing
+    // next-lesson link outside the outline has no marked row after it.
+    const marked =
+      '[data-lesson-id], [data-rbd-draggable-id^="module-"], [data-rbd-draggable-id^="setModule-"], ' +
+      sortable +
+      ':has(> a)'
+    function hasRow(node: Element, direction: 'previousElementSibling' | 'nextElementSibling') {
+      for (let other = node[direction]; other; other = other[direction]) {
+        if (other.matches(marked) && visible(other)) return true
+      }
+      return false
+    }
     for (const node of document.querySelectorAll<HTMLElement>(rows)) {
-      if (
-        !visible(node) ||
-        !node.closest(
-          'aside, nav[aria-label], [role=navigation][aria-label], [class*="CourseMenuWrapper"], [data-rbd-draggable-id], [data-lesson-id], [aria-roledescription=sortable], ' +
-            section
-        )
+      if (!visible(node)) continue
+      const menu = node.closest(
+        'aside, nav[aria-label], [role=navigation][aria-label], [class*="CourseMenuWrapper"], [data-rbd-draggable-id], [data-lesson-id], [aria-roledescription=sortable], ' +
+          section
       )
-        continue
+      if (!menu && !(hasRow(node, 'previousElementSibling') && hasRow(node, 'nextElementSibling'))) continue
       if (node instanceof HTMLAnchorElement) {
         if (node.origin !== location.origin || node.pathname.replace(/\/$/, '') !== path + target.course) continue
         const values = new URLSearchParams(node.search).getAll('md')

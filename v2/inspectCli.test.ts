@@ -4,6 +4,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { chromium } from 'patchright'
+import { classroomLayout } from './browserFixtures'
 import { compareRendered, inspectSaved } from './inspectCli'
 import { openLibrary } from './library'
 import type { withProfile } from './session'
@@ -125,4 +126,19 @@ test('identical counts can mask a missing or reordered classroom ID', async t =>
   assert.equal(tiles.tiles, 2)
   assert.equal(tiles.exact, true)
   assert.equal((await compare('abc', 'xyz')).visibleOrder, 'mismatch')
+})
+
+test('inspection counts plain links between marked rows and excludes trailing navigation', async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body: classroomLayout('mixed.html') }))
+  await page.goto('https://www.skool.com/demo/classroom/abc?md=two')
+  const result = await page.evaluate(compareRendered, {
+    target: { community: 'demo', course: 'abc', lesson: 'two' },
+    ids: ['example', 'two', 'three']
+  })
+  assert.equal(result.rendered, 3)
+  assert.equal(result.requestedVisible, true)
+  assert.equal(result.exact, true)
 })
