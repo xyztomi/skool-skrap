@@ -15,8 +15,12 @@ test('only Skool course URLs are accepted and lesson queries are removed', () =>
   const target = 'https://www.skool.com/demo/classroom/abc'
   assert.equal(courseUrl('https://www.skool.com/demo/classroom/'), 'https://www.skool.com/demo/classroom')
   assert.equal(courseUrl(target + '/?md=test#section'), target)
-  for (const input of ['http://www.skool.com/demo/classroom/abc', target + '/extra',
-    'https://www.skool.com@example.org/demo/classroom/abc', 'file:///tmp/demo']) {
+  for (const input of [
+    'http://www.skool.com/demo/classroom/abc',
+    target + '/extra',
+    'https://www.skool.com@example.org/demo/classroom/abc',
+    'file:///tmp/demo'
+  ]) {
     assert.throws(() => courseUrl(input))
   }
 })
@@ -31,10 +35,12 @@ test('persistent sign-in, profile isolation and course status', async t => {
   const course = base + '/demo/classroom/abc'
 
   await withProfile(a, false, async page => {
-    await page.route('**/*', route => route.fulfill({
-      headers: { 'Set-Cookie': 'signed=yes; Max-Age=600; Path=/; Secure; HttpOnly' },
-      body: 'Signed in'
-    }))
+    await page.route('**/*', route =>
+      route.fulfill({
+        headers: { 'Set-Cookie': 'signed=yes; Max-Age=600; Path=/; Secure; HttpOnly' },
+        body: 'Signed in'
+      })
+    )
     await page.goto(base)
   })
 
@@ -48,9 +54,10 @@ test('persistent sign-in, profile isolation and course status', async t => {
         }
         if (path === '/denied') return route.fulfill({ status: 403 })
         if (path === '/unknown') return route.fulfill({ body: 'Unknown' })
-        return route.fulfill({ contentType: 'text/html', body: signed
-          ? '<h1 class="CourseMenuTopTitleText">Example course</h1>'
-          : '<input type="password">' })
+        return route.fulfill({
+          contentType: 'text/html',
+          body: signed ? '<h1 class="CourseMenuTopTitleText">Example course</h1>' : '<input type="password">'
+        })
       })
       const result = await checkCourse(page, course)
       if (directory === a) {
@@ -65,4 +72,26 @@ test('persistent sign-in, profile isolation and course status', async t => {
   }
   assert.equal(await probe(b), 'login-required')
   assert.equal(await probe(a), 'course-visible')
+})
+
+test('a lesson check keeps its exact identity and rejects a different lesson', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'lesson-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  await withProfile(directory, false, async page => {
+    const lesson = 'https://www.skool.com/demo/classroom/course?md=lesson'
+    await page.route('**/*', route =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: '<h1 class="CourseMenuTopTitleText">Course</h1>'
+      })
+    )
+    assert.equal(await checkCourse(page, lesson), 'course-visible')
+    await page.route('**/*', route =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: '<script>history.replaceState(null, "", "?md=other")</script><h1 class="CourseMenuTopTitleText">Course</h1>'
+      })
+    )
+    assert.equal(await checkCourse(page, lesson), 'unverified')
+  })
 })

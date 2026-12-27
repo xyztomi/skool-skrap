@@ -1,0 +1,37 @@
+import sys
+
+from terminalPty import terminal
+
+command = [sys.argv[1], '.build/testBrowser.js']
+url = b'https://www.skool.com/demo/classroom/course?md=privateLesson'
+down = b'\x1b[B'
+exit_menu = b'\x1b[A\r'
+
+with terminal(command, timeout=25) as app:
+    app.step(b'', b'Chromium disconnected')
+    app.step(b'\r', b'Paste')
+    app.paste(url, b'Sign in with Chromium', closes_prompt=True)
+    app.step(b'\r', b'Continue')
+    app.step(b'\r', b'Lesson ready')
+    app.step(b'\r', b'Chromium connected')
+    app.exit(exit_menu)
+    assert b'privateLesson' not in app.output
+
+with terminal(command, timeout=25) as app:
+    app.step(b'', b'Chromium connected')
+    app.step(b'\r', b'Paste')
+    app.paste(url, b'Lesson ready', closes_prompt=True)
+    assert b'Continue' not in app.output and b'privateLesson' not in app.output
+    app.step(b'\r', b'Exit')
+    app.step(b'\r', b'Checking Chromium')
+    app.step(b'\x1b', b'Check cancelled')
+    app.step(down + b'\r', b'Paste')
+    app.paste(url.replace(b'privateLesson', b'expired'), b'Sign in with Chromium', closes_prompt=True)
+    app.step(b'\r', b'Continue')
+    app.step(b'\r', b'Lesson ready')
+    app.step(b'\r', b'Exit')
+    app.step(down * 3 + b'\r', b'Disconnect Chromium')
+    app.step(down + b'\r', b'Chromium disconnected')
+    app.step(b'\r', b'Sign in with Chromium')
+    app.step(b'\x1b', b'Exit')
+    app.exit(exit_menu)

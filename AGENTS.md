@@ -2,7 +2,7 @@
 
 ## Project Structure
 
-For v2, read [ADR-0007](docs/adr/0007-terminal-url-workflow.md) and [ADR-0005](docs/adr/0005-firefox-companion.md). The Firefox companion in `firefox/` handles classroom detection. The Playwright session CLI in `v2/` is experimental.
+For v2, read [ADR-0008](docs/adr/0008-patchright-chromium.md). The TUI uses Patchright Chromium in `v2/connection.ts` and `v2/session.ts`. The Firefox companion is a historical prototype.
 
 When replacing a workflow, trace the original behavior first. For automatic media discovery, follow lesson navigation in `src/scrapeCourse.js`, playback in `src/playback.js` and response collection in `src/streams.js`.
 
@@ -34,7 +34,7 @@ Use CommonJS (`require` and `module.exports`), two-space indentation, single quo
 
 Run `npm run test:media` for focused media checks. When filtering test output in Bash or Zsh, enable `set -o pipefail` first so a failed test fails the pipeline. For long output, capture the log and check the test exit status before displaying excerpts.
 
-Run `npx playwright install chromium firefox` once. Run `npm test` locally with loopback and isolated Chromium and Firefox access. See `package.json` for the current checks. The original scraper still requires manual checks.
+Run `npx patchright install chromium` and `npx playwright install chromium firefox` once. Run `npm test` locally with loopback and isolated Chromium and Firefox access. See `package.json` for the current checks. The original scraper still requires manual checks.
 
 Check edited scripts with `node --check src/streams.js` or `bash -n download-streams.sh`, substituting the relevant filename. For a manual scrape, verify `TARGET_URL`, supply a valid root-level `cookie.json`, and run `npm start` against an authorized course. Compare lesson counts and titles with the course menu. Confirm a known video lesson has a nonempty `streams` array.
 

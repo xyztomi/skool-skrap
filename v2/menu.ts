@@ -1,71 +1,53 @@
 import type { Target } from './target'
 import { promptTarget } from './promptTarget'
-import { registerHost } from './firefoxHost'
-import type { Connection, Status } from './connection'
 
-async function profiles(profile: string, connection: Connection) {
-  const { select, isCancel } = await import('@clack/prompts')
-  const action = await select({
-    message: `Active profile: ${profile}`,
-    options: ['Back', connection.bound() ? 'Disconnect Firefox' : 'Set up Firefox'].map(value => ({
-      value,
-      label: value
-    }))
-  })
-  if (action === 'Disconnect Firefox') return connection.disconnect()
-  if (action !== 'Set up Firefox') return
-  try {
-    registerHost()
-  } catch {
-    console.log('Firefox setup failed. Check native host installation instructions in README.md.')
-    return
-  }
-  while (true) {
-    const ids = await connection.installations()
-    const id = await select({
-      message: `Install the signed XPI via about:addons → Install Add-on From File. Refresh and match its popup ID to authorize ${profile}.`,
-      options: [
-        { label: 'Refresh', value: 'refresh' },
-        ...ids.map(value => ({ label: 'Authorize ' + value.slice(0, 12), value })),
-        { label: 'Back', value: 'back' }
-      ]
-    })
-    if (isCancel(id) || id === 'back') return
-    if (id === 'refresh') continue
-    connection.authorize(id)
-    if (!connection.bound()) console.log('Disconnect this Firefox installation from its other profile first.')
-    return
-  }
-}
+import type { Connection } from './connection'
 
-const messages = {
-  checking: 'Checking Firefox…',
-  signin: 'Firefox needs sign-in. Complete sign-in in the Firefox tab.',
-  disconnected: 'Firefox disconnected. Open the authorized Firefox profile.',
-  permission: 'Allow the companion to access www.skool.com in Firefox.',
-  failed: 'Check classroom access in Firefox, then retry.'
-}
-
-async function check(connection: Connection, target: Target) {
+async function verify(connection: Connection, target: Target, login: boolean) {
+  const { select } = await import('@clack/prompts')
   const controller = new AbortController()
   const { stdin } = process
   const raw = stdin.isRaw
   const cancel = () => controller.abort()
-  stdin.setRawMode(true)
-  stdin.once('data', cancel)
-  stdin.resume()
-  let last: Status | undefined
-  try {
-    console.log('Press any key to go back and keep the link.')
-    return await connection.check(target, controller.signal, status => {
-      if (last !== status) console.log(messages[status])
-      last = status
-    })
-  } finally {
+  function listen() {
+    console.log('Checking Chromium. Press any key to cancel.')
+    stdin.setRawMode(true)
+    stdin.once('data', cancel)
+    stdin.resume()
+  }
+  function stop() {
     stdin.off('data', cancel)
     stdin.pause()
     stdin.setRawMode(raw)
   }
+  async function signIn() {
+    stop()
+    const result = await select({
+      message: 'Finish signing in to Skool in Chromium. Leave the window open.',
+      options: [
+        { value: 'continue', label: 'Continue' },
+        { value: 'back', label: 'Back' }
+      ]
+    })
+    if (result !== 'continue') return false
+    listen()
+    return true
+  }
+  listen()
+  try {
+    return await connection.check(target, controller.signal, login ? signIn : undefined)
+  } finally {
+    stop()
+  }
+}
+
+const recovery = {
+  missing: 'Run npx patchright install chromium, then retry.',
+  unavailable: 'Close other windows for this Chromium profile and retry.',
+  'access-denied': 'Check your course access in Skool.',
+  unverified: 'Check the link and course access, then retry.',
+  cancelled: 'Check cancelled.',
+  'login-required': 'Chromium needs sign-in.'
 }
 
 async function downloadFromUrl(connection: Connection, pending?: Target) {
@@ -73,22 +55,25 @@ async function downloadFromUrl(connection: Connection, pending?: Target) {
   while (true) {
     if (pending) {
       const scope = pending.lesson ? 'Lesson' : pending.course ? 'Course' : 'Classroom'
-      let message = `${scope} link kept. Set up Firefox in Profiles.`
-      if (connection.bound()) {
-        message = (await check(connection, pending))
-          ? `${scope} ready for discovery. Firefox connected. Link kept until exit.`
-          : 'Link kept. Choose Download from URL to retry.'
+      let result = connection.connected() ? await verify(connection, pending, false) : ('login-required' as const)
+      while (true) {
+        const next = await select({
+          message:
+            result === 'ready'
+              ? `${scope} ready for discovery. Chromium connected.`
+              : `${scope} link kept. ${recovery[result]}`,
+          options: [
+            ...(result === 'login-required' ? [{ label: 'Sign in with Chromium', value: 'login' }] : []),
+            { label: 'Back', value: 'back' },
+            { label: 'Replace URL', value: 'replace' },
+            { label: 'Discard URL', value: 'discard' }
+          ]
+        })
+        if (next === 'discard') return
+        if (next === 'replace') break
+        if (next !== 'login') return pending
+        result = await verify(connection, pending, true)
       }
-      const next = await select({
-        message,
-        options: [
-          { label: 'Back', value: 'back' },
-          { label: 'Replace URL', value: 'replace' },
-          { label: 'Discard URL', value: 'discard' }
-        ]
-      })
-      if (next === 'discard') return
-      if (next !== 'replace') return pending
     }
     const target = await promptTarget()
     if (target) pending = target
@@ -109,19 +94,26 @@ export async function runMenu(profile: string, pages: number, connection: Connec
   let pending: Target | undefined
   while (true) {
     const action = await select({
-      message: `Skool Skrap · ${profile} · Firefox ${(await connection.connected()) ? 'connected' : 'disconnected'}`,
+      message: `Skool Skrap · ${profile} · Chromium ${connection.connected() ? 'connected' : 'disconnected'}`,
       options: ['Download from URL', ...Object.keys(screens), 'Exit'].map(label => ({ label, value: label }))
     })
     if (isCancel(action) || action === 'Exit') break
     if (action === 'Download from URL') {
       pending = await downloadFromUrl(connection, pending)
-    } else if (action === 'Profiles') {
-      await profiles(profile, connection)
     } else {
-      await select({
-        message: screens[action as keyof typeof screens],
-        options: [{ label: 'Back', value: 'back' }]
+      const next = await select({
+        message:
+          action === 'Profiles'
+            ? `Active profile: ${profile}. ${connection.connected() ? 'Chromium connected.' : 'Sign in from Download from URL.'}`
+            : screens[action as keyof typeof screens],
+        options: [
+          { label: 'Back', value: 'back' },
+          ...(action === 'Profiles' && connection.connected()
+            ? [{ label: 'Disconnect Chromium', value: 'disconnect' }]
+            : [])
+        ]
       })
+      if (next === 'disconnect') connection.disconnect()
     }
   }
   outro('Goodbye')

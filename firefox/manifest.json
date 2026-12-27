@@ -1,11 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Skool Classroom Companion",
-  "description": "Connect this Firefox profile to Skool Skrap and check classroom links on request.",
-  "version": "0.3.0",
-  "permissions": ["activeTab", "scripting", "storage", "nativeMessaging", "alarms"],
-  "host_permissions": ["https://www.skool.com/*"],
-  "background": { "scripts": ["background.js"] },
+  "description": "Preview the active Skool page and send it to a paired local terminal on request.",
+  "version": "0.2.0",
+  "permissions": ["activeTab", "scripting"],
   "action": {
     "default_title": "Check Skool classroom",
     "default_popup": "popup.html"

@@ -1,3 +1,4 @@
+import { chromium } from 'patchright'
 import test from 'node:test'
 import { runPty } from './testTerminal'
 
@@ -7,8 +8,8 @@ test('paste a lesson in an empty library and return to it without starting a dow
   runPty(t, 'v2/testTuiPty.py')
 })
 
-test('authorize Firefox once and reach the running profile after restarting the terminal', {
-  skip: !['darwin', 'linux'].includes(process.platform)
+test('sign in once, verify the lesson headlessly across restarts, and disconnect', {
+  skip: process.platform === 'win32' && 'Requires a POSIX pseudo-terminal'
 }, t => {
-  runPty(t, 'v2/testConnectionPty.py')
+  runPty(t, 'v2/testPatchrightPty.py', { env: { FIXTURE_CHROMIUM: chromium.executablePath() }, timeout: 60000 })
 })

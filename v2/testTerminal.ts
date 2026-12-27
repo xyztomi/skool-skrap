@@ -14,10 +14,10 @@ export function temporaryHome(t: TestContext) {
   return home
 }
 
-export function runPty(t: TestContext, script: string) {
+export function runPty(t: TestContext, script: string, options: { env?: NodeJS.ProcessEnv; timeout?: number } = {}) {
   execFileSync('python3', ['-B', script, process.execPath], {
-    env: { ...process.env, HOME: temporaryHome(t), NO_COLOR: '1', TERM: 'xterm' },
-    timeout: 15000
+    env: { ...process.env, ...options.env, HOME: temporaryHome(t), NO_COLOR: '1', TERM: 'xterm' },
+    timeout: options.timeout ?? 15000
   })
 }
 

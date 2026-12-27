@@ -51,9 +51,10 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: npm run lint:changed -- ${{ github.event.pull_request.base.sha }}
       - run: npx playwright install --with-deps chromium firefox
-      - name: Allow the Playwright Chromium sandbox on Ubuntu
+      - run: npx patchright install chromium
+      - name: Allow the Chromium sandbox on Ubuntu
         run: |
-          chrome=$(node -p "require('playwright').chromium.executablePath()")
+          chrome=$(node -p "require('patchright').chromium.executablePath()")
           test -x "$chrome"
           sudo apparmor_parser -r <<EOF
           profile skool-test-chromium "$chrome" flags=(unconfined) {

@@ -44,8 +44,8 @@ and GitHub review requirements in place.
    for reuse conditions. Record the result and any manual checks in the PR.
    GitHub always runs the full account-free suite.
    For #8, run `REQUIRE_LESSON_JOURNEY=1 npm test`. The test in
-   `v2/journey.test.ts` must drive the real menu with a simulated Firefox
-   connection. Only the browser fixture receives the media URL. CI requires
+   `v2/journey.test.ts` must drive the real menu with isolated Patchright
+   Chromium fixtures. Only the browser fixture receives the media URL. CI requires
    this test when the PR body includes `Closes #8`.
 4. Verify independently before asking the learner for help.
    - Run the relevant automated checks. For layout bugs, reproduce the

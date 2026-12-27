@@ -1,7 +1,7 @@
 import { validProfile } from './profile'
 import { mkdir, lstat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { chromium, type Page, type Response } from 'playwright'
+import { chromium, type Page, type Response } from 'patchright'
 
 export function profilePath(root: string, name: string) {
   if (!validProfile(name)) {
@@ -12,32 +12,59 @@ export function profilePath(root: string, name: string) {
 
 export function courseUrl(input: string) {
   const url = new URL(input)
-  if (url.origin !== 'https://www.skool.com' || url.username || url.password ||
-      !/^\/[\w-]+\/classroom(?:\/[\w-]+)?\/?$/.test(url.pathname)) {
+  if (
+    url.origin !== 'https://www.skool.com' ||
+    url.username ||
+    url.password ||
+    !/^\/[\w-]+\/classroom(?:\/[\w-]+)?\/?$/.test(url.pathname)
+  ) {
     throw new Error('Expected a Skool course URL.')
   }
   return url.origin + url.pathname.replace(/\/$/, '')
 }
 
-export async function withProfile<T>(directory: string, visible: boolean, run: (page: Page) => Promise<T>) {
+export async function withProfile<T>(
+  directory: string,
+  visible: boolean,
+  run: (page: Page) => Promise<T>,
+  {
+    signal,
+    executablePath,
+    headless = !visible
+  }: { signal?: AbortSignal; executablePath?: string; headless?: boolean } = {}
+) {
+  signal?.throwIfAborted()
   if (visible) await mkdir(directory, { recursive: true, mode: 0o700 })
   const info = await lstat(directory)
-  if (!info.isDirectory() || (process.platform !== 'win32' && (info.mode & 0o077))) {
+  if (!info.isDirectory() || (process.platform !== 'win32' && info.mode & 0o077)) {
     throw new Error('Profile must be a private directory.')
   }
 
   // Use the same Chromium engine for interactive login and background checks.
   const context = await chromium.launchPersistentContext(directory, {
-    channel: 'chromium', headless: !visible, chromiumSandbox: true
+    channel: 'chromium',
+    executablePath,
+    headless,
+    chromiumSandbox: true
   })
+  const stop = () => {
+    void context.close().catch(() => {})
+  }
+  signal?.addEventListener('abort', stop)
   try {
-    return await run(context.pages()[0] ?? await context.newPage())
+    signal?.throwIfAborted()
+    return await run(context.pages()[0] ?? (await context.newPage()))
   } finally {
+    signal?.removeEventListener('abort', stop)
     await context.close()
   }
 }
 
-export async function checkCourse(page: Page, target: string, timeout = 15000) {
+export async function checkCourse(
+  page: Page,
+  target: string,
+  timeout = 15000
+): Promise<'unverified' | 'login-required' | 'access-denied' | 'course-visible' | 'classroom-visible'> {
   // Chromium can reject navigation on an empty HTTP error response.
   let status = 0
   function recordStatus(response: Response) {
@@ -75,7 +102,13 @@ export async function checkCourse(page: Page, target: string, timeout = 15000) {
   }
   if (await password.first().isVisible()) return 'login-required'
   const current = new URL(page.url())
-  if (current.origin + current.pathname.replace(/\/$/, '') !== target ||
-      !await title.first().isVisible()) return 'unverified'
+  if (
+    current.origin + current.pathname.replace(/\/$/, '') + current.search !== target ||
+    current.hash ||
+    current.username ||
+    current.password ||
+    !(await title.first().isVisible())
+  )
+    return 'unverified'
   return classroom ? 'classroom-visible' : 'course-visible'
 }

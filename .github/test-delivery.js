@@ -53,6 +53,7 @@ function fingerprint() {
       process.env.npm_execpath,
       'node_modules/.package-lock.json',
       firefox.executablePath(),
+      require('patchright').chromium.executablePath(),
       ...['python3', 'ffmpeg', 'ffprobe', 'yt-dlp'].map(tool => run('which', tool))
     ]
     const tools = [...files.map(metadata), ...chromiumMetadata(chromium.executablePath())]

@@ -1,9 +1,10 @@
-import { firefox } from './connection'
+import { connection } from './connection'
+import { withProfile } from './session'
 import { openLibrary } from './library'
 import { validProfile } from './profile'
 import { runMenu } from './menu'
 
-async function run() {
+export async function run(launch = withProfile) {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     console.error('Run npm run tui in an interactive terminal.')
     process.exitCode = 1
@@ -14,13 +15,14 @@ async function run() {
     const profile = library.selected() ?? 'personal'
     if (!validProfile(profile)) throw new Error('Invalid profile')
     library.select(profile)
-    await runMenu(profile, library.pages(profile).length, firefox(library, profile))
+    await runMenu(profile, library.pages(profile).length, connection(profile, launch))
   } finally {
     library.close()
   }
 }
 
-run().catch(() => {
-  console.error('Unable to run the terminal menu.')
-  process.exitCode = 1
-})
+if (require.main === module)
+  run().catch(() => {
+    console.error('Unable to run the terminal menu.')
+    process.exitCode = 1
+  })
