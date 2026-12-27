@@ -103,7 +103,8 @@ export async function openLogin(page: Page) {
 export async function checkCourse(
   page: Page,
   target: string,
-  timeout = 15000
+  timeout = 15000,
+  report?: (line: string) => void
 ): Promise<
   | 'unverified'
   | 'http-error'
@@ -130,51 +131,69 @@ export async function checkCourse(
       return 'redirected'
     return 'matched'
   }
+  async function describeLayout() {
+    if (!report) return
+    const sample = await page.evaluate(detectPage, { target, classroom, sample: true }).catch(() => false)
+    if (!sample || typeof sample !== 'object') return report('Layout unavailable')
+    report(sample.heading ? 'Course heading visible' : 'Course heading absent')
+    report(sample.sidebar ? 'Sidebar detected' : 'Sidebar absent')
+    if (Number.isSafeInteger(sample.count)) report('Lesson rows ' + sample.count)
+  }
   const initial = destination()
   if (initial !== 'matched') return initial
+  report?.('Target matched on initial load')
   try {
     const state = await page.waitForFunction(detectPage, { target, classroom }, { timeout, polling: 150 })
     if ((await state.jsonValue()) === 'login-required') return 'login-required'
   } catch (error) {
     const final = destination()
     if (final !== 'matched') return final
-    if (error instanceof Error && error.name === 'TimeoutError') return 'unverified'
+    if (error instanceof Error && error.name === 'TimeoutError') {
+      await describeLayout()
+      return 'unverified'
+    }
     throw error
   }
+  await describeLayout()
   const final = destination()
   if (final !== 'matched') return final
   return classroom ? 'classroom-visible' : 'course-visible'
 }
 
-// Serialized into the page. Only a status crosses the browser boundary.
-function detectPage({ target, classroom }: { target: string; classroom: boolean }) {
+// Serialized into the page. Return only status, booleans and counts.
+function detectPage({ target, classroom, sample }: { target: string; classroom: boolean; sample?: boolean }) {
   const requested = new URL(target)
   const visible = (node: Element) =>
     !node.closest('[aria-hidden="true"]') &&
     node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
     node.getClientRects().length > 0
   if (Array.from(document.querySelectorAll('input[type=password]')).some(visible)) return 'login-required'
-  if (
+  const heading =
     !classroom &&
     Array.from(document.querySelectorAll('[class*="CourseMenuTopTitleText" i]')).some(
       node => visible(node) && node.textContent?.trim()
     )
-  )
-    return 'visible'
-
-  const rows =
-    '[aria-roledescription="sortable"], [data-rbd-draggable-id], [data-lesson-id], aside, [class*="CourseMenuWrapper"]'
+  if (heading && !sample) return 'visible'
+  const rows = '[aria-roledescription="sortable"], [data-rbd-draggable-id], [data-lesson-id]'
+  const menu = rows + ', aside, [class*="CourseMenuWrapper"]'
+  const lessons = new Set<string>()
   for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     if (link.origin !== requested.origin || link.username || link.password || !visible(link)) continue
     const path = link.pathname.replace(/\/$/, '')
-    if (classroom) {
+    if (classroom && !sample) {
       const prefix = requested.pathname + '/'
       if (path.startsWith(prefix) && /^[\w-]{1,128}$/.test(path.slice(prefix.length))) return 'visible'
-    } else if (path === requested.pathname && link.closest(rows) && link.textContent.trim()) {
+    } else if (path === requested.pathname && link.closest(menu) && link.textContent.trim()) {
       const ids = new URLSearchParams(link.search).getAll('md')
       const lesson = requested.searchParams.get('md')
-      if (ids.length === 1 && /^[\w-]{1,128}$/.test(ids[0]) && (!lesson || lesson === ids[0])) return 'visible'
+      if (ids.length !== 1 || !/^[\w-]{1,128}$/.test(ids[0])) continue
+      if (sample) lessons.add(ids[0])
+      else if (!lesson || lesson === ids[0]) return 'visible'
     }
+  }
+  if (sample) {
+    const sidebar = Array.from(document.querySelectorAll(menu)).some(visible)
+    return { heading, sidebar, count: lessons.size }
   }
   return false
 }

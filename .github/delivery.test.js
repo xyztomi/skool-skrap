@@ -1,10 +1,10 @@
 const assert = require('node:assert/strict')
 const test = require('node:test')
 const { execFileSync } = require('node:child_process')
-const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = require('node:fs')
+const { mkdtempSync, mkdirSync, writeFileSync, rmSync, readdirSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { dirname, join } = require('node:path')
-const { reusable, chromiumMetadata, directoryKey } = require('./test-delivery')
+const { missReason, chromiumMetadata, directoryKey } = require('./test-delivery')
 const { deliveryProblems, isProjectOrigin } = require('./verify-delivery')
 
 function temporaryDirectory(t) {
@@ -49,13 +49,13 @@ test('delivery verifies only the completed branch and its issues', () => {
 
 test('only a recent successful matching local suite may be reused', () => {
   const now = Date.now()
-  const receipt = { passedAt: now, key: 'matching', build: directoryKey(__dirname) }
-  assert.equal(reusable(receipt, 'matching', now, __dirname), true)
-  assert.equal(reusable(receipt, 'changed', now, __dirname), false)
-  assert.equal(reusable(receipt, 'matching', now + 31 * 60 * 1000, __dirname), false)
-  assert.equal(reusable(receipt, 'matching', now - 1, __dirname), false)
-  assert.equal(reusable(null, 'matching', now), false)
-  assert.equal(reusable({}, undefined, now), false)
+  const receipt = { passedAt: now, inputs: { tree: 'matching' }, build: directoryKey(__dirname) }
+  assert.equal(missReason(receipt, { tree: 'matching' }, now, __dirname), undefined)
+  assert.ok(missReason(receipt, { tree: 'changed' }, now, __dirname))
+  assert.ok(missReason(receipt, { tree: 'matching' }, now + 31 * 60 * 1000, __dirname))
+  assert.ok(missReason(receipt, { tree: 'matching' }, now - 1, __dirname))
+  assert.ok(missReason(null, receipt.inputs, now))
+  assert.ok(missReason({}, undefined, now))
 })
 
 test('verification rejects forks even when their main branch matches', () => {
@@ -102,10 +102,10 @@ test('compiled tests left by another branch prevent reuse', t => {
   const root = temporaryDirectory(t)
   writeFileSync(join(root, 'current.test.js'), 'test()')
   const now = Date.now()
-  const receipt = { passedAt: now, key: 'same-tree', build: directoryKey(root) }
-  assert.equal(reusable(receipt, 'same-tree', now, root), true)
+  const receipt = { passedAt: now, inputs: { tree: 'same-tree' }, build: directoryKey(root) }
+  assert.equal(missReason(receipt, { tree: 'same-tree' }, now, root), undefined)
   writeFileSync(join(root, 'other-branch.test.js'), 'test()')
-  assert.equal(reusable(receipt, 'same-tree', now, root), false)
+  assert.ok(missReason(receipt, { tree: 'same-tree' }, now, root))
 })
 
 test('an unusable receipt path still runs the suite without deleting the directory', t => {
@@ -123,4 +123,29 @@ test('an unusable receipt path still runs the suite without deleting the directo
   })
   assert.equal(output.trim(), 'test')
   writeFileSync(join(receipt, 'still-present'), 'ok')
+})
+
+test('the build removes obsolete JavaScript while preserving current output and unrelated files', t => {
+  const root = temporaryDirectory(t)
+  const output = join(root, '.build')
+  mkdirSync(output)
+  mkdirSync(join(root, 'v2'))
+  writeFileSync(join(root, 'v2', 'current.test.ts'), '')
+  for (const name of ['current.test.js', 'old.test.js', 'old.js', 'notes.txt']) writeFileSync(join(output, name), '')
+  execFileSync(process.execPath, [require.resolve('./clean-build')], { cwd: root })
+  assert.deepEqual(readdirSync(output).sort(), ['current.test.js', 'notes.txt'])
+})
+
+test('cache misses identify changed inputs without printing environment values', t => {
+  const root = temporaryDirectory(t)
+  const now = Date.now()
+  const receipt = { passedAt: now, build: directoryKey(root), inputs: { environment: 'secret-before', tree: 'one' } }
+  assert.equal(missReason(receipt, receipt.inputs, now, root), undefined)
+  assert.equal(
+    missReason(receipt, { environment: 'secret-after', tree: 'two' }, now, root),
+    'changed inputs: environment, tree'
+  )
+  assert.match(missReason(receipt, receipt.inputs, now + 31 * 60000, root), /expired/)
+  writeFileSync(join(root, 'changed.js'), 'x')
+  assert.match(missReason(receipt, receipt.inputs, now, root), /compiled output/)
 })

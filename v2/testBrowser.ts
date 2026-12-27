@@ -1,3 +1,4 @@
+import { classroomLayout } from './browserFixtures'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -21,7 +22,7 @@ run((directory, visible, action, options) =>
             body: 'Signed in'
           })
         }
-        const lesson = 'https://www.skool.com/demo/classroom/course?md='
+        const lesson = 'https://www.skool.com/demo/classroom/abc?md='
         if (url === lesson + 'held') {
           console.log('Fixture waiting')
           while (!existsSync(join(homedir(), 'release'))) await delay(50)
@@ -38,10 +39,10 @@ run((directory, visible, action, options) =>
         if (!signed) return route.fulfill({ status: 401 })
         return route.fulfill({
           contentType: 'text/html',
-          body:
-            '<div aria-roledescription="sortable"><a href="?md=' +
-            new URL(url).searchParams.get('md') +
-            '">Lesson</a></div>'
+          body: classroomLayout('firefox-flat.html').replace(
+            '?md=example',
+            url.endsWith('expired') ? '?md=expired' : '?md=privateLesson'
+          )
         })
       })
       return action(page)

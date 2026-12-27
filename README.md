@@ -41,6 +41,15 @@ leaves the link available for retry.
 Lesson selection and video downloads remain follow-up work in the
 [v2 workflow](https://github.com/xyztomi/skool-skrap/issues/1).
 
+### Diagnose a page check
+
+Run `npm run tui -- --diagnostic` and repeat the check. Share only the
+lines beginning with **Diagnostic**. They report launch, target match,
+visible heading and sidebar, distinct visible lesson links in the menu and the check outcome.
+These lines omit URLs, account and lesson identifiers, titles and cookies.
+A visible row count does not establish the full course size. The normal
+menu still shows your local profile name.
+
 ## Original scraper
 
 Automates collecting hidden lesson stream URLs from a Skool classroom page and downloads the associated HLS media.
@@ -220,6 +229,10 @@ the same command. A clean local checkout can reuse a successful run for 30
 minutes when the Git tree, tool metadata, installed dependencies, compiled
 output metadata and test environment match. The result lives under Git's private directory.
 Reinstalling tools, changing options or editing files can trigger a fresh run.
+The wrapper reports why it ran the suite again, including changed input
+categories, without printing environment values. A successful build prunes
+obsolete top-level JavaScript in `.build/` before test discovery. Keep that
+directory reserved for compiler output.
 Use `npm test` for an unconditional run. GitHub CI always runs it.
 
 After merge and cleanup, run `npm run verify:delivery -- 33 28` with the

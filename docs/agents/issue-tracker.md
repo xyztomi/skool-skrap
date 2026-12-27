@@ -48,13 +48,8 @@ and GitHub review requirements in place.
    Chromium fixtures. Only the browser fixture receives the media URL. CI requires
    this test when the PR body includes `Closes #8`.
 4. Verify independently before asking the learner for help.
-   - Run the relevant automated checks. For layout bugs, reproduce the
-     reported structure with a sanitized fixture in both browser engines.
-     If the structure is missing, request only the companion’s **Copy
-     diagnostic sample** output. Never request raw HTML or a transcript.
-   - Exercise affected sharing and selection steps through the terminal
-     with a simulated companion and temporary storage. Use
-     `v2/companion.test.ts` and `v2/share.test.ts` as examples.
+   - Run the relevant checks in [browser verification](browser-verification.md).
+     Follow the section for the affected runtime.
    - Record fixture results separately from live observations. If a required
      check still needs the learner’s signed-in account or judgment, pause
      before opening any PR. Send the revision, results and one short
@@ -93,12 +88,12 @@ and GitHub review requirements in place.
 ## Manual check template
 
 Ask for one observable outcome per step. Include any setup and the expected
-result. For example, when only the signed-in sidebar comparison remains:
+result. This example checks Patchright after a restart.
 
-> Revision `<head>` passed <checks>. Reload the companion and open the
-> affected course in Firefox.
+> Revision `<head>` passed <checks>. Restart `npm run tui` and choose
+> **Download from URL**.
 >
-> - [ ] Open the popup. Do the section headings and lesson counts match the
->   expanded sidebar in order?
+> - [ ] Paste the same authorized lesson. Does it reach **Lesson ready for
+>   discovery** without another sign-in?
 >
 > Reply **pass**, **defer** or describe the difference without private details.

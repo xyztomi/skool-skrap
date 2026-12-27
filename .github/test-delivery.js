@@ -4,13 +4,18 @@ const { createHash } = require('node:crypto')
 const { globSync, readdirSync, readFileSync, writeFileSync, rmSync, statSync, realpathSync } = require('node:fs')
 const { release } = require('node:os')
 
-function reusable(receipt, key, now, directory = '.build') {
-  const age = now - receipt?.passedAt
-  if (!key || receipt?.key !== key || !(age >= 0 && age < 30 * 60 * 1000)) return false
+function missReason(receipt, inputs, now, directory = '.build') {
+  if (!inputs) return 'verification inputs unavailable'
+  if (!receipt?.inputs || !Number.isFinite(receipt.passedAt)) return 'no compatible receipt'
+  const age = now - receipt.passedAt
+  if (age < 0 || age >= 30 * 60 * 1000) return 'receipt expired or timestamp in future'
+  // Only labels from our own fingerprint may appear in output.
+  const changed = Object.keys(inputs).filter(label => inputs[label] !== receipt.inputs[label])
+  if (changed.length) return 'changed inputs: ' + changed.join(', ')
   try {
-    return receipt.build === directoryKey(directory)
+    if (receipt.build !== directoryKey(directory)) return 'compiled output changed'
   } catch {
-    return false
+    return 'compiled output unavailable'
   }
 }
 
@@ -44,8 +49,10 @@ function chromiumMetadata(executable) {
 }
 
 function fingerprint() {
-  if (process.env.CI || process.platform === 'win32' || run('git', 'status', '--porcelain', '--untracked-files=all'))
-    return
+  if (process.env.CI) return { reason: 'CI always runs the suite' }
+  if (process.platform === 'win32') return { reason: 'unsupported platform' }
+  if (run('git', 'status', '--porcelain', '--untracked-files=all')) return { reason: 'working tree has changes' }
+  let stage = 'browser and tool metadata'
   try {
     const { chromium, firefox } = require('playwright')
     const files = [
@@ -62,55 +69,62 @@ function fingerprint() {
       .sort()
       .filter(name => !/^(GIT_(PREFIX|DIR|EXEC_PATH|REFLOG_ACTION)|SHLVL|_|OLDPWD)$/.test(name))
       .map(name => [name, process.env[name]])
-    const inputs = [
-      run('git', 'rev-parse', 'HEAD^{tree}'),
-      process.version,
-      process.arch,
-      release(),
-      directoryKey('node_modules'),
-      run('yt-dlp', '--ignore-config', '--version'),
-      run('ffmpeg', '-version'),
-      run('ffprobe', '-version'),
-      run('python3', '--version'),
-      tools,
-      env
-    ]
-    return createHash('sha256').update(JSON.stringify(inputs)).digest('hex')
+    const inputs = {}
+    const record = (label, read) => {
+      stage = label
+      inputs[label] = createHash('sha256').update(JSON.stringify(read())).digest('hex')
+    }
+    record('tree', () => run('git', 'rev-parse', 'HEAD^{tree}'))
+    record('runtime', () => [process.version, process.arch, release()])
+    record('dependencies', () => directoryKey('node_modules'))
+    record('yt-dlp', () => run('yt-dlp', '--ignore-config', '--version'))
+    record('ffmpeg', () => run('ffmpeg', '-version'))
+    record('ffprobe', () => run('ffprobe', '-version'))
+    record('python3', () => run('python3', '--version'))
+    record('tool files', () => tools)
+    record('environment', () => env)
+    return { inputs }
   } catch {
-    // Missing tool metadata cannot establish a match. Run the suite normally.
-    return undefined
+    return { reason: stage + ' unavailable' }
   }
 }
 
 function testDelivery() {
   if (process.argv.length > 2) throw new Error('Use npm test for custom test arguments')
   const file = run('git', 'rev-parse', '--git-path', 'delivery-test.json')
-  let key = fingerprint()
+  let { inputs, reason } = fingerprint()
   let receipt
   try {
     receipt = JSON.parse(readFileSync(file, 'utf8'))
   } catch {
-    // First run or incomplete result.
+    reason ??= 'receipt missing or unreadable'
   }
-  if (reusable(receipt, key, Date.now())) {
+  reason ??= missReason(receipt, inputs, Date.now())
+  if (!reason) {
     console.log(`Reusing passed npm test from ${receipt.commit} for the same tree and environment.`)
     return
   }
   try {
+    console.warn('Running npm test because ' + reason + '.')
     rmSync(file, { force: true })
   } catch {
     console.warn('Cannot clear the previous result. Running without caching.')
-    key = undefined
+    inputs = undefined
   }
   const result = spawnSync(process.execPath, [process.env.npm_execpath, 'test'], { stdio: 'inherit' })
   if (result.status !== 0) {
     process.exitCode = result.status || 1
     return
   }
-  if (key && key === fingerprint()) {
+  if (inputs) {
+    const after = fingerprint()
+    if (after.reason || JSON.stringify(inputs) !== JSON.stringify(after.inputs)) {
+      console.warn('No reusable result: ' + (after.reason ?? 'verification inputs changed during the run'))
+      return
+    }
     try {
       const commit = run('git', 'rev-parse', 'HEAD')
-      writeFileSync(file, JSON.stringify({ key, commit, build: directoryKey('.build'), passedAt: Date.now() }), {
+      writeFileSync(file, JSON.stringify({ inputs, commit, build: directoryKey('.build'), passedAt: Date.now() }), {
         mode: 0o600
       })
     } catch {
@@ -121,4 +135,4 @@ function testDelivery() {
 
 if (require.main === module) testDelivery()
 
-module.exports = { reusable, chromiumMetadata, directoryKey }
+module.exports = { missReason, chromiumMetadata, directoryKey }

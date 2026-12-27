@@ -28,7 +28,7 @@ function registerJourney(driver?: Journey) {
       return [url + '?token=secret']
     })
     const output = await driver.pasteAndConfirm(t, home, lesson)
-    assert.ok(observed, 'Firefox never inspected the pasted lesson')
+    assert.ok(observed, 'Chromium never inspected the pasted lesson')
     assert.doesNotMatch(output, /stream\.m3u8|secret|127\.0\.0\.1|lesson\.json/i)
     const files = readdirSync(home, { recursive: true, encoding: 'utf8' })
     assert.ok(!files.some(file => file.endsWith('lesson.json')))

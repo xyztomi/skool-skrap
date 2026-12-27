@@ -5,7 +5,7 @@ import { chromium } from 'patchright'
 import { checkCourse, openLogin, ProfileError, profilePath, withProfile } from './session'
 import { parseTarget, type Target } from './target'
 
-export function connection(profile: string, launch = withProfile) {
+export function connection(profile: string, launch = withProfile, report?: (line: string) => void) {
   const root = join(homedir(), '.skool-skrap')
   const directory = profilePath(join(root, 'chromium'), profile)
   const grant = join(root, 'chromium-' + profile)
@@ -57,6 +57,7 @@ export function connection(profile: string, launch = withProfile) {
           directory,
           true,
           async page => {
+            report?.('Browser launched for sign-in')
             const status = await openLogin(page)
             if (status !== 'loaded') return status
             return !signal.aborted && (await authorizationStep())
@@ -67,7 +68,15 @@ export function connection(profile: string, launch = withProfile) {
         if (completed !== true) return completed
       }
       if (cancelled()) return 'cancelled'
-      const result = await launch(directory, false, page => checkCourse(page, url), { signal })
+      const result = await launch(
+        directory,
+        false,
+        async page => {
+          report?.('Browser launched for headless check')
+          return checkCourse(page, url, undefined, report)
+        },
+        { signal }
+      )
       if (cancelled()) return 'cancelled'
       if (result === 'login-required' && original && !disconnect()) return 'grant-error'
       if (result === 'course-visible' || result === 'classroom-visible') {
@@ -97,11 +106,19 @@ export function connection(profile: string, launch = withProfile) {
     saved: () => existsSync(join(directory, 'Local State')),
     state() {
       const id = authorization()
-      if (id === null) return 'grant-error'
+      if (id === null) {
+        report?.('Profile state · grant-error')
+        return 'grant-error'
+      }
       return id ? 'connected' : 'disconnected'
     },
     disconnect,
-    check
+    async check(...args: Parameters<typeof check>) {
+      const result = await check(...args)
+      const checkMode = !args[2] ? 'Automatic' : args[2] === 'saved' ? 'Saved' : 'Interactive'
+      report?.(checkMode + ' profile check · ' + result)
+      return result
+    }
   }
 }
 
