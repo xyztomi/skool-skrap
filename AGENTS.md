@@ -8,7 +8,9 @@ When replacing a workflow, trace the original behavior first. For automatic medi
 
 For classroom detection and sharing, see `firefox/popup.js`, `v2/companion.test.ts` and [ADR-0006](docs/adr/0006-local-pairing.md). Firefox serializes the injected inspection function, so keep it self-contained.
 
-For download selection, terminal commands and SQLite persistence, see `v2/draft.ts`, `v2/share.ts`, `v2/library.ts` and `v2/share.test.ts`.
+For the v2 menu, start at `v2/tui.ts` and `v2/menu.ts`. For hidden URL input and validation, see `v2/promptTarget.ts` and `v2/target.ts`. Drive the compiled command through `v2/tui.test.ts` and `v2/testTuiPty.py`. Reuse `v2/terminalPty.py` for interactive checks.
+
+For download selection, the sharing prototype and SQLite persistence, see `v2/draft.ts`, `v2/share.ts`, `v2/library.ts` and `v2/share.test.ts`.
 
 For standalone video downloads and playback verification, see `v2/media.ts`, `v2/media.test.ts` and [ADR-0004](docs/adr/0004-video-download-engine.md).
 
@@ -26,7 +28,7 @@ Run commands from the repository root with Node.js 18 or newer. The original scr
 
 ## Coding Style
 
-Use CommonJS (`require` and `module.exports`), two-space indentation, single quotes, and no trailing semicolons. Follow existing camelCase names such as `scrapeCourse.js` and `collectStreamUrls`. Use uppercase snake case for configuration constants such as `TARGET_URL`. No formatter or linter is configured.
+Use CommonJS (`require` and `module.exports`), two-space indentation, single quotes, and no trailing semicolons. Follow existing camelCase names such as `scrapeCourse.js` and `collectStreamUrls`. Use uppercase snake case for configuration constants such as `TARGET_URL`. Run `npm run lint:changed` before review. See [changed-file checks](README.md#changed-file-checks) for setup.
 
 ## Testing Guidelines
 

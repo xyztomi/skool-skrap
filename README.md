@@ -173,6 +173,18 @@ Only `course-visible` or `classroom-visible` exits successfully for login and ch
 
 Treat `~/.skool-skrap/profiles/` as sensitive. Each directory holds browser data that may grant account access. Use it only for this workflow and never share it. Listing profiles shows directories, including incomplete sign-ins. The CLI leaves the original `cookie.json` untouched.
 
+## Changed-file checks
+
+Run `npm ci` to install Biome. For Python changes, install Ruff on PATH
+with `pipx install ruff==0.17.8`. Before review, run `npm run lint:changed`.
+It checks JavaScript, TypeScript and Python files changed since the common
+ancestor with `origin/main`, including local edits and untracked source files.
+Use `npm run lint:changed -- <base>` to compare against another branch or commit.
+Both the repository pre-push hook and pull request workflow run these checks.
+
+To format specific files, use `npx biome format --write <file>` for JavaScript
+or TypeScript and `ruff format <file>` for Python. Rerun the checks after editing.
+
 ## Original scraper prerequisites
 
 - Node.js 18 or newer
