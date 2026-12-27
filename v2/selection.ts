@@ -105,6 +105,7 @@ export async function preview(
   const title = community + ' / ' + (page.courseTitle || course) + (page.estimated ? muted(' (estimated)') : '')
   let settings = library.settings(profile)
   let review = Boolean(lesson)
+  let offset = 0
   while (true) {
     const selected = ordered.filter(item => chosen.has(item.id))
     const absent = missing.filter(id => chosen.has(id))
@@ -118,10 +119,20 @@ export async function preview(
       : muted('Discovered lessons only')
     const count = highlight(selected.length + ' selected')
     if (review) {
+      // Leave room for the summary and the keyboard options on a 24-row terminal.
+      const pageSize = Math.max(1, process.stdout.rows - 20)
+      const entries = [
+        ...selected.map(({ id }) => labels.get(id) ?? id),
+        ...absent.map(id => warning('Missing · ' + id))
+      ]
+      const end = Math.min(offset + pageSize, entries.length)
+      const paged = entries.length > pageSize
+      if (!paged) offset = 0
+      if (paged) console.log(muted(`Showing ${offset + 1}–${end} of ${entries.length}`))
+      for (const [index, label] of entries.slice(offset, end).entries())
+        console.log(field(index ? '' : 'Lessons', label))
       console.log(row(heading(lesson ? 'Lesson ready' : 'Review selection'), highlight(profile), count))
       console.log(field('Course', title))
-      for (const [index, { id }] of selected.entries()) console.log(field(index ? '' : 'Lessons', labels.get(id) ?? id))
-      for (const id of absent) console.log(field('Missing', warning(id)))
       console.log(settingsSummary(settings))
       if (warnings.length) console.log('  ' + status)
       const canDownload = selected.length > 0
@@ -136,11 +147,16 @@ export async function preview(
               ]
             : []),
           ...(lesson ? [] : [{ label: 'Edit selection', value: 'edit' }]),
+          ...(paged ? [{ label: end < entries.length ? 'Next lessons' : 'First lessons', value: 'page' }] : []),
           refresh,
           replace,
           discard
         ]
       })
+      if (next === 'page') {
+        offset = end < entries.length ? end : 0
+        continue
+      }
       if (next === 'settings') {
         settings = (await editSettings(settings, 'once')) ?? settings
         continue
@@ -150,10 +166,12 @@ export async function preview(
         const result = await download(scope, selected, settings)
         if (result === 'done') return 'done'
         // Keep the interrupted lesson and the unattempted tail in review.
+        offset = 0
         for (const item of selected.slice(0, result.reviewFrom)) chosen.delete(item.id)
         continue
       }
       if (next !== 'edit') return next
+      offset = 0
       review = false
       continue
     }

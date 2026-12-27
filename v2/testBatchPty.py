@@ -26,6 +26,9 @@ with terminal(command, columns=180, timeout=55) as app:
     assert b'  Course    demo / Sample course' in review
     assert b'  Lessons   1. Intro/One' in review
     assert b'  Quality   Best available' in review and b'  Save to   ' in review
+    assert b'5. Intro:One' not in review
+    last = app.step(down * 4 + b'\r', b'Discard URL', heading=b'5. Intro:One')
+    assert b'5 selected' in last and b'personal' in last and b'Best available' in last
     result = app.step(down + b'\r', b'Exit')
     assert b'100%' in result
     # Live redraws must not leave a separate scrollback line for every update.

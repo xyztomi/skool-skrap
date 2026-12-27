@@ -3,8 +3,10 @@ import { existsSync, linkSync, mkdtempSync, readdirSync, rmSync, statSync, write
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 
+export type TransferUpdate = { part: number; percent?: number; speed?: string; eta?: string }
+
 export type TransferProgress = {
-  update: (message: string, part: number, percent: number) => void
+  update: (update: TransferUpdate) => void
   end?: () => void
 }
 
@@ -37,15 +39,15 @@ function run(
       createInterface({ input: child.stdout }).on('line', line => {
         if (!line.startsWith('transfer|') || signal.aborted) return
         const [, status, percent, speed, eta] = line.split('|').map(value => value.trim())
-        const fields = []
         // Fragment size estimates fluctuate. Only a finished track reaches 100%.
         const measured = /^\d{1,3}(?:\.\d+)?%$/.test(percent)
         if (status === 'finished') position = 100
         else if (measured) position = Math.max(position, Math.min(99.9, Number(percent.slice(0, -1))))
-        if (position || measured) fields.push(position + '%')
-        if (/^\d+(?:\.\d+)?(?:[KMGT]i)?B\/s$/.test(speed)) fields.push(speed)
-        if (/^(?:\d+:)?\d\d:\d\d$/.test(eta)) fields.push('ETA ' + eta)
-        if (fields.length) progress.update(fields.join(' · '), part, position)
+        const update: TransferUpdate = { part }
+        if (position || measured) update.percent = position
+        if (/^\d+(?:\.\d+)?(?:[KMGT]i)?B\/s$/.test(speed)) update.speed = speed
+        if (/^(?:\d+:)?\d\d:\d\d$/.test(eta)) update.eta = eta
+        if (update.percent !== undefined || update.speed || update.eta) progress.update(update)
         if (status === 'finished') {
           part++
           position = 0

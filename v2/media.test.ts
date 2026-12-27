@@ -5,7 +5,7 @@ import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
-import { preflightTools, saveVideo } from './media'
+import { preflightTools, saveVideo, type TransferUpdate } from './media'
 import { generateDash, generateHls, generateVideo, serveMedia, verifyOffline } from './mediaFixture'
 
 function folder(t: TestContext) {
@@ -95,19 +95,21 @@ test('transfer updates show only progress, speed and ETA before video verificati
     response.write(video.subarray(0, 8192))
     setTimeout(() => response.end(video.subarray(8192)), 250)
   })
-  const updates: string[] = []
+  const updates: TransferUpdate[] = []
   const options = {
-    report: (stage: string) => updates.push(stage),
-    progress: { update: (message: string) => updates.push(message) }
+    report(stage: string) {
+      if (stage === 'Video verification') assert.equal(updates.at(-1)?.percent, 100)
+    },
+    progress: { update: (update: TransferUpdate) => updates.push(update) }
   }
   assert.equal(await saveVideo(folder(t), `${url}?token=secret`, new AbortController().signal, options), 'saved')
-  assert.equal(updates.shift(), 'Media transfer')
-  assert.equal(updates.pop(), 'Video verification')
-  assert.ok(updates.some(line => line.startsWith('100%')))
-  assert.ok(updates.some(line => line.includes('B/s · ETA ')))
-  for (const line of updates) {
-    assert.match(line, /^\d+(?:\.\d+)?%(?: · \d+(?:\.\d+)?(?:[KMGT]i)?B\/s)?(?: · ETA (?:\d+:)?\d\d:\d\d)?$/)
+  assert.ok(updates.some(update => update.speed && update.eta))
+  for (const { speed, eta, percent } of updates) {
+    if (speed) assert.match(speed, /^\d+(?:\.\d+)?(?:[KMGT]i)?B\/s$/)
+    if (eta) assert.match(eta, /^(?:\d+:)?\d\d:\d\d$/)
+    if (percent !== undefined) assert.ok(percent >= 0 && percent <= 100)
   }
+  assert.ok(!JSON.stringify(updates).includes('secret'))
 })
 
 test('explain missing tools before transfer', async t => {
@@ -334,7 +336,8 @@ test('a ceiling includes video at the limit and retains separate DASH audio', as
   t.after(() => server.close())
   const parts = new Map<number, number>()
   const progress = {
-    update(_message: string, part: number, percent: number) {
+    update({ part, percent }: TransferUpdate) {
+      if (percent === undefined) return
       assert.ok(percent >= (parts.get(part) ?? 0))
       parts.set(part, percent)
     }
