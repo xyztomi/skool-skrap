@@ -23,6 +23,14 @@ run((directory, visible, action, options) =>
             body: 'Signed in'
           })
         }
+        if (url.endsWith('/classroom/shell')) {
+          if (reload) return route.fulfill({ status: 401, contentType: 'text/html', body: 'Expired' })
+          reload = true
+          return route.fulfill({
+            contentType: 'text/html',
+            body: '<script>setTimeout(()=>location.reload(),200)</script>'
+          })
+        }
         if (url.endsWith('/classroom/reload')) {
           if (reload)
             return route.fulfill({

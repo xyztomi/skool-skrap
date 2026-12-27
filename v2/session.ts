@@ -100,21 +100,26 @@ async function navigate(
 // navigation invalidates even an identical URL and identical outline.
 export function trackDocument(page: Page, target: string) {
   let commits = 0
-  let denial: 'access-denied' | 'login-required' | undefined
+  type Denial = 'access-denied' | 'login-required'
+  let denial: Denial | undefined
   page.on('framenavigated', frame => {
     if (frame === page.mainFrame()) commits++
   })
-  page.on('response', response => {
-    if (!response.request().isNavigationRequest() || response.frame() !== page.mainFrame()) return
-    if (response.status() === 403) denial = 'access-denied'
-    if (response.status() === 401) denial = 'login-required'
+  const denied = new Promise<Denial>(resolve => {
+    page.on('response', response => {
+      if (!response.request().isNavigationRequest() || response.frame() !== page.mainFrame()) return
+      if (response.status() === 403) denial = 'access-denied'
+      if (response.status() === 401) denial = 'login-required'
+      if (denial) resolve(denial)
+    })
   })
-  return () => {
+  function invalidated() {
     if (denial) return denial
     const current = destination(page, target)
     if (current !== 'matched') return current
     if (commits > 1) return 'redirected' as const
   }
+  return { invalidated, denied }
 }
 
 export async function openLogin(page: Page) {

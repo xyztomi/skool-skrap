@@ -58,7 +58,10 @@ function reveal({ url, classroom }: { url: string; classroom: boolean }) {
 export async function discover(
   page: Pick<Page, 'evaluate' | 'url' | 'isClosed'>,
   target: Target,
-  { timeout = 5000, invalidated }: { timeout?: number; invalidated?: ReturnType<typeof trackDocument> } = {}
+  {
+    timeout = 5000,
+    invalidated
+  }: { timeout?: number; invalidated?: ReturnType<typeof trackDocument>['invalidated'] } = {}
 ) {
   const url = targetUrl(target)
   const failure =
@@ -74,10 +77,14 @@ export async function discover(
     const initial = failure()
     if (initial) return initial
     let loading: boolean
+    let matched: boolean
     let result: ReturnType<typeof inspect>
     try {
-      loading = await page.evaluate(reveal, { url, classroom: !target.course })
       result = await page.evaluate(inspect, 'task')
+      // Opening another accordion section can hide the requested lesson.
+      matched =
+        !target.lesson || Boolean(result?.page && readOutline(result.page, new Set()).lessons.has(target.lesson))
+      loading = target.lesson && matched ? false : await page.evaluate(reveal, { url, classroom: !target.course })
     } catch (error) {
       if (page.isClosed()) throw error
       // A full navigation can destroy the execution context between samples.
@@ -99,7 +106,6 @@ export async function discover(
     previous = snapshot
     const expired = Date.now() >= deadline
     if (found && (found.outline?.entries.length || found.links?.length || found.cards)) {
-      const matched = !target.lesson || readOutline(found, new Set()).lessons.has(target.lesson)
       const settled = !found.outline?.loading && Date.now() - changed >= 450
       if (matched && (settled || expired)) {
         if (!settled) {

@@ -250,8 +250,12 @@ for (const engine of [chromium, firefox]) {
     t.after(() => browser.close())
     const page = await browser.newPage()
     const target = { community: 'demo', course: 'abc', lesson: 'example' }
-    let body = ''
+    let body = classroomLayout('firefox-flat.html').replace('?md=first', '')
     await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body }))
+    await page.goto('https://www.skool.com/demo/classroom/abc')
+    const partial = await discover(page, { community: 'demo', course: 'abc' })
+    assert.ok(typeof partial === 'object')
+    assert.deepEqual(partial.outline?.entries[0], { id: null, title: 'Lesson 1', selected: false })
     for (const name of layouts) {
       body = classroomLayout(name)
       await page.goto('https://www.skool.com/demo/classroom/abc?md=example')
@@ -307,4 +311,24 @@ test('classroom cover tiles without explicit cards give estimates only', async t
   assert.equal(found.cards, 1)
   assert.equal(found.estimated, true)
   assert.equal(found.links, undefined)
+})
+
+test('review keeps the matching accordion section open', async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.route('**/*', route =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<aside>
+      <div data-section-id="one"><button aria-expanded="true">Start</button><a href="?md=example">Exact</a></div>
+      <div data-section-id="two"><button aria-expanded="false"
+        onclick="this.ariaExpanded='true';document.querySelector('button').ariaExpanded='false'">Next</button>
+        <a href="?md=other">Other</a></div></aside>`
+    })
+  )
+  await page.goto('https://www.skool.com/demo/classroom/abc?md=example')
+  const found = await discover(page, { community: 'demo', course: 'abc', lesson: 'example' }, { timeout: 1000 })
+  assert.ok(typeof found === 'object')
+  assert.equal(found.lessonTitle, 'Exact')
 })

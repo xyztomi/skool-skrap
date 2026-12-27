@@ -33,3 +33,11 @@ with terminal(command, timeout=20) as app:
     assert b'Check your course access' in app.output and b'Stale' not in app.output
     app.step(b'\x1b', b'Exit')
     app.exit(exit_menu)
+
+with terminal(command, timeout=25) as app:
+    app.step(b'', b'Chromium connected')
+    app.step(b'\r', b'Paste')
+    app.paste(base + b'/shell', b'Discard URL', closes_prompt=True)
+    assert b'Sign in with Chromium' in app.output
+    app.step(b'\x1b', b'Chromium disconnected')
+    app.exit(exit_menu)

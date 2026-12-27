@@ -53,7 +53,9 @@ function inspectClassroom(mode = false) {
     // Flat sortable rows put the title inside a link instead.
     const sortableHeader = '[role="button"][aria-roledescription="sortable"]:first-child > div > [title]'
     const sectionSelector = '[data-rbd-draggable-id^="set-"], [data-section-id], div:has(> ' + sortableHeader + ')'
-    const rowSelector = '[data-rbd-draggable-id^="module-"], [data-rbd-draggable-id^="setModule-"], [data-lesson-id]'
+    const rowSelector =
+      '[data-rbd-draggable-id^="module-"], [data-rbd-draggable-id^="setModule-"], [data-lesson-id]' +
+      (task ? ', [aria-roledescription="sortable"]:has(> a)' : '')
     const inView = node => visible(node) && !node.closest('[aria-hidden="true"]')
     const candidates = (root, selector) => Array.from(root.querySelectorAll(selector)).filter(inView)
     const coursePath = '/' + community + '/classroom/' + course
