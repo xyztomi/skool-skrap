@@ -5,8 +5,17 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 // Only the fixture replaces the visible login window with an isolated
 // Chromium instance. The server sets a persistent, synthetic sign-in cookie.
+import { openLibrary } from './library'
 import { run } from './tui'
 import { withProfile } from './session'
+
+// Simulate the persisted profile selection. The TUI still performs
+// authorization and all discovery and draft operations for this profile.
+if (process.argv.includes('--work-profile')) {
+  const library = openLibrary()
+  library.select('work')
+  library.close()
+}
 
 run((directory, visible, action, options) =>
   withProfile(
@@ -23,6 +32,18 @@ run((directory, visible, action, options) =>
             body: 'Signed in'
           })
         }
+        if (url.endsWith('/classroom/accordion'))
+          return route.fulfill({
+            contentType: 'text/html',
+            body: `<aside><div data-section-id="a"><button aria-expanded="true">Start</button><a href="?md=first">First</a></div>
+          <div data-section-id="b"><button aria-expanded="false">End</button><a href="?md=last">Last</a></div></aside>
+          <script>
+            const buttons = document.querySelectorAll('button')
+            buttons.forEach(button => button.onclick = () => {
+              buttons.forEach(item => item.ariaExpanded = String(item === button))
+            })
+          </script>`
+          })
         if (url.endsWith('/classroom/shell')) {
           if (reload) return route.fulfill({ status: 401, contentType: 'text/html', body: 'Expired' })
           reload = true
@@ -92,7 +113,7 @@ run((directory, visible, action, options) =>
         if (!signed) return route.fulfill({ status: 401 })
         return route.fulfill({
           contentType: 'text/html',
-          body: classroomLayout('firefox-flat.html').replace(
+          body: classroomLayout('sortable-flat.html').replace(
             '?md=example',
             url.endsWith('expired') ? '?md=expired' : '?md=privateLesson'
           )

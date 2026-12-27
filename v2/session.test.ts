@@ -1,5 +1,4 @@
 import { chromium } from 'patchright'
-import { firefox } from 'playwright'
 import type { Entry } from './library'
 import { discover } from './discovery'
 import { classroomLayout, layouts } from './browserFixtures'
@@ -104,7 +103,7 @@ test('a lesson check keeps its exact identity and rejects a different lesson', a
 test('recognize matching sidebar lessons without the legacy title', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'sortable-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
-  assert.ok(layouts.includes('firefox-flat.html'))
+  assert.ok(layouts.includes('sortable-flat.html'))
   let body = ''
   await withProfile(directory, false, async page => {
     const course = 'https://www.skool.com/demo/classroom/abc'
@@ -234,7 +233,7 @@ test('classroom discovery waits for loading after scrolling and excludes hidden 
 
 const orderedLessons: Record<string, string[]> = {
   'flat.html': ['first', 'example'],
-  'firefox-flat.html': ['first', 'second', 'third', 'fourth', 'fifth', 'example', 'seventh', 'eighth'],
+  'sortable-flat.html': ['first', 'second', 'third', 'fourth', 'fifth', 'example', 'seventh', 'eighth'],
   'navigation.html': ['example', 'next'],
   'sections.html': ['example'],
   'sidebar.html': ['example']
@@ -244,29 +243,30 @@ function ids(entries: Entry[]): (string | null)[] {
   return entries.flatMap(entry => ('children' in entry ? ids(entry.children) : [entry.id]))
 }
 
-for (const engine of [chromium, firefox]) {
-  test(engine.name() + ' task discovery returns shared outlines in classroom order', async t => {
-    const browser = await engine.launch()
-    t.after(() => browser.close())
-    const page = await browser.newPage()
-    const target = { community: 'demo', course: 'abc', lesson: 'example' }
-    let body = classroomLayout('firefox-flat.html').replace('?md=first', '')
-    await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body }))
-    await page.goto('https://www.skool.com/demo/classroom/abc')
-    const partial = await discover(page, { community: 'demo', course: 'abc' })
-    assert.ok(typeof partial === 'object')
-    assert.deepEqual(partial.outline?.entries[0], { id: null, title: 'Lesson 1', selected: false })
-    for (const name of layouts) {
-      body = classroomLayout(name)
-      await page.goto('https://www.skool.com/demo/classroom/abc?md=example')
-      const found = await discover(page, target)
-      assert.ok(typeof found === 'object', name)
-      assert.deepEqual(ids(found.outline?.entries ?? []).filter(Boolean), orderedLessons[name], name)
-      await page.goto('https://www.skool.com/demo/classroom/abc?md=absent')
-      assert.equal(await discover(page, { ...target, lesson: 'absent' }, { timeout: 200 }), 'lesson-missing', name)
-    }
-  })
-}
+test('Chromium task discovery returns shared outlines in classroom order', async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  const target = { community: 'demo', course: 'abc', lesson: 'example' }
+  let body = classroomLayout('sortable-flat.html').replace('?md=first', '')
+  await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body }))
+  await page.goto('https://www.skool.com/demo/classroom/abc')
+  const partial = await discover(page, { community: 'demo', course: 'abc' })
+  assert.ok(typeof partial === 'object')
+  assert.deepEqual(partial.outline?.entries[0], { id: null, title: 'Lesson 1', selected: false })
+  body = classroomLayout('sidebar.html').replaceAll('href="?md=example"', 'href="/demo/classroom/other?md=example"')
+  await page.goto('https://www.skool.com/demo/classroom/abc?md=example')
+  assert.equal(await discover(page, target, { timeout: 200 }), 'lesson-missing')
+  for (const name of layouts) {
+    body = classroomLayout(name)
+    await page.goto('https://www.skool.com/demo/classroom/abc?md=example')
+    const found = await discover(page, target)
+    assert.ok(typeof found === 'object', name)
+    assert.deepEqual(ids(found.outline?.entries ?? []).filter(Boolean), orderedLessons[name], name)
+    await page.goto('https://www.skool.com/demo/classroom/abc?md=absent')
+    assert.equal(await discover(page, { ...target, lesson: 'absent' }, { timeout: 200 }), 'lesson-missing', name)
+  }
+})
 
 test('flat sortable menus load later lessons on document scroll', async t => {
   const browser = await chromium.launch()
@@ -277,7 +277,7 @@ test('flat sortable menus load later lessons on document scroll', async t => {
       contentType: 'text/html',
       body:
         '<!doctype html>' +
-        classroomLayout('firefox-flat.html') +
+        classroomLayout('sortable-flat.html') +
         `
     <div style="height:2500px"></div>
     <script>
@@ -291,7 +291,7 @@ test('flat sortable menus load later lessons on document scroll', async t => {
   await page.goto('https://www.skool.com/demo/classroom/abc')
   const found = await discover(page, { community: 'demo', course: 'abc' })
   assert.ok(typeof found === 'object')
-  assert.deepEqual(ids(found.outline?.entries ?? []), [...orderedLessons['firefox-flat.html'], 'last'])
+  assert.deepEqual(ids(found.outline?.entries ?? []), [...orderedLessons['sortable-flat.html'], 'last'])
 })
 
 test('classroom cover tiles without explicit cards give estimates only', async t => {
@@ -342,7 +342,7 @@ test('flat sortable menus also load rows inside a scrolling container', async t 
       contentType: 'text/html',
       body:
         '<!doctype html><style>.menu { height: 60px; overflow:auto }</style>' +
-        classroomLayout('firefox-flat.html') +
+        classroomLayout('sortable-flat.html') +
         `
       <script>
         const menu = document.querySelector('.menu')
@@ -354,5 +354,5 @@ test('flat sortable menus also load rows inside a scrolling container', async t 
   await page.goto('https://www.skool.com/demo/classroom/abc')
   const found = await discover(page, { community: 'demo', course: 'abc' })
   assert.ok(typeof found === 'object')
-  assert.deepEqual(ids(found.outline?.entries ?? []), [...orderedLessons['firefox-flat.html'], 'last'])
+  assert.deepEqual(ids(found.outline?.entries ?? []), [...orderedLessons['sortable-flat.html'], 'last'])
 })

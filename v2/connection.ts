@@ -1,5 +1,5 @@
 import { discover } from './discovery'
-import type { SharedPage } from './library'
+import type { DiscoveredPage } from './library'
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
@@ -42,7 +42,7 @@ export function connection(profile: string, launch = withProfile, report?: (line
     | 'login-required'
     | 'access-denied'
     | 'cancelled'
-    | SharedPage
+    | DiscoveredPage
     | 'unavailable'
     | 'missing'
   > {

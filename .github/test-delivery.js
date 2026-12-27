@@ -37,7 +37,7 @@ function directoryKey(directory) {
   return hash.digest('hex')
 }
 
-// Playwright uses a separate executable for default headless launches.
+// Patchright uses a separate executable for default headless launches.
 // Only reuse with an unambiguous matching revision in its POSIX cache.
 function chromiumMetadata(executable) {
   const match = executable.match(/^(.*)\/chromium-(\d+)\//)
@@ -54,13 +54,11 @@ function fingerprint() {
   if (run('git', 'status', '--porcelain', '--untracked-files=all')) return { reason: 'working tree has changes' }
   let stage = 'browser and tool metadata'
   try {
-    const { chromium, firefox } = require('playwright')
+    const { chromium } = require('patchright')
     const files = [
       process.execPath,
       process.env.npm_execpath,
       'node_modules/.package-lock.json',
-      firefox.executablePath(),
-      require('patchright').chromium.executablePath(),
       ...['python3', 'ffmpeg', 'ffprobe', 'yt-dlp'].map(tool => run('which', tool))
     ]
     const tools = [...files.map(metadata), ...chromiumMetadata(chromium.executablePath())]

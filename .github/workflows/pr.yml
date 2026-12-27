@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Review scope and Firefox package
+    name: Review scope
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -23,16 +23,6 @@ jobs:
           persist-credentials: false
       - name: Compare the reviewed range with the pull request
         run: jq '.pull_request' "$GITHUB_EVENT_PATH" | node .github/check-review.js
-      - name: Check the packaged companion
-        shell: bash
-        run: |
-          node --check firefox/popup.js
-          npm run package:firefox
-          unzip -t skool-companion.zip
-          popup=$(unzip -p skool-companion.zip manifest.json | jq -er '.action.default_popup')
-          unzip -p skool-companion.zip "$popup" | grep -F 'src="popup.js"'
-          unzip -p skool-companion.zip popup.js | cmp - firefox/popup.js
-
   test:
     name: Account-free terminal, media and browser tests
     runs-on: ubuntu-latest
@@ -50,8 +40,7 @@ jobs:
           pipx install ruff==0.17.8
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: npm run lint:changed -- ${{ github.event.pull_request.base.sha }}
-      - run: npx playwright install --with-deps chromium firefox
-      - run: npx patchright install chromium
+      - run: npx patchright install --with-deps chromium
       - name: Allow the Chromium sandbox on Ubuntu
         run: |
           chrome=$(node -p "require('patchright').chromium.executablePath()")

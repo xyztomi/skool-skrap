@@ -56,3 +56,26 @@ with terminal(command, timeout=25) as app:
     assert b'2. Welcome' in lesson and b'1 selected' in lesson
     app.step(b'\r', b'Exit')
     app.exit(exit_menu)
+
+with terminal(command, timeout=25) as app:
+    app.step(b'', b'Exit')
+    app.step(b'\r', b'Paste')
+    app.paste(base + b'/accordion', b'Discard URL', closes_prompt=True)
+    app.step(down + b'\r', b'2 selected')
+    review = app.step(b'\r', b'Discard URL')
+    assert review.index(b'1. First') < review.index(b'2. Last')
+    app.step(b'\r', b'Exit')
+    app.exit(exit_menu)
+
+# A different selected profile starts with its own grant, library and draft.
+with terminal([*command, '--work-profile'], timeout=25) as app:
+    menu = app.step(b'', b'Exit')
+    assert b'work' in menu and b'Chromium disconnected' in menu
+    app.step(down + b'\r', b'Library is empty')
+    app.step(b'\x1b', b'Exit')
+    app.step(b'\r', b'Paste')
+    app.paste(base + b'/abc', b'Sign in with Chromium', closes_prompt=True)
+    app.step(b'\r', b'Continue')
+    assert b'0 selected' in app.step(b'\r', b'Discard URL')
+    app.step(b'\x1b', b'Exit')
+    app.exit(exit_menu)

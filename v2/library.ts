@@ -8,7 +8,7 @@ export type Entry = { id: string | null; title: string | null } & (
   | { collapsed: boolean; children: Entry[] }
 )
 
-export type SharedPage = {
+export type DiscoveredPage = {
   origin: string
   community: string
   course: string | null
@@ -73,16 +73,11 @@ export function openLibrary() {
   }
   return {
     selected: () => db.prepare('SELECT profile FROM selection').get()?.profile as string | undefined,
-    names: () =>
-      db
-        .prepare('SELECT name FROM profiles ORDER BY name')
-        .all()
-        .map(row => row.name as string),
     select(name: string) {
       db.prepare('INSERT OR IGNORE INTO profiles VALUES (?)').run(name)
       db.prepare('INSERT OR REPLACE INTO selection VALUES (1, ?)').run(name)
     },
-    save(profile: string, page: SharedPage) {
+    save(profile: string, page: DiscoveredPage) {
       db.prepare(`
         INSERT OR REPLACE INTO pages
           (id, profile, origin, community, course, lesson, courseTitle, lessonTitle, estimated, discovery)
@@ -120,7 +115,7 @@ export function openLibrary() {
               ...row,
               ...JSON.parse(String(discovery ?? '{}')),
               estimated: Boolean(row.estimated)
-            }) as SharedPage
+            }) as DiscoveredPage
         )
     },
     savedLessons(profile: string, community: string, course: string) {
@@ -133,13 +128,13 @@ export function openLibrary() {
     },
     // The saved outline defines classroom order. Drafts store only membership,
     // so a refreshed outline immediately reorders the selection.
-    draft(profile: string, page: SharedPage): Set<string> {
+    draft(profile: string, page: DiscoveredPage): Set<string> {
       const row = db
         .prepare('SELECT lessons FROM drafts WHERE profile = ? AND community = ? AND course = ?')
         .get(profile, page.community, page.course)
       return new Set(JSON.parse(String(row?.lessons ?? '[]')))
     },
-    saveDraft(profile: string, page: SharedPage, ids: Set<string>) {
+    saveDraft(profile: string, page: DiscoveredPage, ids: Set<string>) {
       db.prepare('INSERT OR REPLACE INTO drafts VALUES (?, ?, ?, ?)').run(
         profile,
         page.community,

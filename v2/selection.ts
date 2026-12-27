@@ -1,5 +1,5 @@
 import { readOutline } from './draft'
-import type { openLibrary, SharedPage } from './library'
+import type { openLibrary, DiscoveredPage } from './library'
 import type { Target } from './target'
 
 export type Library = ReturnType<typeof openLibrary>
@@ -21,7 +21,7 @@ export async function browse(library: Library, profile: string) {
     const label = community + ' · ' + (course ? page.courseTitle || course : 'Classroom')
     entries.push({ label, value: { community, course: course ?? undefined } })
     if (!course) continue
-    const { labels } = readOutline(page, new Set())
+    const { labels } = readOutline(page)
     for (const { lesson, lessonTitle } of library.savedLessons(profile, community, course)) {
       const name = labels.get(lesson) || (lessonTitle || 'Lesson') + ' (missing from outline)'
       entries.push({ label: label + ' · ' + name, value: { community, course, lesson } })
@@ -36,7 +36,7 @@ export async function browse(library: Library, profile: string) {
   if (typeof choice === 'object') return choice
 }
 
-export async function preview(library: Library, profile: string, page: SharedPage) {
+export async function preview(library: Library, profile: string, page: DiscoveredPage) {
   const { select } = await import('@clack/prompts')
   library.save(profile, page)
   const { community, course, lesson } = page
@@ -55,7 +55,7 @@ export async function preview(library: Library, profile: string, page: SharedPag
 
   // A pasted lesson is a separate scope. Preserve the course draft.
   const chosen = lesson ? new Set([lesson]) : library.draft(profile, page)
-  const { lessons, labels, items, gaps } = readOutline(page, chosen)
+  const { lessons, labels, items, gaps } = readOutline(page)
   const missing = [...chosen].filter(id => !lessons.has(id))
   const title =
     profile + ' · ' + community + ' / ' + (page.courseTitle || course) + (page.estimated ? ' (estimated)' : '')

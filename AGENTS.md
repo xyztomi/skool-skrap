@@ -4,13 +4,12 @@
 
 Read [ADR-0008](docs/adr/0008-patchright-chromium.md) for Patchright Chromium. Follow the menu from `v2/tui.ts` through `v2/menu.ts`. Input masking and URL validation live in `v2/promptTarget.ts` and `v2/target.ts`. Profile authorization and page checks live in `v2/connection.ts` and `v2/session.ts`.
 
-For selection and SQLite, see `v2/draft.ts`, `v2/library.ts` and `v2/share.test.ts`. For downloads, see `v2/media.ts`, `v2/media.test.ts` and [ADR-0004](docs/adr/0004-video-download-engine.md).
+Trace Chromium discovery through `v2/discovery.ts` and the self-contained serialized inspector in `v2/inspect.ts`. For selection and SQLite, see `v2/selection.ts`, `v2/draft.ts`, `v2/library.ts` and `v2/tui.test.ts`. For downloads, see `v2/media.ts`, `v2/media.test.ts` and [ADR-0004](docs/adr/0004-video-download-engine.md).
 
 For layout regressions, diagnostics and terminal tests, follow [browser verification](docs/agents/browser-verification.md). Trace the existing workflow before replacing it.
 
 ## Historical tools
 
-- **Firefox companion** — `firefox/popup.js`, `v2/share.ts` and [ADR-0006](docs/adr/0006-local-pairing.md). Keep the serialized inspector self-contained.
 - **Puppeteer scraper** — `main.js` starts `src/index.js`. Keep browser configuration in `src/puppeteer.js` and paths in `src/config.js`. Trace expansion, navigation, playback and responses in `src/menu.js`, `src/scrapeCourse.js`, `src/playback.js` and `src/streams.js`. See [manual checks](docs/agents/browser-verification.md#legacy-puppeteer).
 
 ## Development and delivery

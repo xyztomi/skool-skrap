@@ -3,8 +3,7 @@
 ## Patchright Chromium
 
 Use Node.js 24+ from the repository root. Install dependencies with `npm ci`,
-then run `npx patchright install chromium`. For the historical cross-engine
-tests also run `npx playwright install chromium firefox`. Run `npm test`
+then run `npx patchright install chromium`. Run `npm test`
 with isolated browser and loopback access. Use `npm run test:media` for media.
 
 Drive the compiled TUI through `v2/tui.test.ts`, `v2/terminalPty.py` and
@@ -21,20 +20,13 @@ Include a negative assertion for a missing lesson. Add narrow denial,
 redirect and timing cases in `v2/session.test.ts`. Keep a terminal regression
 for failures spanning sign-in and page checks.
 
-Run `npm run test:focus -- .build/session.test.js .build/tui.test.js .build/companion.test.js`.
-Exercise changed layouts in isolated Chromium and Firefox. When the existing
+Run `npm run test:focus -- .build/session.test.js .build/tui.test.js`.
+Exercise changed layouts in isolated Patchright Chromium. When the existing
 fixture lacks the failing structure, ask for the **Diagnostic** lines from
 `npm run tui -- --diagnostic`. Ask for the observable difference if needed.
 Keep private links, account data, raw HTML and transcripts out of reports.
 A count is evidence of rendered rows only. Verify discovery order and
 completeness separately.
-
-## Historical Firefox companion
-
-For popup or sharing changes use `v2/companion.test.ts` and `v2/share.test.ts`
-with simulated extension APIs, temporary storage and loopback access.
-For missing popup structure request only **Copy diagnostic sample** from
-the companion. Use this path only for the historical prototype.
 
 ## Legacy Puppeteer
 

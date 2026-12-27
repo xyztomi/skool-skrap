@@ -11,13 +11,9 @@
     "demo:media": "npm run build --silent && node .build/mediaDemo.js",
     "test:media": "npm run build --silent && node --test .build/media.test.js",
     "media": "npm run build --silent && node .build/media.js",
-    "test:share": "npm run build --silent && node --test .build/share.test.js",
-    "test:companion": "npm run build --silent && node --test .build/companion.test.js",
     "build": "tsc -p v2 && node .github/clean-build.js",
     "test:focus": "npm run build --silent && node --test",
-    "share": "npm run build --silent && node .build/share.js",
     "session": "npm run build --silent && node .build/cli.js",
-    "package:firefox": "cd firefox && zip -q -FS ../skool-companion.zip manifest.json popup.html popup.js",
     "tui": "npm run build --silent && node .build/tui.js",
     "lint:changed": "node .github/check-changed.js",
     "verify:delivery": "node .github/verify-delivery.js",
@@ -56,7 +52,6 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
     "@types/node": "^24.19.5",
-    "playwright": "1.66.1",
     "typescript": "^7.1.2"
   }
 }

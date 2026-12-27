@@ -1,11 +1,10 @@
 # Run the TUI browser through Patchright
 
 The learner chose [Patchright](https://github.com/Kaliiiiiiiiii-Vinyzu/patchright)
-for #29. This supersedes the Firefox integration in ADRs 0003, 0005, 0006 and
-0007. The private profile, URL validation, local library and authorized media
-requirements remain. Persistent Firefox testing depended on distributing a
-signed extension. With Patchright the TUI owns a dedicated Chromium context
-per task and requires a separate interactive sign-in once per profile.
+for #29. Chromium is the sole browser for discovery and automated layout
+verification. Each task owns a dedicated context. Interactive sign-in happens
+once per profile. Keep URL validation, the private profile, the local library
+and authorized media checks in place.
 
 ## Connection
 
@@ -31,8 +30,7 @@ Use the task page for #30 discovery and #31 permitted media attribution.
 Keep network observations inside the active task. Exercise #8 with isolated
 Chromium and local media. For #12 isolate tasks, settings and files by local
 profile. For #13 verify installation, login and headless reuse after restart
-on a clean machine. Firefox and its Playwright fixtures remain historical
-development tools.
+on a clean machine.
 
 Verify #29 with synthetic browser routes, two profiles and a terminal
 restart. Separately verify a private course after restarting the TUI with

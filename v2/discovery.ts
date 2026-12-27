@@ -1,11 +1,11 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Page } from 'patchright'
-import type { SharedPage } from './library'
+import type { Entry } from './library'
 import { readOutline } from './draft'
 import { destination, type trackDocument } from './session'
 import { targetUrl, type Target } from './target'
 
-const inspect: (mode: string) => { page?: SharedPage; status?: string } | null = require('../firefox/popup.js')
+import { inspectClassroom } from './inspect'
 
 // Run in the task page. Only expand explicit section disclosures, never
 // follow links, submit forms, start playback or change completion controls.
@@ -61,6 +61,19 @@ function reveal({ url, classroom }: { url: string; classroom: boolean }) {
   return scrolled || (classroom && Array.from(document.querySelectorAll(busy)).some(visible))
 }
 
+// Single-open accordions hide siblings when expanded. Keep only children
+// observed in this document under the same section ID and parent.
+function retainSections(entries: Entry[], previous: Entry[]) {
+  const sections = new Map(previous.filter(entry => 'children' in entry && entry.id).map(entry => [entry.id, entry]))
+  for (const entry of entries) {
+    if (!('children' in entry) || !entry.id) continue
+    const prior = sections.get(entry.id)
+    if (!prior || !('children' in prior)) continue
+    if (entry.collapsed) entry.children = prior.children
+    else retainSections(entry.children, prior.children)
+  }
+}
+
 export async function discover(
   page: Pick<Page, 'evaluate' | 'url' | 'isClosed'>,
   target: Target,
@@ -78,18 +91,19 @@ export async function discover(
     })
   const deadline = Date.now() + timeout
   let previous = ''
+  let sections: Entry[] = []
   let changed = Date.now()
   while (true) {
     const initial = failure()
     if (initial) return initial
     let loading: boolean
     let matched: boolean
-    let result: ReturnType<typeof inspect>
+    let result: ReturnType<typeof inspectClassroom>
     try {
-      result = await page.evaluate(inspect, 'task')
+      result = await page.evaluate(inspectClassroom)
+      if (result && 'status' in result) return result.status
       // Opening another accordion section can hide the requested lesson.
-      matched =
-        !target.lesson || Boolean(result?.page && readOutline(result.page, new Set()).lessons.has(target.lesson))
+      matched = !target.lesson || Boolean(result?.page && readOutline(result.page).lessons.has(target.lesson))
       loading = target.lesson && matched ? false : await page.evaluate(reveal, { url, classroom: !target.course })
     } catch (error) {
       if (page.isClosed()) throw error
@@ -98,7 +112,6 @@ export async function discover(
     }
     const final = failure()
     if (final) return final
-    if (result?.status === 'login-required') return 'login-required'
     const found = result?.page
     if (
       found &&
@@ -107,6 +120,10 @@ export async function discover(
         found.lesson !== (target.lesson ?? null))
     )
       return 'redirected'
+    if (!target.lesson && found?.outline && !found.outline.loading) {
+      retainSections(found.outline.entries, sections)
+      sections = found.outline.entries
+    }
     const snapshot = JSON.stringify(found)
     if (loading || previous !== snapshot) changed = Date.now()
     previous = snapshot
