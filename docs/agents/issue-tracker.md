@@ -23,10 +23,11 @@ Use issues for work requests and PRs for delivery. The v2 rewrite continues on
 1. Start with a clean worktree. Fetch and fast-forward `main` to `origin/main`.
    Confirm the tips match. Create one branch per issue before editing, for
    example `git switch -c feat/3-course-outline`. Use `chore/<topic>` for maintenance.
-2. Commit the change on that branch. Fetch `origin/main` again. If it advanced,
-   integrate the new base before reviewing. Capture the full commit IDs with
-   `git rev-parse origin/main HEAD`. Review both `git log <base>..<head> --oneline`
-   and `git diff <base>...<head>` against the ticket. Resolve unrelated changes
+2. Commit the change on that branch and run `npm run review`. It fetches
+   `origin/main`, checks the worktree, ancestry and patch, then prints the
+   commits, file summary, full diff command and exact range. If main advanced,
+   integrate it and rerun the command. Review the log and run the printed
+   `git diff` command against the ticket. Resolve unrelated changes
    before publishing. When using parallel reviewers, wait for both the standards
    and spec reviews of the same range before pushing. Resolve findings and
    repeat both reviews if either commit changes.
@@ -37,17 +38,22 @@ Use issues for work requests and PRs for delivery. The v2 rewrite continues on
    before opening the PR. Record results and any manual checks in the PR.
    GitHub checks the review range, Firefox package, companion fixtures,
    TypeScript and sharing terminal.
-4. Before opening a PR, identify any remaining checks that need the user's
-   access or judgment, such as comparing new selectors with a signed-in
-   Firefox classroom. Run checks you can perform independently first.
-   If the user is needed, notify them in chat and pause before creating
-   the PR, including a draft. Give the revision and what passed. Send one
-   checklist covering all remaining checks in order. Pair each action with
-   its expected result, including any setup needed between checks. Adapt
-   the [manual check template](#manual-check-template) to the change.
-   Silence leaves the check pending.
-   Fix failures and repeat affected checks after changes. Record the result
-   or explicit deferral in the PR. When no user check is needed, proceed.
+4. Verify independently before asking the learner for help.
+   - Run the relevant automated checks. For layout bugs, reproduce the
+     reported structure with a sanitized fixture in both browser engines.
+     If the structure is missing, request only the companion’s **Copy
+     diagnostic sample** output. Never request raw HTML or a transcript.
+   - Exercise affected sharing and selection steps through the terminal
+     with a simulated companion and temporary storage. Use
+     `v2/companion.test.ts` and `v2/share.test.ts` as examples.
+   - Record fixture results separately from live observations. If a required
+     check still needs the learner’s signed-in account or judgment, pause
+     before opening any PR. Send the revision, results and one short
+     [checklist](#manual-check-template) covering only those remaining checks.
+     Wait for a result or explicit deferral. Receiving a sample or silence
+     does not defer a live check.
+   - Fix failures and repeat affected checks. Record any live results or
+     explicit deferrals in the PR. Proceed when no learner check remains.
 5. Open the PR against `main`. Include `Closes #<issue>` for a resolved ticket.
    Add exactly one plain line to the PR body, replacing both placeholders
    with the full commit IDs recorded during review.
@@ -56,8 +62,8 @@ Use issues for work requests and PRs for delivery. The v2 rewrite continues on
    Reviewed range: <base>...<head>
    ```
 
-6. Before merging, verify the live PR with
-   `gh api repos/xyztomi/skool-skrap/pulls/<number> | node .github/check-review.js`.
+6. Before merging, run `npm run review -- <number>` from the reviewed
+   branch. It also compares the live PR and its marker with the local range.
    The line records the reviewer's scope. It cannot prove that review happened.
    If either commit changed, review and test the updated branch, then replace
    the line. Explain the resolution on the issue and check the PR's closing
@@ -70,21 +76,13 @@ Use issues for work requests and PRs for delivery. The v2 rewrite continues on
 
 ## Manual check template
 
-Include only checks that need the user's access or judgment. For example,
-when verifying classroom discovery and pasted links, use this checklist.
+Ask for one observable outcome per step. Include any setup and the expected
+result. For example, when only the signed-in sidebar comparison remains:
 
-> Run `npm run share` and reload the Firefox companion. Use a fresh pairing
-> code for each send by entering `r` in the terminal.
+> Revision `<head>` passed <checks>. Reload the companion and open the
+> affected course in Firefox.
 >
-> - [ ] Share the classroom and enter `browse`. Compare confirmed links and
->   estimated cards with the visible classroom.
-> - [ ] Paste a lesson URL from a course you haven't shared. Check that both
->   IDs match and the terminal asks you to share the page in Firefox.
-> - [ ] Share that lesson and paste the URL again. Check that the course and
->   lesson titles match Firefox and both IDs stay the same.
-> - [ ] Quit with `q` and restart `npm run share`. Check that the saved
->   classroom and course reappear in the same profile.
+> - [ ] Open the popup. Do the section headings and lesson counts match the
+>   expanded sidebar in order?
 >
-> Reply **pass**, **defer** or give the failed step and a redacted description
-> of what happened. Keep pairing codes, private URLs, titles, IDs, terminal
-> transcripts and screenshots out of chat.
+> Reply **pass**, **defer** or describe the difference without private details.

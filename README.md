@@ -50,19 +50,30 @@ Open a classroom in your signed-in Firefox profile. From the extensions menu, ch
 
 The count may include locked courses or omit content that has not loaded yet. Detection confirms page structure only. It cannot establish sign-in or download permission.
 
+### Share a diagnostic sample
+
+If a course outline looks wrong, open the companion on the course and choose **Copy diagnostic sample**.
+If clipboard access fails, copy the selected text in the popup. Inspect the sample before sharing it.
+Keep raw page HTML, pairing codes and terminal output private.
+
+The button builds a local HTML sample from the sidebar. It keeps the order, grouping and supported accessibility states.
+It replaces text and identifiers with synthetic values and rewrites lesson links to relative paths such as `?md=lesson-1`.
+Scripts, media, styles and original URLs are omitted. The sample can reveal the structure and size of the course.
+Copying requires no pairing and sends nothing to the terminal.
+
 ### Test the companion locally
 
-Use Node.js 24 or newer. Run `npm ci` and `npx playwright install chromium` once.
+Use Node.js 24 or newer. Run `npm ci` and `npx playwright install chromium firefox` once.
 Run `npm run test:companion` for popup checks, `npm run test:share` for the
 sharing terminal or `npm test` for the full suite. The terminal tests need
 loopback access. On macOS and Linux, install Python 3 for the pseudo-terminal
 check that verifies screen and scrollback clearing. Windows skips that check.
-The popup and classroom run in separate isolated documents. Popup tests
+Each popup test runs in Chromium and Firefox with separate popup and classroom documents. Popup tests
 that send outlines to the terminal also need loopback access.
 
 For a focused run, pass a test name pattern followed by one or more compiled
 test files. This command builds once before running both files. Allow isolated
-Chromium and loopback access for these fixtures. No Skool account is needed.
+Chromium, Firefox and loopback access for these fixtures. No Skool account is needed.
 
 ```sh
 npm run test:focus -- --test-name-pattern="mixed classrooms" .build/companion.test.js .build/share.test.js
@@ -124,7 +135,7 @@ Firefox cannot confirm completeness. For gaps, expand sections, wait for loading
 
 ## V2 session proof of concept
 
-The TypeScript CLI under `v2/` runs separately from the original scraper. Use Node.js 24 or newer for development. From the repository root, run `npm ci` and `npx playwright install chromium` once. Run `npm test` to compile and exercise isolated profiles against simulated responses.
+The TypeScript CLI under `v2/` runs separately from the original scraper. Use Node.js 24 or newer for development. From the repository root, run `npm ci` and `npx playwright install chromium firefox` once. Run `npm test` to compile and exercise isolated profiles against simulated responses.
 
 Choose a private classroom or course you can access. Classroom links end in `/classroom`. Replace the example URL with its classroom link.
 

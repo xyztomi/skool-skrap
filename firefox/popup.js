@@ -1,5 +1,5 @@
 // Firefox serializes this function. Keep all page checks inside it.
-function inspectClassroom() {
+function inspectClassroom(diagnostic = false) {
   const match = /^\/([\w-]+)\/classroom(?:\/([\w-]+))?\/?$/.exec(location.pathname)
   if (location.origin !== 'https://www.skool.com' || !match) return null
 
@@ -54,6 +54,90 @@ function inspectClassroom() {
       return root.closest(menuSelector) || root
     }
     const menu = findMenu()
+    // Build an inert tree from fixed names and generated values. Never clone page markup.
+    function diagnosticSample() {
+      const allowed = new Set(['aside', 'nav', 'section', 'div', 'ol', 'ul', 'li', 'button', 'span',
+        'h1', 'h2', 'h3', 'h4', 'p', 'strong', 'a', 'summary', 'details'])
+      const roles = new Set(['button', 'navigation', 'list', 'listitem', 'tree', 'treeitem', 'group', 'progressbar'])
+      const lessonIds = new Map()
+      const labels = new Map()
+      const references = new Map()
+      function alias(map, value, prefix) {
+        if (!map.has(value)) map.set(value, prefix + (map.size + 1))
+        return map.get(value)
+      }
+      function lesson(value) {
+        return validId(value) ? alias(lessonIds, value, 'lesson-') : ''
+      }
+      let section = 0
+      let row = 0
+      function copy(node, shallow = false) {
+        const tag = node.localName
+        if (!allowed.has(tag)) return
+        const clean = document.createElement(tag)
+        if (tag === 'a') {
+          if (!lessonLink(node)) return
+          const values = new URLSearchParams(node.search).getAll('md')
+          clean.setAttribute('href', '?md=' + (values.length === 1 ? lesson(values[0]) : ''))
+        }
+        if (node.hidden) clean.hidden = true
+        if (node.id) clean.id = alias(references, node.id, 'node-')
+        for (const name of ['aria-labelledby', 'aria-describedby', 'aria-controls']) {
+          const ids = node.getAttribute(name)?.trim()
+          if (ids) clean.setAttribute(name, ids.split(/\s+/).map(id => alias(references, id, 'node-')).join(' '))
+        }
+        if (node.hasAttribute('title')) clean.title = alias(labels, node.title, 'Label ')
+        const role = node.getAttribute('role')
+        if (roles.has(role)) clean.setAttribute('role', role)
+        if (node.getAttribute('aria-roledescription') === 'sortable') clean.setAttribute('aria-roledescription', 'sortable')
+        for (const name of ['aria-expanded', 'aria-hidden', 'aria-disabled', 'aria-busy', 'aria-selected', 'aria-current']) {
+          const value = node.getAttribute(name)
+          if (value === 'true' || value === 'false' || (name === 'aria-current' && value === 'page')) {
+            clean.setAttribute(name, value)
+          }
+        }
+        if (node.hasAttribute('aria-label')) clean.setAttribute('aria-label', 'Label')
+        if (node.hasAttribute('data-lesson-id')) clean.dataset.lessonId = lesson(node.dataset.lessonId)
+        if (node.hasAttribute('data-section-id')) clean.dataset.sectionId = 'section-' + ++section
+        const drag = /^(set|module|setModule)-/.exec(node.dataset.rbdDraggableId || '')
+        if (drag) clean.dataset.rbdDraggableId = drag[0] + ++row
+        for (const name of ['CourseMenuWrapper', 'CourseMenuTopTitleText', 'SetTitle', 'MenuItemTitle']) {
+          if (node.matches('[class*="' + name + '"]')) clean.classList.add(name)
+        }
+        if (shallow) return clean
+        for (const child of node.childNodes) {
+          if (child.nodeType === Node.TEXT_NODE) {
+            const value = child.textContent.trim()
+            if (value) clean.append(/^\d+%$/.test(value) ? '0%' : alias(labels, value, 'Label '))
+          } else if (child.nodeType === Node.ELEMENT_NODE) {
+            const item = copy(child)
+            if (item) clean.append(item)
+          }
+        }
+        return clean
+      }
+
+      if (menu !== document.body) return copy(menu)?.outerHTML
+      // Flat layouts may have no sidebar landmark. Keep only course rows and their ancestors.
+      const rows = explicit.length ? explicit.filter(node => !node.parentElement.closest(sectionSelector + ', ' + rowSelector)) :
+        candidates(menu, 'a[href]').filter(link => lessonLink(link) && !link.closest('main, article'))
+      const root = document.createElement('aside')
+      const branches = new Map([[menu, root]])
+      function branch(node) {
+        if (branches.has(node)) return branches.get(node)
+        const wrapper = copy(node, true) || document.createElement('div')
+        branch(node.parentElement).append(wrapper)
+        branches.set(node, wrapper)
+        return wrapper
+      }
+      for (const row of rows) {
+        const item = copy(row)
+        if (item) branch(row.parentElement).append(item)
+      }
+      return root.childElementCount ? root.outerHTML : undefined
+    }
+
+    if (diagnostic) return { sample: diagnosticSample() }
     const busy = '[aria-busy="true"], [role="progressbar"]:not([aria-valuenow])'
     const outline = {
       entries: [],
@@ -209,6 +293,8 @@ function inspectClassroom() {
 }
 
 const button = document.querySelector('button')
+const copySample = document.querySelector('#copy-sample')
+const fallback = document.querySelector('#sample')
 const panel = document.querySelector('fieldset')
 const input = document.querySelector('input')
 const send = document.querySelector('#send')
@@ -229,11 +315,11 @@ function updatePairingControls() {
   statusText.textContent = input.value && !pair ? 'Paste the full code from the terminal.' : ''
 }
 
-async function inspect() {
+async function inspect(diagnostic = false) {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true })
   if (!tab?.url?.startsWith('https://www.skool.com/')) return
   const [frame] = await browser.scripting.executeScript({
-    target: { tabId: tab.id }, func: inspectClassroom
+    target: { tabId: tab.id }, func: inspectClassroom, args: [diagnostic]
   })
   if (frame.error) throw frame.error
   return frame.result
@@ -276,6 +362,8 @@ function renderOutline(outline) {
 
 async function check() {
   button.disabled = true
+  copySample.hidden = fallback.hidden = true
+  fallback.value = ''
   panel.hidden = true
   input.value = ''
   updatePairingControls()
@@ -298,14 +386,41 @@ async function check() {
   document.querySelector('#source').textContent = preview ?
     [preview.community, 'classroom', preview.course].filter(Boolean).join('/') +
       (preview.lesson ? '?md=' + preview.lesson : '') : ''
+  copySample.hidden = !preview?.course
   panel.hidden = !preview
   button.disabled = false
 }
 
+copySample.addEventListener('click', async () => {
+  copySample.disabled = button.disabled = panel.disabled = true
+  fallback.hidden = true
+  fallback.value = ''
+  try {
+    const { sample } = await inspect(true) || {}
+    if (!sample) {
+      statusText.textContent = 'No sidebar found. Open a course and check again.'
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(sample)
+      statusText.textContent = 'Sample copied with synthetic labels and IDs.'
+    } catch {
+      fallback.value = sample
+      fallback.hidden = false
+      fallback.select()
+      statusText.textContent = 'Copy the selected diagnostic sample manually.'
+    }
+  } catch {
+    statusText.textContent = 'Unable to inspect this tab. Check again.'
+  } finally {
+    copySample.disabled = button.disabled = panel.disabled = false
+  }
+})
+
 send.addEventListener('click', async () => {
   const pair = pairing()
   if (!pair || !preview) return
-  panel.disabled = button.disabled = true
+  copySample.disabled = panel.disabled = button.disabled = true
   try {
     const current = await inspect()
     if (JSON.stringify(current?.page) !== JSON.stringify(preview)) {
@@ -331,7 +446,7 @@ send.addEventListener('click', async () => {
     input.value = ''
     send.disabled = true
     send.textContent = 'Send'
-    panel.disabled = button.disabled = false
+    copySample.disabled = panel.disabled = button.disabled = false
   }
 })
 
