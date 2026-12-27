@@ -3,13 +3,18 @@ import { existsSync, linkSync, mkdtempSync, readdirSync, rmSync, statSync, write
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 
+export type TransferProgress = {
+  update: (message: string, part: number, percent: number) => void
+  end?: () => void
+}
+
 function run(
   tool: string,
   args: string[],
   cwd: string,
   signal: AbortSignal,
   input?: string,
-  progress?: (message: string) => void
+  progress?: TransferProgress
 ) {
   return new Promise<
     | 'ok'
@@ -26,15 +31,25 @@ function run(
     if (signal.aborted) return resolve('cancelled')
     const child = spawn(tool, args, { cwd, signal, stdio: ['pipe', 'pipe', 'pipe'] })
     if (progress) {
+      let part = 1
+      let position = 0
       // Never forward raw tool output, which may include signed URLs.
       createInterface({ input: child.stdout }).on('line', line => {
         if (!line.startsWith('transfer|') || signal.aborted) return
-        const [, percent, speed, eta] = line.split('|').map(value => value.trim())
+        const [, status, percent, speed, eta] = line.split('|').map(value => value.trim())
         const fields = []
-        if (/^\d{1,3}(?:\.\d+)?%$/.test(percent)) fields.push(Number(percent.slice(0, -1)) + '%')
+        // Fragment size estimates fluctuate. Only a finished track reaches 100%.
+        const measured = /^\d{1,3}(?:\.\d+)?%$/.test(percent)
+        if (status === 'finished') position = 100
+        else if (measured) position = Math.max(position, Math.min(99.9, Number(percent.slice(0, -1))))
+        if (position || measured) fields.push(position + '%')
         if (/^\d+(?:\.\d+)?(?:[KMGT]i)?B\/s$/.test(speed)) fields.push(speed)
         if (/^(?:\d+:)?\d\d:\d\d$/.test(eta)) fields.push('ETA ' + eta)
-        if (fields.length) progress(fields.join(' · '))
+        if (fields.length) progress.update(fields.join(' · '), part, position)
+        if (status === 'finished') {
+          part++
+          position = 0
+        }
       })
     } else child.stdout.resume()
     let diagnostic = ''
@@ -124,7 +139,7 @@ function transfer(
   signal: AbortSignal,
   publicSkoolReferrer: boolean,
   maxHeight?: number,
-  progress?: (message: string) => void
+  progress?: TransferProgress
 ) {
   // Apply the ceiling to video only. Separate audio has no height.
   const limit = maxHeight === undefined ? '' : `[height<=${maxHeight}]`
@@ -133,7 +148,7 @@ function transfer(
     '--ignore-config',
     '--newline',
     '--progress-template',
-    'transfer|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s',
+    'transfer|%(progress.status)s|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s',
     ...(publicSkoolReferrer ? ['--config-locations', 'referrer.conf'] : []),
     '--no-playlist',
     '--playlist-items',
@@ -199,7 +214,7 @@ async function main() {
 }
 
 type SaveOptions = {
-  progress?: (message: string) => void
+  progress?: TransferProgress
   publicSkoolReferrer?: boolean
   report?: (stage: string) => void
   warn?: (message: string) => void
@@ -244,7 +259,12 @@ async function saveWithTools(
     const config = join(stage, 'referrer.conf')
     if (publicSkoolReferrer) writeFileSync(config, '--referer https://www.skool.com/\n', { flag: 'wx', mode: 0o600 })
     report?.('Media transfer')
-    const result = await transfer(stage, url.href, signal, publicSkoolReferrer, maxHeight, progress)
+    let result: Awaited<ReturnType<typeof transfer>> | undefined
+    try {
+      result = await transfer(stage, url.href, signal, publicSkoolReferrer, maxHeight, progress)
+    } finally {
+      progress?.end?.()
+    }
     if (publicSkoolReferrer) rmSync(config)
     if (result !== 'ok') return result === 'failed' ? 'transfer-failed' : result
     report?.('Video verification')

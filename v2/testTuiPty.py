@@ -1,3 +1,4 @@
+import os
 import sys
 
 from terminalPty import terminal
@@ -48,3 +49,13 @@ with terminal([sys.argv[1], '.build/tui.js'], columns=32) as app:
     app.exit(b'\x1b[A\r')
     assert b'Goodbye' in app.output
     assert b'example' not in app.output and b'private' not in app.output
+
+# A narrow terminal keeps the account and connection on separate rows.
+
+os.environ.pop('NO_COLOR', None)
+os.environ['FORCE_COLOR'] = '1'
+with terminal([sys.argv[1], '.build/tui.js'], columns=32) as app:
+    menu = app.step(b'', b'Exit')
+    assert b'\x1b[36mSkool Skrap' in menu and b'\x1b[33mChromium disconnected' in menu
+    assert b'\n' in menu.split(b'personal')[1].split(b'Chromium')[0]
+    app.exit(b'\x1b[A\r')

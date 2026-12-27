@@ -1,3 +1,4 @@
+import { heading, muted, failure, row } from './terminal'
 import { emitKeypressEvents, type Key } from 'node:readline'
 import { parseTarget, type Target } from './target'
 
@@ -18,7 +19,7 @@ export async function promptTarget() {
     if (target) return finish(target)
     input = ''
     invalid = false
-    console.log('Invalid link. Paste one HTTPS Skool classroom, course or lesson URL.')
+    console.log(failure('Invalid link. Paste one HTTPS Skool classroom, course or lesson URL.'))
   }
 
   function keypress(_: unknown, key: Key) {
@@ -49,7 +50,9 @@ export async function promptTarget() {
   stdin.on('keypress', keypress)
   stdin.resume()
   try {
-    stdout.write('\x1b[?2004hPaste Skool URL (hidden). Enter to submit, Esc to go back.\n')
+    stdout.write(
+      '\x1b[?2004h' + row(heading('Paste Skool URL (hidden)'), muted('Enter to submit · Esc to go back')) + '\n'
+    )
     return await new Promise<Target | undefined>(resolve => {
       finish = resolve
     })

@@ -23,8 +23,15 @@ with terminal(command, columns=180, timeout=55) as app:
     assert b'5 selected' in review and b'Incomplete' in review
     assert b'Best available' in review and bytes(Path.home() / 'Downloads') in review
     assert b'Download selection' in review
+    assert b'  Course    demo / Sample course' in review
+    assert b'  Lessons   1. Intro/One' in review
+    assert b'  Quality   Best available' in review and b'  Save to   ' in review
     result = app.step(down + b'\r', b'Exit')
     assert b'100%' in result
+    # Live redraws must not leave a separate scrollback line for every update.
+    first = result.split(b'Lesson 1/5')[1].split(b'Video saved')[0]
+    assert b'Part 1' in first and b'\r\x1b[2K' in first
+    assert sum(b'%' in line for line in first.split(b'\n')) == 1
     for position, title in enumerate(['Intro/One', 'Broken', 'Unknown', 'Reading', 'Intro:One'], 1):
         marker = f'Lesson {position}/5 · {title}'.encode()
         assert marker in result, f'Missing lesson {position}'

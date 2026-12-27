@@ -54,8 +54,10 @@ save. The app records the selection and settings before checking the folder
 and tools. It downloads the listed lessons once each in classroom order.
 Missing IDs and saved lessons absent from the current outline are excluded.
 
-During a transfer the menu shows the lesson position and reports progress,
-speed and ETA when available. A failed transfer or an unresolved player
+The terminal updates one line in place with the current transfer part,
+progress, speed and ETA when available. Separate video and audio tracks
+each have their own percentage. Narrow terminals omit the bar first.
+Set `NO_COLOR=1` to keep the labels without color. A failed transfer or an unresolved player
 doesn't block later lessons. Only explicit evidence counts as **No video**.
 Press Ctrl+C to stop and return to the menu. **My Library** shows the latest
 run totals for this profile after restart. Remaining includes active and

@@ -23,7 +23,7 @@ export function readOutline(page: DiscoveredPage) {
       const { id, title } = entry
       if ('children' in entry) {
         const number = String(++sectionCount)
-        const gap = entry.collapsed ? 'collapsed' : !entry.children.length ? 'no visible lessons' : ''
+        const gap = entry.collapsed ? 'collapsed' : !entry.children.length ? 'section with no visible lessons' : ''
         if (gap) gaps.add(gap)
         const label = indent + 'Section ' + number + ' · ' + (title || 'Untitled section') + (gap ? ' · ' + gap : '')
         const item = { label, ids: [] as string[] }

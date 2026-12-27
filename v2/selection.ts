@@ -1,3 +1,4 @@
+import { field, heading, highlight, muted, row, success, warning } from './terminal'
 import { editSettings, settingsSummary, type DownloadSettings } from './settings'
 import { readOutline, type OutlineLesson } from './draft'
 import type { openLibrary, DiscoveredPage } from './library'
@@ -51,13 +52,13 @@ export async function browse(library: Library, profile: string) {
   const { select } = await import('@clack/prompts')
   const totals = library.totals(profile)
   if (totals) {
-    console.log('Latest download · ' + profile)
+    console.log(row(heading('Latest download'), highlight(profile)))
     showTotals(totals)
   }
   const entries = libraryEntries(library, profile)
   const choice = await select<Target | string>({
     message: entries.length
-      ? 'My Library · Open and refresh in Chromium'
+      ? row(heading('My Library'), muted('Open and refresh in Chromium'))
       : 'Library is empty. Start with Download from URL.',
     options: [...entries, back]
   })
@@ -83,7 +84,9 @@ export async function preview(
     const names = links.map(id => (Object.hasOwn(page.courseTitles ?? {}, id) ? page.courseTitles?.[id] : undefined))
     const duplicates = duplicateLabels(names)
     return select<Target | string>({
-      message: community + ' · ' + links.length + ' confirmed courses' + estimate,
+      message:
+        row(heading(community), highlight(links.length + ' confirmed courses')) +
+        (page.estimated || page.cards ? warning(estimate) : muted(estimate)),
       options: [
         ...links.map((id, index) => {
           const name = names[index]
@@ -99,8 +102,7 @@ export async function preview(
   const chosen = lesson ? new Set([lesson]) : library.draft(profile, page)
   const { ordered, lessons, labels, items, gaps } = readOutline(page)
   const missing = [...chosen].filter(id => !lessons.has(id))
-  const title =
-    profile + ' · ' + community + ' / ' + (page.courseTitle || course) + (page.estimated ? ' (estimated)' : '')
+  const title = community + ' / ' + (page.courseTitle || course) + (page.estimated ? muted(' (estimated)') : '')
   let settings = library.settings(profile)
   let review = Boolean(lesson)
   while (true) {
@@ -112,14 +114,16 @@ export async function preview(
         absent.length + (absent.length === 1 ? ' saved lesson' : ' saved lessons') + ' missing from current outline'
       )
     const status = warnings.length
-      ? 'Incomplete · ' + warnings.join(', ') + ' · Refresh to retry'
-      : 'Discovered lessons only'
-    const summary = title + ' · ' + selected.length + ' selected · ' + status
+      ? warning('Incomplete · ' + warnings.join(', ') + ' · Refresh to retry')
+      : muted('Discovered lessons only')
+    const count = highlight(selected.length + ' selected')
     if (review) {
-      console.log((lesson ? 'Lesson ready' : 'Review selection') + ' · ' + summary)
-      for (const { id } of selected) console.log(labels.get(id))
-      for (const id of absent) console.log('Missing from outline · ' + id)
+      console.log(row(heading(lesson ? 'Lesson ready' : 'Review selection'), highlight(profile), count))
+      console.log(field('Course', title))
+      for (const [index, { id }] of selected.entries()) console.log(field(index ? '' : 'Lessons', labels.get(id) ?? id))
+      for (const id of absent) console.log(field('Missing', warning(id)))
       console.log(settingsSummary(settings))
+      if (warnings.length) console.log('  ' + status)
       const canDownload = selected.length > 0
       const next = await select({
         message: canDownload ? 'Save selected videos with permission' : 'Preview only · No download started',
@@ -156,11 +160,11 @@ export async function preview(
 
     const scopes = [{ label: 'Whole course · discovered lessons', ids: [...lessons] }, ...items]
     const action = await select<string | string[]>({
-      message: summary,
+      message: row(heading(title), highlight(profile), count) + '\n' + status,
       options: [
         { label: 'Review selection', value: 'review' },
         ...scopes.map(({ label, ids }) => ({
-          label: (ids.length && ids.every(id => chosen.has(id)) ? '[x] ' : '[ ] ') + label,
+          label: (ids.length && ids.every(id => chosen.has(id)) ? success('[x] ') : muted('[ ] ')) + label,
           value: ids,
           disabled: !ids.length
         })),

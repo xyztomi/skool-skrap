@@ -98,7 +98,7 @@ test('transfer updates show only progress, speed and ETA before video verificati
   const updates: string[] = []
   const options = {
     report: (stage: string) => updates.push(stage),
-    progress: (message: string) => updates.push(message)
+    progress: { update: (message: string) => updates.push(message) }
   }
   assert.equal(await saveVideo(folder(t), `${url}?token=secret`, new AbortController().signal, options), 'saved')
   assert.equal(updates.shift(), 'Media transfer')
@@ -332,7 +332,21 @@ test('a ceiling includes video at the limit and retains separate DASH audio', as
   const directory = folder(t)
   const { server, url } = await serveMedia(generateDash(folder(t)), 'private.mpd')
   t.after(() => server.close())
-  assert.equal(await saveVideo(directory, url, new AbortController().signal, { maxHeight: 90 }), 'saved')
+  const parts = new Map<number, number>()
+  const progress = {
+    update(_message: string, part: number, percent: number) {
+      assert.ok(percent >= (parts.get(part) ?? 0))
+      parts.set(part, percent)
+    }
+  }
+  assert.equal(await saveVideo(directory, url, new AbortController().signal, { maxHeight: 90, progress }), 'saved')
+  assert.deepEqual(
+    [...parts],
+    [
+      [1, 100],
+      [2, 100]
+    ]
+  )
   await verifyOffline(server, join(directory, 'video.mp4'))
 })
 

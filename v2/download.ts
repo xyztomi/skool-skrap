@@ -1,3 +1,4 @@
+import { heading, success, warning, failure, muted, highlight, row, transferLine } from './terminal'
 import { linkSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Connection } from './connection'
@@ -13,8 +14,15 @@ export type Course = { community: string; course: string; title: string }
 
 export function showTotals(counts: Record<DownloadStatus, number>) {
   const { completed, failed, unresolved, pending, active } = counts
+  const remaining = pending + active
   console.log(
-    `Completed ${completed} · Failed ${failed} · Unresolved ${unresolved} · No video ${counts['no-video']} · Remaining ${pending + active}`
+    row(
+      success(`Completed ${completed}`),
+      (failed ? failure : muted)(`Failed ${failed}`),
+      (unresolved ? warning : muted)(`Unresolved ${unresolved}`),
+      muted(`No video ${counts['no-video']}`),
+      (remaining ? highlight : muted)(`Remaining ${remaining}`)
+    )
   )
 }
 
@@ -108,7 +116,7 @@ export async function downloadSelection(
     if (counts) showTotals(counts)
   }
   try {
-    console.log('Press Ctrl+C to cancel.')
+    console.log(muted('Ctrl+C to cancel'))
     let root: string
     try {
       mkdirSync(settings.destination, { recursive: true, mode: 0o700 })
@@ -133,7 +141,7 @@ export async function downloadSelection(
     }
     for (const [index, { download, lesson, target }] of items.entries()) {
       if (signal.aborted) break
-      log.step(`Lesson ${index + 1}/${items.length} · ${lesson.title}`)
+      log.step(row(heading(`Lesson ${index + 1}/${items.length}`), lesson.title), { spacing: 0 })
       library.record(download, 'active')
       let stage: string | undefined
       let file: string | undefined
@@ -141,9 +149,7 @@ export async function downloadSelection(
       try {
         if (realpathSync(root) !== root) throw new Error('Destination moved')
         stage = mkdtempSync(join(root, '.lesson-'))
-        outcome = await connection.downloadConfirmed(target, stage, signal, settings.maxHeight, message =>
-          log.info(message)
-        )
+        outcome = await connection.downloadConfirmed(target, stage, signal, settings.maxHeight, transferLine())
         if (outcome === 'saved') {
           file = publish(stage, folder(root, course, lesson, true), lesson)
         }
@@ -159,7 +165,7 @@ export async function downloadSelection(
         }
       }
       library.record(download, status(outcome), file)
-      if (file) console.log('Video saved · ' + file)
+      if (file) console.log(success('Video saved') + ' · ' + file)
       report(outcome)
       totals()
       if (outcome === 'cancelled' || outcome === 'login-required' || outcome === 'grant-error') break

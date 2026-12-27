@@ -1,5 +1,5 @@
 import { observeLesson, preventPlayback, type MediaLookup } from './lessonMedia'
-import { saveVideo } from './media'
+import { saveVideo, type TransferProgress } from './media'
 import { discover } from './discovery'
 import type { DiscoveredPage } from './library'
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -148,7 +148,7 @@ export function connection(
       destination: string,
       signal: AbortSignal,
       maxHeight?: number,
-      progress?: (message: string) => void
+      progress?: TransferProgress
     ) {
       const lesson = { ...target }
       if (!lesson.lesson || !lesson.course || !parseTarget(targetUrl(lesson))) return 'unverified'
