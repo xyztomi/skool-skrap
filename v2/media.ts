@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { existsSync, linkSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 
@@ -7,6 +7,7 @@ function run(tool: string, args: string[], cwd: string, signal: AbortSignal, inp
   return new Promise<
     | 'ok'
     | 'missing-tool'
+    | 'no-format'
     | 'failed'
     | 'cancelled'
     | 'restricted'
@@ -37,13 +38,14 @@ function run(tool: string, args: string[], cwd: string, signal: AbortSignal, inp
         return resolve('expired')
       if (/HTTP Error 401\b/i.test(diagnostic)) return resolve('download-auth-required')
       if (/HTTP Error 403\b/i.test(diagnostic)) return resolve('download-denied')
+      if (/Requested format is not available/i.test(diagnostic)) return resolve('no-format')
       resolve('failed')
     })
     child.stdin.end(input)
   })
 }
 
-async function prepareVideo(stage: string, signal: AbortSignal) {
+async function prepareVideo(stage: string, signal: AbortSignal, maxHeight?: number) {
   const ffmpeg = (args: string[]) => run('ffmpeg', args, stage, signal)
   const files = readdirSync(stage)
   if (files.length < 1 || files.length > 2) return 'failed'
@@ -68,10 +70,39 @@ async function prepareVideo(stage: string, signal: AbortSignal) {
   if (result === 'failed')
     result = await ffmpeg([...options, '-y', '-c:v', 'libx264', '-crf', '17', '-c:a', 'aac', 'ready.mp4'])
   if (result !== 'ok') return result
-  return ffmpeg(['-xerror', '-i', 'ready.mp4', ...tracks, '-abort_on', 'empty_output_stream', '-f', 'null', '-'])
+  // A manifest can understate the height. Flag any oversized frame during the offline decode.
+  const check =
+    maxHeight === undefined
+      ? []
+      : [
+          '-vf',
+          `metadata=add:key=oversize:value=1:enable='gt(h,${maxHeight})',metadata=print:key=oversize:file=oversize`
+        ]
+  result = await ffmpeg([
+    '-xerror',
+    '-i',
+    'ready.mp4',
+    ...tracks,
+    ...check,
+    '-abort_on',
+    'empty_output_stream',
+    '-f',
+    'null',
+    '-'
+  ])
+  if (result === 'ok' && maxHeight !== undefined && statSync(join(stage, 'oversize')).size) return 'no-format'
+  return result
 }
 
-function transfer(stage: string, source: string, signal: AbortSignal, publicSkoolReferrer: boolean) {
+function transfer(
+  stage: string,
+  source: string,
+  signal: AbortSignal,
+  publicSkoolReferrer: boolean,
+  maxHeight?: number
+) {
+  // Apply the ceiling to video only. Separate audio has no height.
+  const limit = maxHeight === undefined ? '' : `[height<=${maxHeight}]`
   // Disable URL handoffs by pointing yt-dlp at a staging directory without media tools.
   const args = [
     '--ignore-config',
@@ -88,8 +119,11 @@ function transfer(stage: string, source: string, signal: AbortSignal, publicSkoo
     'never',
     '--match-filters',
     '!is_live',
+    '--format-sort-force',
+    '-S',
+    'height',
     '-f',
-    '(bv*+ba/b)[protocol~="^(https?|m3u8(_native)?|http_dash_segments)$"]',
+    `(bv*${limit}+ba/b${limit})[protocol~="^(https?|m3u8(_native)?|http_dash_segments)$"]`,
     '-o',
     'source.%(ext)s',
     '--batch-file',
@@ -103,13 +137,18 @@ function videoUrl(source: string) {
   if (url && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) return url
 }
 
+async function missingTool(signal: AbortSignal) {
+  if ((await run('yt-dlp', ['--ignore-config', '--version'], process.cwd(), signal)) !== 'ok')
+    return 'Install yt-dlp and check PATH.'
+  if ((await run('ffmpeg', ['-version'], process.cwd(), signal)) !== 'ok') return 'Install FFmpeg and check PATH.'
+}
+
 async function main() {
   const directory = process.argv[2]
   if (!directory || process.argv.length !== 3) return 'Usage: npm run media -- <folder>'
   const { signal } = new AbortController()
-  if ((await run('yt-dlp', ['--ignore-config', '--version'], process.cwd(), signal)) !== 'ok')
-    return 'Install yt-dlp and check PATH.'
-  if ((await run('ffmpeg', ['-version'], process.cwd(), signal)) !== 'ok') return 'Install FFmpeg and check PATH.'
+  const error = await missingTool(signal)
+  if (error) return error
   const target = join(directory, 'video.mp4')
   if (existsSync(target)) return 'video.mp4 already exists. Choose another folder.'
 
@@ -118,7 +157,7 @@ async function main() {
   const { value: source } = await lines[Symbol.asyncIterator]().next()
   lines.close()
   if (!source || !videoUrl(source)) return 'Provide an HTTP or HTTPS video URL without credentials.'
-  const result = await saveVideo(directory, source, signal)
+  const result = await saveWithTools(directory, source, signal)
   if (result === 'saved') return
   if (result === 'destination-error') return 'Choose a writable folder that supports hard links.'
   if (result === 'processing-failed') return 'FFmpeg could not process or decode the video.'
@@ -127,11 +166,22 @@ async function main() {
   return 'Transfer failed. Check the source and try again.'
 }
 
-export async function saveVideo(
+type SaveOptions = {
+  publicSkoolReferrer?: boolean
+  report?: (stage: string) => void
+  maxHeight?: number
+}
+
+export async function saveVideo(directory: string, source: string, signal: AbortSignal, options?: SaveOptions) {
+  if (await missingTool(signal)) return signal.aborted ? 'cancelled' : 'missing-tool'
+  return saveWithTools(directory, source, signal, options)
+}
+
+async function saveWithTools(
   directory: string,
   source: string,
   signal: AbortSignal,
-  { publicSkoolReferrer = false, report }: { publicSkoolReferrer?: boolean; report?: (stage: string) => void } = {}
+  { publicSkoolReferrer = false, report, maxHeight }: SaveOptions = {}
 ) {
   const url = videoUrl(source)
   if (!url) return 'restricted'
@@ -155,11 +205,11 @@ export async function saveVideo(
     const config = join(stage, 'referrer.conf')
     if (publicSkoolReferrer) writeFileSync(config, '--referer https://www.skool.com/\n', { flag: 'wx', mode: 0o600 })
     report?.('Media transfer')
-    const result = await transfer(stage, url.href, signal, publicSkoolReferrer)
+    const result = await transfer(stage, url.href, signal, publicSkoolReferrer, maxHeight)
     if (publicSkoolReferrer) rmSync(config)
     if (result !== 'ok') return result === 'failed' ? 'transfer-failed' : result
     report?.('Video verification')
-    const prepared = await prepareVideo(stage, signal)
+    const prepared = await prepareVideo(stage, signal, maxHeight)
     if (signal.aborted) return 'cancelled'
     if (prepared !== 'ok') return prepared === 'failed' ? 'processing-failed' : prepared
     // Publish atomically even if another process created the target during transfer.

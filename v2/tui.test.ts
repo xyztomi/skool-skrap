@@ -9,6 +9,12 @@ suite('Terminal menu', { concurrency: 2 }, () => {
     return runPty(t, 'v2/testTuiPty.py')
   })
 
+  test('save quality and destination per profile across restarts', {
+    skip: process.platform === 'win32' && 'Requires a POSIX pseudo-terminal'
+  }, t => {
+    return runPty(t, 'v2/testSettingsPty.py')
+  })
+
   test('sign in once, verify the lesson headlessly across restarts, and disconnect', {
     skip: process.platform === 'win32' && 'Requires a POSIX pseudo-terminal'
   }, t => {

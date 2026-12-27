@@ -29,6 +29,7 @@ with selection_terminal(command) as app:
     app.step(down + b'\r', b'2 selected')
     # Discard URL also appears in the previous menu, which may still be drawing.
     review = app.step(b'\r', b'Edit selection')
+    assert b'Best available' in review and bytes(Path.home() / 'Downloads') in review
     assert review.index(b'1. Welcome') < review.index(b'2. Finale')
     app.step(b'\r', b'Exit')
     app.step(b'\r', b'Checking Chromium')

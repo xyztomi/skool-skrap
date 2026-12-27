@@ -138,7 +138,7 @@ export function connection(profile: string, launch = withProfile, report?: (line
       return id ? 'connected' : 'disconnected'
     },
     disconnect,
-    async downloadConfirmed(target: Required<Target>, destination: string, signal: AbortSignal) {
+    async downloadConfirmed(target: Required<Target>, destination: string, signal: AbortSignal, maxHeight?: number) {
       const lesson = { ...target }
       if (!lesson.lesson || !lesson.course || !parseTarget(targetUrl(lesson))) return 'unverified'
       const grant = authorization()
@@ -160,6 +160,7 @@ export function connection(profile: string, launch = withProfile, report?: (line
           const outcome =
             typeof media.result === 'object'
               ? await saveVideo(destination, media.result.source, active, {
+                  maxHeight,
                   publicSkoolReferrer: media.result.publicSkoolReferrer,
                   report
                 })

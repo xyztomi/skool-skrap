@@ -9,6 +9,8 @@ diagnostic = sys.argv[3] == 'diagnostic'
 if diagnostic:
     command.append('--diagnostic')
 outcome = sys.argv[2]
+down = b'\x1b[B'
+defaults = bytes(Path.home() / 'Downloads')
 lesson = b'https://www.skool.com/demo/classroom/abc?md=privateVideo'
 
 with terminal(command, timeout=35, read_size=32) as app:
@@ -18,7 +20,7 @@ with terminal(command, timeout=35, read_size=32) as app:
     app.step(b'\r', b'Continue')
     preview = app.step(b'\r', b'Discard URL')
     assert b'Lesson ready' in preview and b'1 selected' in preview and b'6. Lesson 6' in preview
-    assert b'Best available' in preview and b'~/Downloads' in preview
+    assert b'Best available' in preview and defaults in preview
     assert b'Download lesson' in preview
     assert b'personal' in preview and b'demo / Sample course' in preview
     if outcome == 'saved':
@@ -35,14 +37,44 @@ with terminal(command, timeout=35, read_size=32) as app:
         assert not list((Path.home() / 'Downloads').iterdir())
         app.step(b'\r', b'Discard URL')
     (Path.home() / 'confirmed').touch()
-    result = app.step(b'\x1b[B\r', b'Exit')
+    if outcome == 'override':
+        # Block directory creation even when tests run with elevated permissions.
+        (Path.home() / 'Downloads').touch()
+        app.step(down + b'\r', b'Check available space and write access')
+        retry = app.step(b'', b'Discard URL')
+        assert b'Change for this download' in retry and b'6. Lesson 6' in retry
+        assert not (Path.home() / 'transfer').exists()
+        app.step(down * 2 + b'\r', b'Apply once')
+        app.step(b'\r', b'480p')
+        app.step(down * 2 + b'\r', b'Apply once')
+        app.step(down + b'\r', b'Destination folder')
+        app.step(b'~/My videos\r', b'Apply once')
+        changed = app.step(down * 2 + b'\r', b'Discard URL')
+        assert b'720p max' in changed and bytes(Path.home() / 'My videos') in changed
+        assert b'6. Lesson 6' in changed and b'1 selected' in changed
+    if outcome == 'no-format':
+        app.step(down * 2 + b'\r', b'Apply once')
+        app.step(b'\r', b'480p')
+        app.step(down * 3 + b'\r', b'Apply once')
+        assert b'480p max' in app.step(down * 2 + b'\r', b'Discard URL')
+        result = app.step(down + b'\r', b'No format fits')
+        retry = app.step(b'', b'Discard URL')
+        assert b'480p max' in retry and b'6. Lesson 6' in retry and b'1 selected' in retry
+        app.step(down * 2 + b'\r', b'Apply once')
+        app.step(b'\r', b'480p')
+        app.step(down + b'\r', b'Apply once')
+        assert b'480p max' in app.step(b'\x1b', b'Discard URL')
+        app.step(b'\r', b'Exit')
+    else:
+        result = app.step(down + b'\r', b'Exit')
     stages = [b'Media discovery', b'Media transfer'] if diagnostic else []
-    if outcome == 'saved':
+    if outcome in ('saved', 'override'):
         if diagnostic:
             stages.append(b'Video verification')
         stages.append(b'Video saved')
     else:
         messages = {
+            'no-format': b'No format fits',
             'download-denied': b'HTTP 403',
             'transfer-failed': b'Transfer failed',
             'lookup-failed': b'Media lookup failed',
@@ -62,6 +94,10 @@ with terminal(command, timeout=35, read_size=32) as app:
     for stage in stages:
         assert stage in result, 'Missing stage: ' + stage.decode()
         result = result.partition(stage)[2]
+    if outcome == 'override':
+        review = app.step(b'\r', b'Discard URL')
+        assert b'Best available' in review and defaults in review
+        app.step(b'\r', b'Exit')
     app.exit(b'\x1b[A\r')
     for value in [
         b'privateVideo',
