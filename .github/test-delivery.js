@@ -4,9 +4,14 @@ const { createHash } = require('node:crypto')
 const { globSync, readdirSync, readFileSync, writeFileSync, rmSync, statSync, realpathSync } = require('node:fs')
 const { release } = require('node:os')
 
-function reusable(receipt, key, now) {
+function reusable(receipt, key, now, directory = '.build') {
   const age = now - receipt?.passedAt
-  return Boolean(key && receipt?.key === key && age >= 0 && age < 30 * 60 * 1000)
+  if (!key || receipt?.key !== key || !(age >= 0 && age < 30 * 60 * 1000)) return false
+  try {
+    return receipt.build === directoryKey(directory)
+  } catch {
+    return false
+  }
 }
 
 function run(command, ...args) {
@@ -19,7 +24,7 @@ function metadata(file) {
   return [path, size, mtimeMs, mode]
 }
 
-function dependencyKey(directory) {
+function directoryKey(directory) {
   const hash = createHash('sha256')
   for (const entry of readdirSync(directory, { recursive: true }).sort()) {
     hash.update(JSON.stringify([entry, ...metadata(`${directory}/${entry}`)]))
@@ -61,7 +66,7 @@ function fingerprint() {
       process.version,
       process.arch,
       release(),
-      dependencyKey('node_modules'),
+      directoryKey('node_modules'),
       tools,
       env
     ]
@@ -94,10 +99,12 @@ function testDelivery() {
   }
   if (key && key === fingerprint()) {
     const commit = run('git', 'rev-parse', 'HEAD')
-    writeFileSync(file, JSON.stringify({ key, commit, passedAt: Date.now() }), { mode: 0o600 })
+    writeFileSync(file, JSON.stringify({ key, commit, build: directoryKey('.build'), passedAt: Date.now() }), {
+      mode: 0o600
+    })
   }
 }
 
 if (require.main === module) testDelivery()
 
-module.exports = { reusable, chromiumMetadata, dependencyKey }
+module.exports = { reusable, chromiumMetadata, directoryKey }

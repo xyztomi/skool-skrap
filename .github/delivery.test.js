@@ -3,7 +3,7 @@ const test = require('node:test')
 const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { dirname, join } = require('node:path')
-const { reusable, chromiumMetadata, dependencyKey } = require('./test-delivery')
+const { reusable, chromiumMetadata, directoryKey } = require('./test-delivery')
 const { deliveryProblems, isProjectOrigin } = require('./verify-delivery')
 
 const delivered = {
@@ -42,11 +42,11 @@ test('delivery verifies only the completed branch and its issues', () => {
 
 test('only a recent successful matching local suite may be reused', () => {
   const now = Date.now()
-  const receipt = { passedAt: now, key: 'matching' }
-  assert.equal(reusable(receipt, 'matching', now), true)
-  assert.equal(reusable(receipt, 'changed', now), false)
-  assert.equal(reusable(receipt, 'matching', now + 31 * 60 * 1000), false)
-  assert.equal(reusable(receipt, 'matching', now - 1), false)
+  const receipt = { passedAt: now, key: 'matching', build: directoryKey(__dirname) }
+  assert.equal(reusable(receipt, 'matching', now, __dirname), true)
+  assert.equal(reusable(receipt, 'changed', now, __dirname), false)
+  assert.equal(reusable(receipt, 'matching', now + 31 * 60 * 1000, __dirname), false)
+  assert.equal(reusable(receipt, 'matching', now - 1, __dirname), false)
   assert.equal(reusable(null, 'matching', now), false)
   assert.equal(reusable({}, undefined, now), false)
 })
@@ -86,9 +86,20 @@ test('losing the launcher or native compiler invalidates the dependency key', t 
     writeFileSync(file, 'tool')
   }
   for (const file of [launcher, binary]) {
-    const before = dependencyKey(root)
+    const before = directoryKey(root)
     rmSync(file)
-    assert.notEqual(dependencyKey(root), before)
+    assert.notEqual(directoryKey(root), before)
     writeFileSync(file, 'tool')
   }
+})
+
+test('compiled tests left by another branch prevent reuse', t => {
+  const root = mkdtempSync(join(tmpdir(), 'delivery-build-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  writeFileSync(join(root, 'current.test.js'), 'test()')
+  const now = Date.now()
+  const receipt = { passedAt: now, key: 'same-tree', build: directoryKey(root) }
+  assert.equal(reusable(receipt, 'same-tree', now, root), true)
+  writeFileSync(join(root, 'other-branch.test.js'), 'test()')
+  assert.equal(reusable(receipt, 'same-tree', now, root), false)
 })
