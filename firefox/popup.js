@@ -28,7 +28,10 @@ function inspectClassroom() {
     const lines = document.body.innerText.split(/\n+/)
       .map(line => line.trim().replace(/\s+/g, ' ')).filter(Boolean)
     const hasLesson = Boolean(lessonId)
-    const sectionSelector = '[data-rbd-draggable-id^="set-"], [data-section-id]'
+    // Sortable sections wrap a titled button and its sibling lesson list.
+    // Flat sortable rows put the title inside a link instead.
+    const sortableHeader = '[role="button"][aria-roledescription="sortable"]:first-child > div > [title]'
+    const sectionSelector = '[data-rbd-draggable-id^="set-"], [data-section-id], div:has(> ' + sortableHeader + ')'
     const rowSelector = '[data-rbd-draggable-id^="module-"], [data-rbd-draggable-id^="setModule-"], [data-lesson-id]'
     const inView = node => visible(node) && !node.closest('[aria-hidden="true"]')
     const candidates = (root, selector) => Array.from(root.querySelectorAll(selector)).filter(inView)
@@ -60,10 +63,10 @@ function inspectClassroom() {
     const lessons = new Map()
 
     function readSection(node) {
-      const id = validId(node.dataset.sectionId ?? node.dataset.rbdDraggableId.slice(4))
+      const id = validId(node.dataset.sectionId ?? node.dataset.rbdDraggableId?.slice(4))
       const own = selector => candidates(node, selector).find(child =>
         child.closest(sectionSelector) === node && !child.closest(rowSelector))
-      const label = own('[class*="SetTitle"], h2, h3') || own('button, [aria-expanded]')
+      const label = own(':scope > ' + sortableHeader) || own('[class*="SetTitle"], h2, h3') || own('button, [aria-expanded]')
       const title = displayTitle(label?.innerText || node.innerText.split('\n')[0], 180)
       const collapsed = node.matches('[aria-expanded="false"]') || Boolean(own('[aria-expanded="false"]'))
       return { id, title, collapsed, children: [] }
