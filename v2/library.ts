@@ -18,6 +18,7 @@ export type DiscoveredPage = {
   outline?: { loading: boolean; entries: Entry[] }
   cards?: number
   links?: string[]
+  courseTitles?: Record<string, string>
   estimated: boolean
 }
 

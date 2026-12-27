@@ -100,6 +100,63 @@ test('a lesson check keeps its exact identity and rejects a different lesson', a
   })
 })
 
+test('course hydration refuses malformed lesson queries and changes of course or community', async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  const course = 'https://www.skool.com/demo/classroom/abc'
+  let next = ''
+  await page.route('**/*', route =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<script>history.replaceState({}, '', ${JSON.stringify(next)})</script>
+        <aside><a href="?md=example">Welcome</a></aside>`
+    })
+  )
+  for (next of [
+    '?md=',
+    '?md=example&md=example',
+    '?md=example&extra=1',
+    '?md=example#more',
+    '?md=example%20',
+    '?md=' + 'a'.repeat(129),
+    '/demo/classroom/other?md=example',
+    '/other/classroom/abc?md=example'
+  ]) {
+    assert.equal(await checkCourse(page, course), 'redirected', next)
+  }
+})
+
+test('resuming a lesson during course hydration still reveals the whole unselected course', async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  const course = 'https://www.skool.com/demo/classroom/abc'
+  const body = `<script>history.replaceState({}, '', '?md=example')</script>
+    <aside><a href="?md=example">Welcome</a>
+      <div data-section-id="end"><button aria-expanded="false"
+        onclick="this.ariaExpanded='true'; this.nextElementSibling.hidden=false">More</button>
+        <div hidden><a href="?md=last">Last</a></div>
+      </div>
+    </aside>`
+  await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body }))
+  const { invalidated } = trackDocument(page, course)
+  assert.equal(await checkCourse(page, course), 'course-visible')
+  const found = await discover(page, { community: 'demo', course: 'abc' }, { invalidated })
+  assert.ok(typeof found === 'object')
+  assert.equal(found.lesson, null)
+  assert.equal(found.lessonTitle, null)
+  assert.deepEqual(found.outline?.entries, [
+    { id: 'example', title: 'Welcome', selected: false },
+    { id: 'end', title: 'More', collapsed: false, children: [{ id: 'last', title: 'Last', selected: false }] }
+  ])
+  await page.evaluate(() => {
+    history.replaceState({}, '', '?md=example&md=other')
+    history.replaceState({}, '', '?md=example')
+  })
+  assert.equal(invalidated(), 'redirected')
+})
+
 for (const change of ['same-URL reload', 'lesson change and return'] as const) {
   test(`a ready lesson stays invalidated after a ${change}`, async t => {
     const browser = await chromium.launch()

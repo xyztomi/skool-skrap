@@ -31,8 +31,11 @@ the Chromium session on disk. Keep `~/.skool-skrap/chromium/` private.
 The development session CLI uses a separate directory.
 
 A lesson opens directly in review. For a classroom, choose a confirmed
-course. Estimated cards have no confirmed link. In a course, use the arrows
-and Enter to toggle the visible course, a section or one lesson. Choose
+course. Chromium checks links and matches tiles by title and cover against
+accessible courses in the same classroom. Unconfirmed cards stay estimates.
+When the page includes authorized lessons for a matching collapsed section,
+the preview includes them without opening the section. Use the arrows and
+Enter to toggle the whole course, a section or one lesson. Choose
 **Review selection** to check the count and order. Missing IDs and collapsed
 or loading sections can leave gaps. Choose **Refresh** to check again.
 

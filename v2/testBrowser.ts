@@ -75,6 +75,25 @@ run((directory, visible, action, options) =>
               : '<div data-section-id="empty"><h3>Empty</h3></div>'
           return route.fulfill({ contentType: 'text/html', body })
         }
+        const tiles = 'https://www.skool.com/tiles/classroom'
+        if (url === tiles || url === tiles + '/abcd1234') {
+          if (!(await route.request().headerValue('cookie'))) return route.fulfill({ status: 401 })
+          const currentGroup = { id: 'a'.repeat(32), name: 'tiles' }
+          const id = 'b'.repeat(32)
+          const metadata = { hasAccess: 1, title: 'Synthetic basics', coverImage: 'https://assets.invalid/cover.png' }
+          const allCourses = [
+            { id, rootId: id, name: 'abcd1234', groupId: currentGroup.id, unitType: 'course', metadata }
+          ]
+          const data = JSON.stringify({ props: { pageProps: { currentGroup, allCourses } } })
+          const body =
+            url === tiles
+              ? `<div role="button" aria-roledescription="sortable" style="width:200px;height:100px">
+                  <img src="${metadata.coverImage}"><div>${metadata.title}</div><div>2 lessons</div>
+                </div><script id="__NEXT_DATA__" type="application/json">${data}</script>`
+              : `<script>history.replaceState({}, "", "?md=first")</script>
+                <aside><a href="?md=first">Introduction</a><a href="?md=last">Conclusion</a></aside>`
+          return route.fulfill({ contentType: 'text/html', body })
+        }
         const lesson = 'https://www.skool.com/demo/classroom/abc?md='
         const classroom = 'https://www.skool.com/demo/classroom'
         if (url === classroom || url === classroom + '/abc') {
@@ -89,7 +108,8 @@ run((directory, visible, action, options) =>
                     '<div data-rbd-draggable-id="module-7">',
                     final + '<div data-rbd-draggable-id="module-7">'
                   )
-          return route.fulfill({ contentType: 'text/html', body: body + hydration })
+          const resume = url === classroom ? '' : '<script>history.replaceState({}, "", "?md=example")</script>'
+          return route.fulfill({ contentType: 'text/html', body: body + resume + hydration })
         }
         if (url === classroom + '/collapsed?md=second' || url === classroom + '/collapsed')
           return route.fulfill({

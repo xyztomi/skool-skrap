@@ -10,7 +10,7 @@ import { inspectClassroom } from './inspect'
 // Run in the task page. Only expand explicit section disclosures, never
 // follow links, submit forms, start playback or change completion controls.
 function reveal({ url, classroom }: { url: string; classroom: boolean }) {
-  if (location.origin + location.pathname.replace(/\/$/, '') + location.search !== url || location.hash) return false
+  if (location.href !== url) return false
   const visible = (node: Element) =>
     !node.closest('[aria-hidden=true]') &&
     node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
@@ -119,15 +119,27 @@ export async function discover(
     let matched: boolean
     let result: ReturnType<typeof inspectClassroom>
     try {
-      result = await page.evaluate(inspectClassroom)
+      const inspectedUrl = page.url()
+      result = await page.evaluate(inspectClassroom, Boolean(target.course && !target.lesson))
       if (result && 'status' in result) return result.status
+      const found = result?.page
+      if (
+        found &&
+        (found.origin !== new URL(url).origin ||
+          found.community !== target.community ||
+          found.course !== (target.course ?? null) ||
+          found.lesson !== (target.lesson ?? null))
+      )
+        return 'redirected'
+      const changedTarget = failure()
+      if (changedTarget) return changedTarget
       // Opening another accordion section can hide the requested lesson.
-      matched = !target.lesson || Boolean(result?.page && readOutline(result.page).lessons.has(target.lesson))
+      matched = !target.lesson || Boolean(found && readOutline(found).lessons.has(target.lesson))
       // Busy flat menus may need a scroll to start loading. After clicking
       // a section, wait for it to finish before opening another one.
-      const waiting = expanded && result?.page.outline?.loading
-      if (!(target.lesson && matched) && !waiting) {
-        action = await page.evaluate(reveal, { url, classroom: !target.course })
+      const waiting = expanded && found?.outline?.loading
+      if (found && !(target.lesson && matched) && !waiting) {
+        action = await page.evaluate(reveal, { url: inspectedUrl, classroom: !target.course })
         if (action === 'expanded') expanded = true
       }
     } catch (error) {
@@ -138,13 +150,6 @@ export async function discover(
     const final = failure()
     if (final) return final
     const found = result?.page
-    if (
-      found &&
-      (found.community !== target.community ||
-        found.course !== (target.course ?? null) ||
-        found.lesson !== (target.lesson ?? null))
-    )
-      return 'redirected'
     if (!target.lesson && found?.outline && !found.outline.loading) {
       retainSections(found.outline.entries, sections)
       if (scrolled && !retainFlatRows(found.outline.entries, sections)) incomplete = true

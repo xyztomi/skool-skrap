@@ -1,4 +1,6 @@
+import { inspectClassroom } from './inspect'
 import { validProfile } from './profile'
+import { parseTarget, targetUrl } from './target'
 import { mkdir, lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium, type Page, type Response } from 'patchright'
@@ -141,6 +143,11 @@ export function destination(page: Pick<Page, 'url'>, target: string) {
   const current = new URL(page.url())
   if (current.origin === new URL(target).origin && /^\/(login|signup)(\/|$)/.test(current.pathname))
     return 'login-required'
+  // A course can resume one lesson on hydration. Only an unqualified
+  // course request can match the parent of a valid lesson URL.
+  const resumed = parseTarget(current.href)
+  if (resumed?.lesson && targetUrl({ community: resumed.community, course: resumed.course }) === target)
+    return 'matched'
   if (
     current.origin + current.pathname.replace(/\/$/, '') + current.search !== target ||
     current.hash ||
@@ -199,10 +206,17 @@ export async function checkCourse(
   return classroom ? 'classroom-visible' : 'course-visible'
 }
 
-// Discovery candidates can reveal more rows, but only the original
-// readiness markers can authorize future automatic profile reuse.
+// Recheck visible evidence after discovery. Estimated cards alone cannot
+// authorize profile reuse.
 export async function readiness(page: Page, target: string) {
   const classroom = /^\/[\w-]+\/classroom$/.test(new URL(target).pathname)
+  if (classroom) {
+    const result = await page.evaluate(inspectClassroom, false)
+    const final = destination(page, target)
+    if (final !== 'matched') return final
+    if (result && 'status' in result) return result.status
+    return result?.page.links?.length ? 'verified' : 'partial'
+  }
   const state = await page.evaluate(detectPage, { target, classroom })
   const final = destination(page, target)
   if (final !== 'matched') return final
@@ -235,7 +249,7 @@ function detectPage({
     // once the classroom navigation is present.
     if (classroom && document.body.textContent.includes('Classroom')) return 'candidate'
     const candidates = classroom
-      ? '[data-course-id], [class*="CourseCard" i], [data-testid*="course-card" i]'
+      ? '[data-course-id], [class*="CourseCard" i], [data-testid*="course-card" i], [role=button][aria-roledescription=sortable]'
       : '[data-section-id], [data-lesson-id], [data-rbd-draggable-id], [aria-roledescription="sortable"]'
     if (Array.from(document.querySelectorAll(candidates)).some(visible)) return 'candidate'
   }

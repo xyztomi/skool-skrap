@@ -46,10 +46,18 @@ export async function preview(library: Library, profile: string, page: Discovere
       ? ' · Incomplete · ' + page.cards + ' estimated additional cards'
       : page.estimated
         ? ' · Incomplete · Refresh to retry'
-        : ' · Visible links only'
+        : ' · Visible courses only'
+    const names = links.map(id => (Object.hasOwn(page.courseTitles ?? {}, id) ? page.courseTitles?.[id] : undefined))
     return select<Target | string>({
       message: community + ' · ' + links.length + ' confirmed courses' + estimate,
-      options: [...links.map(id => ({ label: 'Course · ' + id, value: { community, course: id } })), ...navigation]
+      options: [
+        ...links.map((id, index) => {
+          const name = names[index]
+          const label = name && names.indexOf(name) === names.lastIndexOf(name) ? name : (name || 'Course') + ' · ' + id
+          return { label, value: { community, course: id } }
+        }),
+        ...navigation
+      ]
     })
   }
 
@@ -67,7 +75,7 @@ export async function preview(library: Library, profile: string, page: Discovere
     if (absent.length) warnings.push(absent.length + ' saved lessons missing from current outline')
     const status = warnings.length
       ? 'Incomplete · ' + warnings.join(', ') + ' · Refresh to retry'
-      : 'Visible lessons only'
+      : 'Discovered lessons only'
     const summary = title + ' · ' + selected.length + ' selected · ' + status
     if (review) {
       console.log((lesson ? 'Lesson ready' : 'Review selection') + ' · ' + summary)
@@ -81,7 +89,7 @@ export async function preview(library: Library, profile: string, page: Discovere
       continue
     }
 
-    const scopes = [{ label: 'Whole course · visible lessons', ids: [...lessons] }, ...items]
+    const scopes = [{ label: 'Whole course · discovered lessons', ids: [...lessons] }, ...items]
     const action = await select<string | string[]>({
       message: summary,
       options: [

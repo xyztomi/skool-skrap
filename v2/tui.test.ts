@@ -20,6 +20,12 @@ test('choose a confirmed course and reopen a draft against a changed outline', {
   runPty(t, 'v2/testSelectionPty.py', { env: { FIXTURE_CHROMIUM: chromium.executablePath() }, timeout: 60000 })
 })
 
+test('choose a confirmed course from classroom tiles and reuse sign-in after restart', {
+  skip: process.platform === 'win32' && 'Requires a POSIX pseudo-terminal'
+}, t => {
+  runPty(t, 'v2/testCardsPty.py', { env: { FIXTURE_CHROMIUM: chromium.executablePath() }, timeout: 60000 })
+})
+
 test('partial discovery cannot authorize automatic reuse and a saved check retries missing IDs', {
   skip: process.platform === 'win32' && 'Requires a POSIX pseudo-terminal'
 }, t => {
