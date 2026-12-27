@@ -3,7 +3,8 @@ import type { Page, Request, Response, ElementHandle } from 'patchright'
 
 // The task owns this page. Allow the player to load metadata without
 // playing the lesson, including media inside the player's shadow tree.
-function preventPlayback() {
+export function preventPlayback(staticOnly = false) {
+  if (staticOnly && document.scripts.length) return
   HTMLMediaElement.prototype.play = function () {
     this.pause()
     return Promise.resolve()
@@ -17,12 +18,18 @@ function preventPlayback() {
       },
       true
     )
-    new MutationObserver(() => {
+    function disableAutoplay() {
       for (const video of root.querySelectorAll<HTMLMediaElement>('video[autoplay],audio[autoplay]')) {
         video.autoplay = false
         video.pause()
       }
-    }).observe(root, { childList: true, subtree: true, attributeFilter: ['autoplay'] })
+    }
+    disableAutoplay()
+    new MutationObserver(disableAutoplay).observe(root, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ['autoplay']
+    })
   }
   guard(document)
   const attach = Element.prototype.attachShadow
@@ -100,8 +107,7 @@ function inspectPlayer({
     return { master: 'https://stream.' + domain + '/' + playback + '.m3u8' }
 }
 
-export async function observeLesson(page: Page, lesson: string) {
-  await page.addInitScript(preventPlayback)
+export function observeLesson(page: Page, lesson: string) {
   const responses = new Map<string, number>()
   const requests = new Map<string, Request>()
   function started(request: Request) {

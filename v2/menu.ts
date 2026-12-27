@@ -2,7 +2,7 @@ import { browse, recoveryOptions, preview, type Library } from './selection'
 import { targetUrl, type Target } from './target'
 import { promptTarget } from './promptTarget'
 
-import { testDownload } from './diagnostic'
+import { downloadLesson } from './download'
 import type { Connection } from './connection'
 
 async function verify(connection: Connection, target: Target, mode: 'automatic' | 'saved' | 'login') {
@@ -67,17 +67,18 @@ const downloadRecovery = {
   ...recovery,
   'player-auth-required': 'The browser player received HTTP 401. Check whether this video plays in Skool.',
   'player-denied': 'The browser player received HTTP 403. Check video access with the course owner.',
+  cancelled: 'Download cancelled.',
   'no-video': 'This lesson has no video.',
   'lookup-timeout': 'No matching media request was confirmed. Refresh the lesson.',
   ambiguous: 'Multiple players or sources matched. Check the lesson.',
-  unsupported: 'The player uses an unsupported format.',
+  unsupported: 'The player uses an unsupported format. Ask the owner for an MP4 copy.',
   restricted: 'This video is restricted. Ask the owner for a downloadable copy.',
   'download-denied': 'The provider denied the download (HTTP 403). Ask the owner for a downloadable copy.',
-  'download-auth-required': 'The download requires separate authorization (HTTP 401).',
+  'download-auth-required': 'The download requires separate authorization (HTTP 401). Check with the owner.',
   'missing-tool': 'Check yt-dlp and FFmpeg on PATH.',
   'destination-error': 'Check available space and write access in ~/Downloads.',
   'transfer-failed': 'Transfer failed. Check the connection and try again.',
-  'processing-failed': 'FFmpeg could not process or decode this video.',
+  'processing-failed': 'FFmpeg could not process or decode this video. Check FFmpeg and free disk space.',
   expired: 'The source expired again. Refresh the lesson.'
 }
 
@@ -107,11 +108,11 @@ async function downloadFromUrl(
               : ('login-required' as const)
       while (true) {
         if (typeof result === 'object') {
-          const action = await preview(library, profile, result, diagnostic)
-          if (diagnostic && action === 'test' && result.course && result.lesson) {
+          const action = await preview(library, profile, result)
+          if (action === 'download' && result.course && result.lesson) {
             const { community, course, lesson } = result
-            const outcome = await testDownload(connection, { community, course, lesson })
-            console.log('Diagnostic · Download outcome · ' + outcome)
+            const outcome = await downloadLesson(connection, { community, course, lesson })
+            if (diagnostic) console.log('Diagnostic · Download outcome · ' + outcome)
             if (outcome !== 'saved') console.log(downloadRecovery[outcome])
             return returnTo ?? pending
           }

@@ -134,6 +134,22 @@ run((directory, visible, action, options) =>
         if (url === lesson + 'privateVideo') {
           if ((await route.request().headerValue('cookie')) !== 'fixture=yes') return route.fulfill({ status: 401 })
           const outline = classroomLayout('sortable-flat.html').replace('?md=example', '?md=privateVideo')
+          // Change the page only on the fresh request after confirmation.
+          const scenario = process.env.FIXTURE_LESSON
+          if (existsSync(join(homedir(), 'confirmed'))) {
+            if (scenario === 'access-denied') return route.fulfill({ status: 403 })
+            const alternate: Record<string, string> = {
+              'wrong-id': '<script>history.replaceState({}, "", "?md=other")</script>',
+              'missing-source': '<article data-lesson-id="other"><video src="/unrelated.mp4"></video></article>',
+              'no-video': '<article data-lesson-id="privateVideo" data-video-status="none">Text</article>',
+              unsupported: '<article data-lesson-id="privateVideo"><video src="/movie.webm"></video></article>'
+            }
+            if (scenario && Object.hasOwn(alternate, scenario))
+              return route.fulfill({
+                contentType: 'text/html',
+                body: outline + hydration + alternate[scenario]
+              })
+          }
           return route.fulfill({
             contentType: 'text/html',
             body:

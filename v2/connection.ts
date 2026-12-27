@@ -1,4 +1,4 @@
-import { observeLesson, type MediaLookup } from './lessonMedia'
+import { observeLesson, preventPlayback, type MediaLookup } from './lessonMedia'
 import { saveVideo } from './media'
 import { discover } from './discovery'
 import type { DiscoveredPage } from './library'
@@ -80,11 +80,14 @@ export function connection(profile: string, launch = withProfile, report?: (line
         async page => {
           report?.('Browser launched for headless check')
           const { invalidated, denied } = trackDocument(page, url, report)
-          const observer = media && (await observeLesson(page, media.lesson))
+          await page.addInitScript(preventPlayback, false)
+          const observer = media && observeLesson(page, media.lesson)
           try {
             const status = await Promise.race([checkCourse(page, url, undefined, report, true), denied])
             if (cancelled()) return 'cancelled' as const
             if (status !== 'course-visible' && status !== 'classroom-visible') return status
+            // Patchright may skip init scripts on documents without a script tag.
+            await page.evaluate(preventPlayback, true)
             const found = await discover(page, target, { invalidated })
             if (typeof found !== 'object') return found
             if (sample && !cancelled() && !invalidated()) await sample(page, found)

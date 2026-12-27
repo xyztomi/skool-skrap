@@ -1,6 +1,6 @@
 # Skool Skrap
 
-## Terminal menu preview
+## Terminal menu
 
 Use Node.js 24+ and run the following from the repository root.
 
@@ -10,7 +10,7 @@ npx patchright install chromium
 npm run tui
 ```
 
-`npm start` opens the same menu. The default menu stops at selection preview. Use [diagnostic mode](#test-one-lesson-download) to test a single lesson.
+`npm start` opens the same menu. To [save one lesson](#test-one-lesson-download), install yt-dlp and FFmpeg on PATH.
 For a standalone video check, see [media tools](#check-one-permitted-video-locally).
 
 Press Enter on **Download from URL**, paste one HTTPS classroom, course or
@@ -44,8 +44,7 @@ or loading sections can leave gaps. Choose **Refresh** to check again.
 
 **My Library** reopens saved items through Chromium. Course choices are saved
 per profile as you edit them. A pasted lesson leaves that course draft intact.
-Keep the library and terminal output private. The default preview stops before
-[video downloads](https://github.com/xyztomi/skool-skrap/issues/8).
+Keep the library and terminal output private. Course selections are preview only.
 
 To check a saved target headlessly, run `npm run inspect -- classroom`,
 `npm run inspect -- course` or `npm run inspect -- lesson`. See
@@ -69,14 +68,18 @@ menu still shows your local profile name.
 ### Test one lesson download
 
 Install [the media tools](#check-one-permitted-video-locally) and run
-`npm run tui -- --diagnostic`. Choose **Download from URL**, paste one
-Skool lesson link and check the selected lesson. **Back** is the default.
-Choose **Test download** only for a video you have permission to save.
+`npm run tui`. Choose **Download from URL**, paste one Skool lesson link and
+check the profile, community, course and lesson. **Back** is the default.
+Choose **Download lesson** only for a video you have permission to save.
 This starts a real download at the best available quality. It can be large.
 
-Press Ctrl+C during the test to cancel. On success the terminal shows the
-path to `video.mp4` in a fresh folder under `~/Downloads`. Open it offline
-to check the content and sound. Share only **Diagnostic** lines.
+Chromium rechecks access and finds the source automatically. Press Ctrl+C
+to cancel. After FFmpeg verifies decoding, the terminal shows the path to
+`video.mp4` in a fresh folder under `~/Downloads`. Open it offline to check
+the content and sound. Each confirmation starts a new download.
+
+For troubleshooting, repeat with `npm run tui -- --diagnostic`.
+Share only **Diagnostic** lines.
 See [download troubleshooting](docs/agents/browser-verification.md#download-troubleshooting)
 if the check stops.
 

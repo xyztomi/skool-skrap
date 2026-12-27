@@ -66,7 +66,7 @@ with terminal(command, timeout=25) as app:
     assert b'1 selected' in app.output and b'6. Lesson 6' in app.output
     assert b'Continue' not in app.output and b'privateLesson' not in app.output
     assert b'Lesson rows' not in app.output
-    assert b'Test download' not in app.output
+    assert b'Download lesson' in app.output
     app.step(b'\r', b'Exit')
     app.step(b'\r', b'Checking Chromium')
     app.step(b'\x1b', b'Check cancelled')
