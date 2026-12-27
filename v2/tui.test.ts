@@ -6,3 +6,9 @@ test('paste a lesson in an empty library and return to it without starting a dow
 }, t => {
   runPty(t, 'v2/testTuiPty.py')
 })
+
+test('authorize Firefox once and reach the running profile after restarting the terminal', {
+  skip: !['darwin', 'linux'].includes(process.platform)
+}, t => {
+  runPty(t, 'v2/testConnectionPty.py')
+})

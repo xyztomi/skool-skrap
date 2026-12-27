@@ -9,9 +9,65 @@ Use the arrow keys to navigate and Esc to go back. Paste one line at a time.
 Terminals without bracketed paste can treat a newline as pressing Enter.
 
 The menu checks the link and keeps it in memory until you discard it or exit.
-Choose **Download from URL** again to return to it or replace it. Firefox
-is disconnected in this preview. Discovery and downloads from the menu
-are still in development. See the [v2 workflow](https://github.com/xyztomi/skool-skrap/issues/1).
+Choose **Download from URL** again to return to it or replace it. After setup, the terminal checks the link in the authorized Firefox
+profile. “Ready for discovery” means Firefox reached the target. Course
+discovery, access verification and downloads are still in development. See the [v2 workflow](https://github.com/xyztomi/skool-skrap/issues/1).
+
+## Connect Firefox once
+
+Use Firefox 142+ on macOS or Linux with native messaging support. The TUI
+uses the current local profile, initially `personal`. Keep Firefox running
+in the profile you want to use. The terminal never launches a default profile
+on your behalf.
+
+1. Run `npm run tui` and choose **Profiles → Set up Firefox**. This registers
+   the local host. Keep this screen open.
+2. In the intended Firefox profile, open `about:addons` and use the gear
+   menu's **Install Add-on From File** with the Mozilla-signed Skool Classroom
+   Companion 0.3.0 XPI. Allow access to www.skool.com. This checkout contains
+   source only. Maintainers can build `skool-companion.zip` with
+   `npm run package:firefox` for [Mozilla signing](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/)
+   using unlisted distribution. A temporary installation only works until restart.
+3. Open the companion once to read **Firefox ID**. Choose **Refresh** in
+   the terminal, then **Authorize** next to the matching ID. Each installation
+   can connect to one local profile. If it is missing, restart Firefox with
+   the companion enabled and refresh. Allow up to a minute for host retry.
+
+Use **Download from URL**. The companion opens a task tab, checks the exact
+target and closes the tab. Complete any sign-in there. If Firefox is closed,
+open that profile. If permission is missing, grant Skool access under
+**Manage Extension → Permissions**. Keep the terminal waiting and it retries
+automatically. Press a key to cancel and keep, replace or discard the link.
+
+For the live restart check, quit Firefox and the terminal, reopen the same
+Firefox profile and run `npm run tui`. Confirm **Firefox connected**, then
+paste an authorized lesson and verify **Lesson ready for discovery** without
+opening the popup or entering a code. Report only pass or the failed step.
+
+### Host permissions and removal
+
+The extension uses storage for a random installation ID, alarms to reconnect,
+scripting for Skool page checks and activeTab for the legacy popup. Firefox
+opens a [native messaging port](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging)
+to the host registered for `classroom@skool-skrap.local`. The TUI finds the
+host through a private Unix socket under `~/.skool-skrap/` (mode 0700).
+There is no network listener for this connection. Trust is local to your OS
+user. SQLite stores the installation binding and revocable grant. Keep that
+directory private. The host checks the grant and a fresh challenge before
+forwarding a target. Browser replies must match the active profile, request
+and task tab. Skool credentials stay in Firefox.
+
+**Profiles → Disconnect Firefox** revokes the binding and preserves library
+records and videos. To remove the host entirely, disconnect all linked profiles,
+remove the extension in each Firefox profile, quit Firefox and remove
+`~/.skool-skrap/native/` and the applicable registration file below.
+
+- macOS — `~/Library/Application Support/Mozilla/NativeMessagingHosts/skool_skrap.json`
+- Linux — `~/.mozilla/native-messaging-hosts/skool_skrap.json`
+
+Setup copies the compiled host and records the current Node executable.
+After moving Node or upgrading the host, disconnect, repeat setup and restart
+Firefox. If registration fails, check write access to those locations.
 
 ## Original scraper
 

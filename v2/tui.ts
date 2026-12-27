@@ -1,3 +1,4 @@
+import { firefox } from './connection'
 import { openLibrary } from './library'
 import { validProfile } from './profile'
 import { runMenu } from './menu'
@@ -13,7 +14,7 @@ async function run() {
     const profile = library.selected() ?? 'personal'
     if (!validProfile(profile)) throw new Error('Invalid profile')
     library.select(profile)
-    await runMenu(profile, library.pages(profile).length)
+    await runMenu(profile, library.pages(profile).length, firefox(library, profile))
   } finally {
     library.close()
   }
