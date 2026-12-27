@@ -68,9 +68,16 @@ async function popup(t: Fixture, deliver?: (raw: string) => Promise<number>) {
     await page.getByText('Check again', { exact: true }).click()
     await ready.waitFor()
   }
+  async function manualCopy() {
+    await page.addScriptTag({ content: 'Object.defineProperty(navigator, "clipboard", {value: undefined})' })
+    await page.getByRole('button', { name: 'Copy diagnostic sample' }).click()
+    const sample = page.getByLabel('Diagnostic sample', { exact: true })
+    await sample.waitFor()
+    return { sample, html: await sample.inputValue() }
+  }
   const outline = page.getByRole('region', { name: 'Course outline' })
   const rows = outline.locator('ol > li')
-  return { page, tab, inspect, refresh, outline, rows, requests }
+  return { page, tab, inspect, refresh, outline, rows, requests, manualCopy }
 }
 
 test('classroom counts visible course links and clears stale results', async t => {
@@ -357,17 +364,30 @@ test('copy diagnostic sample recreates only the synthetic sidebar without sendin
 })
 
 test('clipboard denial offers a flat menu sample and clears it on refresh', async t => {
-  const { page, inspect, refresh } = await popup(t)
+  const { page, inspect, refresh, manualCopy } = await popup(t)
   await inspect(lessonUrl, fixture('firefox-flat'))
-  await page.addScriptTag({ content: 'Object.defineProperty(navigator, "clipboard", {value: undefined})' })
   const copy = page.getByRole('button', { name: 'Copy diagnostic sample' })
-  await copy.click()
-  const sample = page.getByLabel('Diagnostic sample', { exact: true })
-  await sample.waitFor()
-  const html = await sample.inputValue()
+  const { sample, html } = await manualCopy()
   assert.equal(html.match(/aria-roledescription="sortable"/g)?.length, 8)
   assert.doesNotMatch(html, /Sample course|Lesson 6|example|drag-help|Drag instructions/)
   await refresh('<input type="password">')
   assert.equal(await copy.count(), 0)
   assert.equal(await sample.inputValue(), '')
+})
+
+test('diagnostics preserve repeated IDs, expanded content and determinate progress', async t => {
+  const { inspect, outline, manualCopy } = await popup(t)
+  await inspect(lessonUrl, `<aside>
+    <div role="progressbar" aria-valuenow="73">73%</div>
+    <article><details open><summary>Private</summary>
+      <div data-section-id="same"><a data-rbd-draggable-id="module-private" href="?md=example">Private</a></div>
+      <div data-section-id="same"><a data-rbd-draggable-id="module-private" href="?md=second">Private</a></div>
+    </details></article></aside>`)
+  const { html } = await manualCopy()
+  assert.doesNotMatch(html, /private|same|73/i)
+  assert.equal(html.match(/data-section-id="section-1"/g)?.length, 2)
+  assert.equal(html.match(/data-rbd-draggable-id="module-1"/g)?.length, 2)
+  await inspect(classroom + '/abc?md=lesson-1', html)
+  assert.doesNotMatch(await outline.innerText(), /Loading/)
+  assert.deepEqual(await outline.locator('ol ol code').allTextContents(), ['lesson-1', 'lesson-2'])
 })

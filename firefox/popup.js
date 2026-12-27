@@ -41,6 +41,11 @@ function inspectClassroom(diagnostic = false) {
         new URLSearchParams(link.search).has('md')
     }
 
+    function linkLessonId(link) {
+      const values = new URLSearchParams(link.search).getAll('md')
+      return values.length === 1 ? values[0] : null
+    }
+
     // Prefer the sidebar over next/previous links in the lesson body.
     const menuSelector = 'aside, nav, [role="navigation"], [class*="CourseMenuWrapper"]'
     const explicit = candidates(document, sectionSelector + ', ' + rowSelector)
@@ -69,18 +74,21 @@ function inspectClassroom(diagnostic = false) {
       function lesson(value) {
         return validId(value) ? alias(lessonIds, value, 'lesson-') : ''
       }
-      let section = 0
-      let row = 0
+      const sectionIds = new Map()
+      const dragIds = new Map()
       function copy(node, shallow = false) {
-        const tag = node.localName
-        if (!allowed.has(tag)) return
+        if (!(node instanceof HTMLElement) || node.matches(
+          'script, style, link, meta, template, noscript, iframe, embed, object, picture, img, canvas, audio, video, source, track, input, textarea, select'
+        )) return
+        const tag = allowed.has(node.localName) ? node.localName : 'div'
         const clean = document.createElement(tag)
         if (tag === 'a') {
           if (!lessonLink(node)) return
-          const values = new URLSearchParams(node.search).getAll('md')
-          clean.setAttribute('href', '?md=' + (values.length === 1 ? lesson(values[0]) : ''))
+          clean.setAttribute('href', '?md=' + lesson(linkLessonId(node)))
         }
         if (node.hidden) clean.hidden = true
+        if (tag === 'details' && node.open) clean.open = true
+        if (node.hasAttribute('aria-valuenow')) clean.setAttribute('aria-valuenow', '0')
         if (node.id) clean.id = alias(references, node.id, 'node-')
         for (const name of ['aria-labelledby', 'aria-describedby', 'aria-controls']) {
           const ids = node.getAttribute(name)?.trim()
@@ -98,9 +106,9 @@ function inspectClassroom(diagnostic = false) {
         }
         if (node.hasAttribute('aria-label')) clean.setAttribute('aria-label', 'Label')
         if (node.hasAttribute('data-lesson-id')) clean.dataset.lessonId = lesson(node.dataset.lessonId)
-        if (node.hasAttribute('data-section-id')) clean.dataset.sectionId = 'section-' + ++section
+        if (node.hasAttribute('data-section-id')) clean.dataset.sectionId = alias(sectionIds, node.dataset.sectionId, 'section-')
         const drag = /^(set|module|setModule)-/.exec(node.dataset.rbdDraggableId || '')
-        if (drag) clean.dataset.rbdDraggableId = drag[0] + ++row
+        if (drag) clean.dataset.rbdDraggableId = alias(dragIds, node.dataset.rbdDraggableId, drag[0])
         for (const name of ['CourseMenuWrapper', 'CourseMenuTopTitleText', 'SetTitle', 'MenuItemTitle']) {
           if (node.matches('[class*="' + name + '"]')) clean.classList.add(name)
         }
@@ -162,10 +170,7 @@ function inspectClassroom(diagnostic = false) {
       // Drag handles identify menu rows. Only lesson IDs identify the selected lesson.
       const ids = new Set()
       if (node.dataset.lessonId) ids.add(node.dataset.lessonId)
-      for (const link of links) {
-        const values = new URLSearchParams(link.search).getAll('md')
-        ids.add(values.length === 1 ? values[0] : null)
-      }
+      for (const link of links) ids.add(linkLessonId(link))
       const id = ids.size === 1 ? validId([...ids][0]) : null
       const label = candidates(node, '[class*="MenuItemTitle"]')[0] || links[0] || node
       return { id, title: displayTitle(label.innerText, 180), selected: Boolean(id && id === lessonId) }
@@ -391,8 +396,12 @@ async function check() {
   button.disabled = false
 }
 
+function setBusy(busy) {
+  copySample.disabled = button.disabled = panel.disabled = busy
+}
+
 copySample.addEventListener('click', async () => {
-  copySample.disabled = button.disabled = panel.disabled = true
+  setBusy(true)
   fallback.hidden = true
   fallback.value = ''
   try {
@@ -413,14 +422,14 @@ copySample.addEventListener('click', async () => {
   } catch {
     statusText.textContent = 'Unable to inspect this tab. Check again.'
   } finally {
-    copySample.disabled = button.disabled = panel.disabled = false
+    setBusy(false)
   }
 })
 
 send.addEventListener('click', async () => {
   const pair = pairing()
   if (!pair || !preview) return
-  copySample.disabled = panel.disabled = button.disabled = true
+  setBusy(true)
   try {
     const current = await inspect()
     if (JSON.stringify(current?.page) !== JSON.stringify(preview)) {
@@ -446,7 +455,7 @@ send.addEventListener('click', async () => {
     input.value = ''
     send.disabled = true
     send.textContent = 'Send'
-    copySample.disabled = panel.disabled = button.disabled = false
+    setBusy(false)
   }
 })
 
