@@ -27,13 +27,21 @@ run((directory, visible, action, options) =>
           while (!existsSync(join(homedir(), 'release'))) await delay(50)
           return route.fulfill({ contentType: 'text/html', body: '<h1 class="CourseMenuTopTitleText">Course</h1>' })
         }
+        if (url === lesson + 'moved')
+          return route.fulfill({
+            contentType: 'text/html',
+            body: '<script>history.replaceState(null, "", "?md=other")</script><h1 class="CourseMenuTopTitleText">Course</h1>'
+          })
         if (![lesson + 'privateLesson', lesson + 'expired'].includes(url)) return route.abort()
         const session = url.endsWith('expired') ? 'renewed' : 'yes'
         const signed = (await route.request().headerValue('cookie')) === 'fixture=' + session
         if (!signed) return route.fulfill({ status: 401 })
         return route.fulfill({
           contentType: 'text/html',
-          body: '<h1 class="CourseMenuTopTitleText">Course</h1>'
+          body:
+            '<div aria-roledescription="sortable"><a href="?md=' +
+            new URL(url).searchParams.get('md') +
+            '">Lesson</a></div>'
         })
       })
       return action(page)

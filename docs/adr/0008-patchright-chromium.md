@@ -12,7 +12,9 @@ per task and requires a separate interactive sign-in once per profile.
 Use the Node package `patchright` for all TUI browser work. Keep sign-in
 inside Chromium. After the learner chooses Continue, close the visible
 context and check the original target headlessly in the same private
-profile. A successful check grants automatic reuse. A grant identifies an
+profile. If verification failed after sign-in, let the learner
+explicitly recheck the saved browser profile without repeating sign-in.
+A successful check grants automatic reuse. A grant identifies an
 authorization, never a cookie. Verify access again for each request.
 Disconnect revokes automatic reuse and leaves local browser data and the
 library intact. Keep this directory separate from the session CLI and the
@@ -20,8 +22,8 @@ learner's daily browser.
 
 Each task owns its page and context. Reject changed lesson IDs and origins,
 discard stale results and close on cancellation. Respect access denial.
-Readiness means the expected course title or classroom link appeared at the
-requested URL. It does not establish the identity of a selected lesson.
+Readiness requires the requested URL and a visible course title,
+classroom course link or matching lesson link inside the course menu. It does not establish the identity of a selected lesson.
 
 ## Follow-up work
 

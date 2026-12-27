@@ -30,9 +30,19 @@ with terminal([sys.argv[1], '.build/tui.js']) as app:
 with terminal(command, timeout=25) as app:
     app.step(b'', b'Chromium disconnected')
     app.step(b'\r', b'Paste')
-    app.paste(url, b'Sign in with Chromium', closes_prompt=True)
+    app.paste(url.replace(b'privateLesson', b'moved'), b'Sign in with Chromium', closes_prompt=True)
     app.step(b'\r', b'Continue')
+    result = app.step(b'\r', b'Discard URL')
+    assert b'different page' in result and b'Check saved profile' in result
+    app.step(b'\x1b', b'Exit')
+    app.exit(exit_menu)
+
+with terminal(command, timeout=25) as app:
+    app.step(b'', b'Chromium disconnected')
+    app.step(b'\r', b'Paste')
+    app.paste(url, b'Check saved profile', closes_prompt=True)
     app.step(b'\r', b'Lesson ready')
+    assert b'Continue' not in app.output
     app.step(b'\r', b'Exit')
     app.exit(exit_menu)
     assert b'privateLesson' not in app.output

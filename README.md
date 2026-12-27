@@ -16,7 +16,8 @@ Use the arrow keys to navigate and Esc to go back. Paste one line at a time.
 Terminals without bracketed paste can treat a newline as pressing Enter.
 
 The menu checks the link and keeps it in memory until you discard it or exit.
-On first use, choose **Sign in with Chromium**. Sign in to Skool in the
+If **Check saved profile** appears, choose it to verify your existing session
+and authorize automatic reuse. Otherwise choose **Sign in with Chromium**. Sign in to Skool in the
 dedicated window, leave it open and choose **Continue** in the terminal.
 Patchright closes the window and checks the same link headlessly. After a
 successful check, subsequent runs reuse this profile automatically. No
@@ -34,7 +35,9 @@ ready for discovery**, exit and run `npm run tui` again. Paste the same link
 and verify readiness without a visible window or sign-in. Report only the
 outcome. A public page cannot prove that sign-in persisted.
 
-The current preview checks the page address and classroom or course markers.
+The current preview checks the page address and visible classroom or course
+markers, including matching sidebar links. A redirect or unfamiliar layout
+leaves the link available for retry.
 Lesson selection and video downloads remain follow-up work in the
 [v2 workflow](https://github.com/xyztomi/skool-skrap/issues/1).
 

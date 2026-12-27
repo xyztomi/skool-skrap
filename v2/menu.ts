@@ -3,7 +3,7 @@ import { promptTarget } from './promptTarget'
 
 import type { Connection } from './connection'
 
-async function verify(connection: Connection, target: Target, login: boolean) {
+async function verify(connection: Connection, target: Target, mode: 'automatic' | 'saved' | 'login') {
   const { select } = await import('@clack/prompts')
   const controller = new AbortController()
   const { stdin } = process
@@ -35,7 +35,11 @@ async function verify(connection: Connection, target: Target, login: boolean) {
   }
   listen()
   try {
-    return await connection.check(target, controller.signal, login ? signIn : undefined)
+    return await connection.check(
+      target,
+      controller.signal,
+      mode === 'login' ? signIn : mode === 'saved' ? 'saved' : undefined
+    )
   } finally {
     stop()
   }
@@ -47,7 +51,10 @@ const recovery = {
   missing: 'Run npx patchright install chromium, then retry.',
   unavailable: 'Close other windows for this Chromium profile and retry.',
   'access-denied': 'Check your course access in Skool.',
-  unverified: 'Check the link and course access, then retry.',
+  unverified: 'The page loaded, but Chromium could not recognize the course or classroom.',
+  redirected: 'Skool opened a different page. Check the target link.',
+  'http-error': 'Skool returned an error. Try again later.',
+  saved: 'Chromium has a saved profile. Check it to reconnect.',
   cancelled: 'Check cancelled.',
   'login-required': 'Chromium needs sign-in.'
 }
@@ -57,7 +64,11 @@ async function downloadFromUrl(connection: Connection, pending?: Target) {
   while (true) {
     if (pending) {
       const scope = pending.lesson ? 'Lesson' : pending.course ? 'Course' : 'Classroom'
-      let result = connection.connected() ? await verify(connection, pending, false) : ('login-required' as const)
+      let result = connection.connected()
+        ? await verify(connection, pending, 'automatic')
+        : connection.saved()
+          ? ('saved' as const)
+          : ('login-required' as const)
       while (true) {
         const next = await select({
           message:
@@ -65,7 +76,12 @@ async function downloadFromUrl(connection: Connection, pending?: Target) {
               ? `${scope} ready for discovery. Chromium connected.`
               : `${scope} link kept. ${recovery[result]}`,
           options: [
-            ...(result === 'login-required' ? [{ label: 'Sign in with Chromium', value: 'login' }] : []),
+            ...(!connection.connected() && connection.saved() && result !== 'login-required' && result !== 'cancelled'
+              ? [{ label: 'Check saved profile', value: 'saved' }]
+              : []),
+            ...(result === 'login-required' || result === 'saved'
+              ? [{ label: 'Sign in with Chromium', value: 'login' }]
+              : []),
             { label: 'Back', value: 'back' },
             { label: 'Replace URL', value: 'replace' },
             { label: 'Discard URL', value: 'discard' }
@@ -73,8 +89,8 @@ async function downloadFromUrl(connection: Connection, pending?: Target) {
         })
         if (next === 'discard') return
         if (next === 'replace') break
-        if (next !== 'login') return pending
-        result = await verify(connection, pending, true)
+        if (next !== 'login' && next !== 'saved') return pending
+        result = await verify(connection, pending, next)
       }
     }
     const target = await promptTarget()

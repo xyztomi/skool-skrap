@@ -73,7 +73,7 @@ export async function withProfile<T>(
 async function navigate(
   page: Page,
   target: string
-): Promise<'network' | 'login-required' | 'access-denied' | 'unverified' | 'loaded'> {
+): Promise<'network' | 'login-required' | 'access-denied' | 'http-error' | 'redirected' | 'loaded'> {
   // Chromium can reject navigation on an empty HTTP error response.
   let status = 0
   function recordStatus(response: Response) {
@@ -91,8 +91,8 @@ async function navigate(
   }
   if (status === 401) return 'login-required'
   if (status === 403) return 'access-denied'
-  if (status < 200 || status >= 300) return 'unverified'
-  if (new URL(page.url()).origin !== new URL(target).origin) return 'unverified'
+  if (status < 200 || status >= 300) return 'http-error'
+  if (new URL(page.url()).origin !== new URL(target).origin) return 'redirected'
   return 'loaded'
 }
 
@@ -104,33 +104,78 @@ export async function checkCourse(
   page: Page,
   target: string,
   timeout = 15000
-): Promise<'unverified' | 'network' | 'login-required' | 'access-denied' | 'course-visible' | 'classroom-visible'> {
+): Promise<
+  | 'unverified'
+  | 'http-error'
+  | 'redirected'
+  | 'network'
+  | 'login-required'
+  | 'access-denied'
+  | 'course-visible'
+  | 'classroom-visible'
+> {
   const result = await navigate(page, target)
   if (result !== 'loaded') return result
-  const location = new URL(page.url())
-  if (/^\/(login|signup)(\/|$)/.test(location.pathname)) return 'login-required'
-
   const classroom = target.endsWith('/classroom')
-  const path = new URL(target).pathname
-  const title = classroom
-    ? page.locator(`a[href^="${path}/"]:visible, a[href^="${target}/"]:visible`)
-    : page.locator('[class*="CourseMenuTopTitleText"]:visible').filter({ hasText: /\S/ })
-  const password = page.locator('input[type="password"]:visible')
+  function destination() {
+    const current = new URL(page.url())
+    if (current.origin === new URL(target).origin && /^\/(login|signup)(\/|$)/.test(current.pathname))
+      return 'login-required'
+    if (
+      current.origin + current.pathname.replace(/\/$/, '') + current.search !== target ||
+      current.hash ||
+      current.username ||
+      current.password
+    )
+      return 'redirected'
+    return 'matched'
+  }
+  const initial = destination()
+  if (initial !== 'matched') return initial
   try {
-    await title.or(password).first().waitFor({ timeout })
+    const state = await page.waitForFunction(detectPage, target, { timeout, polling: 150 })
+    if ((await state.jsonValue()) === 'login-required') return 'login-required'
   } catch (error) {
+    const final = destination()
+    if (final !== 'matched') return final
     if (error instanceof Error && error.name === 'TimeoutError') return 'unverified'
     throw error
   }
-  if (await password.first().isVisible()) return 'login-required'
-  if (!(await title.first().isVisible())) return 'unverified'
-  const current = new URL(page.url())
-  if (
-    current.origin + current.pathname.replace(/\/$/, '') + current.search !== target ||
-    current.hash ||
-    current.username ||
-    current.password
-  )
-    return 'unverified'
+  const final = destination()
+  if (final !== 'matched') return final
   return classroom ? 'classroom-visible' : 'course-visible'
+}
+
+// Serialized into the page. Only a status crosses the browser boundary.
+function detectPage(target: string) {
+  const requested = new URL(target)
+  const visible = (node: Element) =>
+    !node.closest('[aria-hidden="true"]') &&
+    node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+    node.getClientRects().length > 0
+  if (Array.from(document.querySelectorAll('input[type=password]')).some(visible)) return 'login-required'
+  const classroom = requested.pathname.endsWith('/classroom')
+  if (
+    !classroom &&
+    Array.from(document.querySelectorAll('[class*="CourseMenuTopTitleText" i]')).some(
+      node => visible(node) && node.textContent?.trim()
+    )
+  )
+    return 'visible'
+
+  const rows =
+    '[aria-roledescription="sortable"], [data-rbd-draggable-id], [data-lesson-id], aside, [class*="CourseMenuWrapper"]'
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+    if (link.origin !== requested.origin || link.username || link.password || !visible(link)) continue
+    const path = link.pathname.replace(/\/$/, '')
+    if (classroom) {
+      const prefix = requested.pathname + '/'
+      if (path.startsWith(prefix) && /^[\w-]{1,128}$/.test(path.slice(prefix.length))) return 'visible'
+    } else if (path === requested.pathname && link.closest(rows) && link.textContent.trim()) {
+      const ids = new URLSearchParams(link.search).getAll('md')
+      const lesson = requested.searchParams.get('md')
+      if (ids.length === 1 && /^[\w-]{1,128}$/.test(ids[0]) && (!lesson || lesson === ids[0])) return 'visible'
+    }
+  }
+  return false
 }

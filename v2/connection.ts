@@ -19,8 +19,10 @@ export function connection(profile: string, launch = withProfile) {
   async function check(
     target: Target,
     signal: AbortSignal,
-    signIn?: () => Promise<boolean>
+    authorizationStep?: 'saved' | (() => Promise<boolean>)
   ): Promise<
+    | 'redirected'
+    | 'http-error'
     | 'network'
     | 'permissions'
     | 'unverified'
@@ -37,16 +39,16 @@ export function connection(profile: string, launch = withProfile) {
     if (!parseTarget(url)) return 'unverified'
     const original = authorization()
     const cancelled = () => signal.aborted || authorization() !== original
-    if (!original && !signIn) return 'login-required'
+    if (!original && !authorizationStep) return 'login-required'
     try {
-      if (signIn) {
+      if (typeof authorizationStep === 'function') {
         const completed = await launch(
           directory,
           true,
           async page => {
             const status = await openLogin(page)
             if (status !== 'loaded') return status
-            return !signal.aborted && (await signIn())
+            return !signal.aborted && (await authorizationStep())
           },
           { signal }
         )
@@ -75,7 +77,12 @@ export function connection(profile: string, launch = withProfile) {
     }
   }
 
-  return { connected: () => !!authorization(), disconnect, check }
+  return {
+    saved: () => existsSync(join(directory, 'Local State')),
+    connected: () => !!authorization(),
+    disconnect,
+    check
+  }
 }
 
 export type Connection = ReturnType<typeof connection>
