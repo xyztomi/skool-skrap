@@ -7,7 +7,7 @@
     "review": "sh .github/review.sh",
     "start": "node main.js",
     "scrape": "node main.js",
-    "test": "npm run build --silent && node --test \".build/*.test.js\"",
+    "test": "npm run build --silent && node --test \".build/*.test.js\" \".github/*.test.js\"",
     "demo:media": "npm run build --silent && node .build/mediaDemo.js",
     "test:media": "npm run build --silent && node --test .build/media.test.js",
     "media": "npm run build --silent && node .build/media.js",
@@ -19,7 +19,9 @@
     "session": "npm run build --silent && node .build/cli.js",
     "package:firefox": "cd firefox && zip -q -FS ../skool-companion.zip manifest.json popup.html popup.js",
     "tui": "npm run build --silent && node .build/tui.js",
-    "lint:changed": "node .github/check-changed.js"
+    "lint:changed": "node .github/check-changed.js",
+    "verify:delivery": "node .github/verify-delivery.js",
+    "test:delivery": "node .github/test-delivery.js"
   },
   "keywords": [
     "skool",

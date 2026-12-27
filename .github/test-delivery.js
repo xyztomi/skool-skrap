@@ -1,0 +1,75 @@
+// Only this local wrapper reuses results. CI and plain npm test always run.
+const { execFileSync, spawnSync } = require('node:child_process')
+const { createHash } = require('node:crypto')
+const { readFileSync, writeFileSync, rmSync, statSync, realpathSync } = require('node:fs')
+const { release } = require('node:os')
+
+function reusable(receipt, key, now) {
+  const age = now - receipt?.passedAt
+  return Boolean(key && receipt?.key === key && age >= 0 && age < 30 * 60 * 1000)
+}
+
+function run(command, ...args) {
+  return execFileSync(command, args, { encoding: 'utf8' }).trim()
+}
+
+function fingerprint() {
+  if (process.env.CI || process.platform === 'win32' || run('git', 'status', '--porcelain', '--untracked-files=all'))
+    return
+  try {
+    const { chromium, firefox } = require('playwright')
+    const files = [
+      process.execPath,
+      process.env.npm_execpath,
+      'node_modules/.package-lock.json',
+      chromium.executablePath(),
+      firefox.executablePath(),
+      ...['python3', 'ffmpeg', 'ffprobe', 'yt-dlp'].map(tool => run('which', tool))
+    ]
+    const tools = files.map(file => {
+      const path = realpathSync(file)
+      const { size, mtimeMs, mode } = statSync(path)
+      return [path, size, mtimeMs, mode]
+    })
+    // Git exports hook bookkeeping that is absent during a direct invocation.
+    const env = Object.keys(process.env)
+      .sort()
+      .filter(name => !/^(GIT_(PREFIX|DIR|EXEC_PATH|REFLOG_ACTION)|SHLVL|_|OLDPWD)$/.test(name))
+      .map(name => [name, process.env[name]])
+    const inputs = [run('git', 'rev-parse', 'HEAD^{tree}'), process.version, process.arch, release(), tools, env]
+    return createHash('sha256').update(JSON.stringify(inputs)).digest('hex')
+  } catch {
+    // Missing tool metadata cannot establish a match. Run the suite normally.
+    return undefined
+  }
+}
+
+function testDelivery() {
+  if (process.argv.length > 2) throw new Error('Use npm test for custom test arguments')
+  const file = run('git', 'rev-parse', '--git-path', 'delivery-test.json')
+  const key = fingerprint()
+  let receipt
+  try {
+    receipt = JSON.parse(readFileSync(file, 'utf8'))
+  } catch {
+    // First run or incomplete result.
+  }
+  if (reusable(receipt, key, Date.now())) {
+    console.log(`Reusing passed npm test from ${receipt.commit} for the same tree and environment.`)
+    return
+  }
+  rmSync(file, { force: true })
+  const result = spawnSync(process.execPath, [process.env.npm_execpath, 'test'], { stdio: 'inherit' })
+  if (result.status !== 0) {
+    process.exitCode = result.status || 1
+    return
+  }
+  if (key && key === fingerprint()) {
+    const commit = run('git', 'rev-parse', 'HEAD')
+    writeFileSync(file, JSON.stringify({ key, commit, passedAt: Date.now() }), { mode: 0o600 })
+  }
+}
+
+if (require.main === module) testDelivery()
+
+module.exports = { reusable }
