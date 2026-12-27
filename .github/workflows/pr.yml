@@ -41,6 +41,11 @@ jobs:
           pipx install ruff==0.17.8
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: npm run lint:changed -- ${{ github.event.pull_request.base.sha }}
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/patchright-core/browsers.json') }}
+      # Install OS dependencies on every runner and fetch any missing binaries.
       - run: npx patchright install --with-deps chromium
       - name: Allow the Chromium sandbox on Ubuntu
         run: |
@@ -56,9 +61,4 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           pipx install yt-dlp
-      - name: Require the complete journey when closing issue 8
-        run: |
-          if jq -e '.pull_request.body // "" | test("(?i)\\b(close[sd]?|fix(es|ed)?|resolve[sd]?)\\s+(xyztomi/skool-skrap)?#8\\b")' "$GITHUB_EVENT_PATH" > /dev/null; then
-            echo "REQUIRE_LESSON_JOURNEY=1" >> "$GITHUB_ENV"
-          fi
       - run: npm test

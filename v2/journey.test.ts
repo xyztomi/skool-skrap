@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import test, { type TestContext } from 'node:test'
+import test, { suite, type TestContext } from 'node:test'
 import { promisify } from 'node:util'
 import { chromium } from 'patchright'
 import { generateHls, serveMedia, verifyOffline } from './mediaFixture'
@@ -85,22 +85,24 @@ sys.exit(subprocess.run(['yt-dlp', *args], input=b'${url}\\n').returncode)
   return { home, files, server }
 }
 
-for (const diagnostic of [false, true]) {
-  const mode = diagnostic ? 'diagnostic' : 'normal'
-  test(`${mode}: paste one lesson into an empty library, confirm once and play offline`, {
-    timeout: 45000
-  }, async t => {
-    const { home, files, server } = await journey(t, 'saved', diagnostic)
-    const videos = files.filter(file => file.endsWith('.mp4'))
-    assert.equal(videos.length, 1)
-    assert.ok(videos[0].startsWith('Downloads/'))
-    await verifyOffline(server, join(home, videos[0]))
-  })
-}
+suite('Lesson downloads', { concurrency: 2 }, () => {
+  for (const diagnostic of [false, true]) {
+    const mode = diagnostic ? 'diagnostic' : 'normal'
+    test(`${mode}: paste one lesson into an empty library, confirm once and play offline`, {
+      timeout: 45000
+    }, async t => {
+      const { home, files, server } = await journey(t, 'saved', diagnostic)
+      const videos = files.filter(file => file.endsWith('.mp4'))
+      assert.equal(videos.length, 1)
+      assert.ok(videos[0].startsWith('Downloads/'))
+      await verifyOffline(server, join(home, videos[0]))
+    })
+  }
 
-for (const failure of failures) {
-  test(`report ${failure} without leaving a download folder`, { timeout: 45000 }, async t => {
-    const { files } = await journey(t, failure, failure === 'download-denied')
-    assert.ok(!files.some(file => file.startsWith('Downloads/') || file.endsWith('.mp4')))
-  })
-}
+  for (const failure of failures) {
+    test(`report ${failure} without leaving a download folder`, { timeout: 45000 }, async t => {
+      const { files } = await journey(t, failure, failure === 'download-denied')
+      assert.ok(!files.some(file => file.startsWith('Downloads/') || file.endsWith('.mp4')))
+    })
+  }
+})

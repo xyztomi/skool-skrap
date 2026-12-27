@@ -158,7 +158,7 @@ listed working files and creates a temporary build and home directory.
 Include any uncommitted dependencies in the list. Unlisted changes, even
 staged ones, stay out of the build. Runs share installed packages and
 browser binaries. Avoid installing dependencies during parallel tests.
-Use `npm run test:focus` on the combined worktree before review.
+Run the [focused local checks](#local-delivery-checks) on the combined worktree before review.
 
 ## Local audit
 
@@ -180,11 +180,26 @@ For a whole-codebase review, see
 
 Enable the repository pre-push hook with `git config --local core.hooksPath .githooks`.
 
-The hook runs changed-file lint. During development, use focused tests such
-as `npm run test:focus -- .build/loading.test.js`. GitHub runs the full suite
-after the PR review range matches. Wait for both jobs before merging.
+The pre-push hook runs changed-file lint. During development, run the
+smallest regression test that covers the change. This example checks a missing source.
 
-For an optional local full run, use `npm run test:delivery`.
+```sh
+npm run test:focus -- --test-name-pattern='report missing-source' .build/journey.test.js
+```
+
+This command builds and typechecks before running the selected test.
+Pass a test file without a name filter when the whole file is affected.
+Use `npm run build` for typechecking alone. Check the test count to catch
+filters that match nothing. Keep required [live checks](docs/agents/browser-verification.md)
+separate from fixture tests.
+
+PR CI runs the full suite once the review range matches. Wait for both
+jobs before merging. The terminal menu and lesson download suites each run
+up to two cases concurrently with separate homes and browser profiles.
+The Chromium cache is populated on main and restored by browser revision.
+A cache miss falls back to installing the browser.
+
+Use `npm run test:delivery` only when a local full run is specifically needed.
 A clean local checkout can reuse a successful run for 30
 minutes when the Git tree, tool metadata, installed dependencies, compiled
 output metadata and test environment match. The result lives under Git's private directory.

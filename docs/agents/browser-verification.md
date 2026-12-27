@@ -50,7 +50,7 @@ and rendered inspection together for each layout, including absent IDs. Add narr
 redirect and timing cases in `v2/session.test.ts`. Keep a terminal regression
 for failures spanning sign-in and page checks.
 
-Run the affected files with `npm run test:focus --`. Browser checks live in
+Select the affected cases using [focused local checks](../../README.md#local-delivery-checks). Browser checks live in
 `.build/session.test.js`, `.build/loading.test.js`, `.build/cards.test.js`
 and `.build/inspectCli.test.js`. The selection journey in `.build/tui.test.js`
 uses 32-byte terminal reads to expose partial menu redraws. Wait for a
@@ -90,7 +90,10 @@ with `src/playback.js` and `src/streams.js` at the same revision. The shell
 script supplied the public referrer. V2 preserves it only when the matched
 request sent that exact origin and keeps the signed source on stdin.
 
-Run `npm run test:focus -- .build/lessonMedia.test.js .build/media.test.js .build/journey.test.js`.
+Focus on the failing stage in `.build/lessonMedia.test.js` for attribution,
+`.build/media.test.js` for transfer and decoding, or `.build/journey.test.js`
+for the terminal workflow. Only the browser fixture supplies player requests.
+Keep media URLs out of terminal input.
 The normal and diagnostic journeys drive the real menu and route the expected synthetic
 Mux playlist to local HLS. The server checks each request. Offline audio and video decoding
 runs after server shutdown. Record this separately from live results.
