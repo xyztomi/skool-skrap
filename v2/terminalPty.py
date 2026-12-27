@@ -33,8 +33,16 @@ class Terminal:
             self.read()
         return self.output[start:]
 
-    def paste(self, value, marker):
-        return self.step(b'\x1b[200~' + value + b'\x1b[201~\r', marker)
+    def submit_or_cancel(self, keys, marker):
+        if self.output.rfind(b'\x1b[?2004h') <= self.output.rfind(b'\x1b[?2004l'):
+            raise AssertionError('Prompt did not enable bracketed paste')
+        response = self.step(keys, marker)
+        if b'\x1b[?2004l' not in response.split(marker, 1)[0]:
+            raise AssertionError('Prompt left bracketed paste enabled')
+
+    def paste(self, value, marker, *, closes_prompt=False):
+        send = self.submit_or_cancel if closes_prompt else self.step
+        send(b'\x1b[200~' + value + b'\x1b[201~\r', marker)
 
     def exit(self, keys):
         os.write(self.master, keys)
