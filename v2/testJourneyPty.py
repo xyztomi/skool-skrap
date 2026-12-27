@@ -26,6 +26,8 @@ with terminal(command, timeout=35, read_size=32) as app:
     app.step(b'\r', b'Continue')
     preview = app.step(b'\r', b'Discard URL')
     assert b'Lesson ready' in preview and b'1 selected' in preview and b'6. Lesson 6' in preview
+    assert b'\n\nLesson ready' in preview.replace(b'\r', b'')
+    assert preview.index(b'Lesson ready') < preview.index(b'  Course') < preview.index(b'  Lesson    6. Lesson 6')
     assert b'Best available' in preview and defaults in preview
     assert b'Download lesson' in preview
     assert b'personal' in preview and b'demo / Sample course' in preview
@@ -75,6 +77,10 @@ with terminal(command, timeout=35, read_size=32) as app:
     if outcome in ('saved', 'override'):
         if diagnostic:
             stages.append(b'Video verification')
+        # Clack restores the cursor between the prompt and the blank line.
+        lines = result.replace(b'\r', b'').replace(b'\x1b[?25h', b'')
+        assert b'\n\n' in lines.partition(b'Lesson 1/1')[0]
+        assert b'\n\n' in lines.partition(b'Remaining 0')[2].partition(b'Skool Skrap')[0]
         stages.append(b'Video saved')
     else:
         messages = {

@@ -128,13 +128,22 @@ export async function preview(
       const end = Math.min(offset + pageSize, entries.length)
       const paged = entries.length > pageSize
       if (!paged) offset = 0
-      if (paged) console.log(muted(`Showing ${offset + 1}–${end} of ${entries.length}`))
-      for (const [index, label] of entries.slice(offset, end).entries())
-        console.log(field(index ? '' : 'Lessons', label))
+      function showLessons() {
+        const label = entries.length === 1 ? 'Lesson' : 'Lessons'
+        for (const [index, name] of entries.slice(offset, end).entries()) console.log(field(index ? '' : label, name))
+      }
+      console.log()
+      if (paged) {
+        console.log(muted(`Showing ${offset + 1}–${end} of ${entries.length}`))
+        showLessons()
+        console.log()
+      }
       console.log(row(heading(lesson ? 'Lesson ready' : 'Review selection'), highlight(profile), count))
       console.log(field('Course', title))
+      if (!paged) showLessons()
       console.log(settingsSummary(settings))
       if (warnings.length) console.log('  ' + status)
+      console.log()
       const canDownload = selected.length > 0
       const next = await select({
         message: canDownload ? 'Save selected videos with permission' : 'Preview only · No download started',

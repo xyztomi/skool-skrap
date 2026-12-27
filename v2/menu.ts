@@ -175,6 +175,7 @@ export async function runMenu(profile: string, library: Library, connection: Con
       options: screens.map(label => ({ label, value: label }))
     })
     if (isCancel(action) || action === 'Exit') break
+    console.log()
     if (action === 'Download from URL') {
       pending = await downloadFromUrl(connection, library, profile, diagnostic, pending)
     } else if (action === 'Settings') {
@@ -196,6 +197,7 @@ export async function runMenu(profile: string, library: Library, connection: Con
       })
       if (next === 'disconnect' && !connection.disconnect()) console.log(recovery['grant-error'])
     }
+    console.log()
   }
   outro('Goodbye')
 }

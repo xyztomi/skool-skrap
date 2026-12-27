@@ -116,7 +116,7 @@ export async function downloadSelection(
     if (counts) showTotals(counts)
   }
   try {
-    console.log(muted('Ctrl+C to cancel'))
+    console.log()
     let root: string
     try {
       mkdirSync(settings.destination, { recursive: true, mode: 0o700 })
@@ -141,7 +141,10 @@ export async function downloadSelection(
     }
     for (const [index, { download, lesson, target }] of items.entries()) {
       if (signal.aborted) break
-      log.step(row(heading(`Lesson ${index + 1}/${items.length}`), lesson.title), { spacing: 0 })
+      if (index) console.log()
+      log.step(row(heading(`Lesson ${index + 1}/${items.length}`), lesson.title, muted('Ctrl+C to cancel')), {
+        spacing: 0
+      })
       library.record(download, 'active')
       let stage: string | undefined
       let file: string | undefined
@@ -165,7 +168,7 @@ export async function downloadSelection(
         }
       }
       library.record(download, status(outcome), file)
-      if (file) console.log(success('Video saved') + ' · ' + file)
+      if (file) console.log(success('Video saved') + '\n  ' + file)
       report(outcome)
       totals()
       if (outcome === 'cancelled' || outcome === 'login-required' || outcome === 'grant-error') break
