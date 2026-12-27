@@ -227,19 +227,23 @@ export function inspectClassroom(courseOnly = false): { page: DiscoveredPage } |
       root?.name === course &&
       accessible(root, 'course', root.id) &&
       Array.isArray(sets) &&
-      sets.length === sections.size
+      (sections.size || sets.some(set => accessible(set?.course, 'set', root.id)))
     ) {
+      if (sets.length !== sections.size) outline.incompleteSection = true
       let index = 0
       for (const [node, entry] of sections) {
         const set = sets[index++]
         if (
+          sets.length !== sections.size ||
           !node?.querySelector(':scope > ' + sortableHeader) ||
           !entry.title ||
           !accessible(set?.course, 'set', root.id) ||
           set.course.metadata?.title !== entry.title ||
           !Array.isArray(set.children)
-        )
+        ) {
+          outline.incompleteSection = true
           continue
+        }
         // Preserve rendered order when a section is partially populated.
         // A missing row in either source means we cannot claim completeness.
         if (entry.children.length) {

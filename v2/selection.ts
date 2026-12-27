@@ -13,8 +13,7 @@ export function recoveryOptions(connected: boolean) {
 }
 const navigation = [refresh, back, replace, discard]
 
-export async function browse(library: Library, profile: string) {
-  const { select } = await import('@clack/prompts')
+export function libraryEntries(library: Pick<Library, 'pages' | 'savedLessons'>, profile: string) {
   const entries: { label: string; value: Target }[] = []
   for (const page of library.pages(profile)) {
     const { community, course } = page
@@ -27,6 +26,18 @@ export async function browse(library: Library, profile: string) {
       entries.push({ label: label + ' · ' + name, value: { community, course, lesson } })
     }
   }
+  const labels = entries.map(entry => entry.label)
+  for (const entry of entries) {
+    const { course, lesson } = entry.value
+    if (course && labels.indexOf(entry.label) !== labels.lastIndexOf(entry.label))
+      entry.label += ' · ' + course + (lesson ? ' · ' + lesson : '')
+  }
+  return entries
+}
+
+export async function browse(library: Library, profile: string) {
+  const { select } = await import('@clack/prompts')
+  const entries = libraryEntries(library, profile)
   const choice = await select<Target | string>({
     message: entries.length
       ? 'My Library · Open and refresh in Chromium'

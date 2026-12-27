@@ -144,3 +144,28 @@ test('a scrolling section menu loads plain links without a sidebar landmark', as
   )
   assert.deepEqual([...result.lessons], ['example', 'last'])
 })
+
+test('a busy expanded section can load its requested lesson on scroll', async t => {
+  const found = await inspectFixture(
+    t,
+    `<aside style="height:50px;overflow:auto">
+      <div data-section-id="one"><button aria-expanded="false">Start</button></div>
+    </aside>
+    <script>
+      const menu = document.querySelector('aside')
+      const button = document.querySelector('button')
+      button.onclick = () => {
+        button.ariaExpanded = 'true'
+        menu.ariaBusy = 'true'
+        button.insertAdjacentHTML('afterend','<div style="height:100px"><a href="?md=first">First</a></div>')
+        menu.onscroll = () => {
+          button.parentElement.insertAdjacentHTML('beforeend','<a href="?md=example">Last</a>')
+          menu.ariaBusy = 'false'
+          menu.onscroll = null
+        }
+      }
+    </script>`,
+    { community: 'demo', course: 'abc', lesson: 'example' }
+  )
+  assert.equal(found.lessonTitle, 'Last')
+})

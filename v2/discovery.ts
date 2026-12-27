@@ -9,7 +9,7 @@ import { inspectClassroom } from './inspect'
 
 // Run in the task page. Only expand explicit section disclosures, never
 // follow links, submit forms, start playback or change completion controls.
-function reveal({ url, classroom }: { url: string; classroom: boolean }) {
+function reveal({ url, classroom, waiting }: { url: string; classroom: boolean; waiting: boolean }) {
   if (location.href !== url) return false
   const visible = (node: Element) =>
     !node.closest('[aria-hidden=true]') &&
@@ -24,6 +24,7 @@ function reveal({ url, classroom }: { url: string; classroom: boolean }) {
   )) {
     if (
       classroom ||
+      waiting ||
       button.querySelector('a, input') ||
       !visible(button) ||
       button.closest('a, form, [disabled], [aria-disabled=true], ' + rows)
@@ -137,9 +138,9 @@ export async function discover(
       matched = !target.lesson || Boolean(found && readOutline(found).lessons.has(target.lesson))
       // Busy flat menus may need a scroll to start loading. After clicking
       // a section, wait for it to finish before opening another one.
-      const waiting = expanded && found?.outline?.loading
-      if (found && !(target.lesson && matched) && !waiting) {
-        action = await page.evaluate(reveal, { url: inspectedUrl, classroom: !target.course })
+      const waiting = expanded && Boolean(found?.outline?.loading)
+      if (found && !(target.lesson && matched)) {
+        action = await page.evaluate(reveal, { url: inspectedUrl, classroom: !target.course, waiting })
         if (action === 'expanded') expanded = true
       }
     } catch (error) {

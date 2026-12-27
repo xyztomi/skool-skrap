@@ -1,3 +1,4 @@
+import { libraryEntries } from './selection'
 import { classroomTile, sortableSection } from './browserFixtures'
 import { readOutline } from './draft'
 import assert from 'node:assert/strict'
@@ -83,10 +84,45 @@ test('a matching sortable section uses its authorized lesson rows without toggli
   assert.ok(typeof truncated === 'object')
   assert.deepEqual([...readOutline(truncated).lessons], [row.id])
   assert.ok(readOutline(truncated).gaps.has('incomplete section'))
+  await page.locator('#__NEXT_DATA__').evaluate(script => {
+    const data = JSON.parse(script.textContent ?? '{}')
+    const sets = data.props.pageProps.course.children
+    const [first] = sets
+    const extra = structuredClone(first)
+    extra.course.id = '5'.repeat(32)
+    extra.course.metadata.title = 'Another section'
+    extra.children = first.children.splice(1)
+    sets.push(extra)
+    script.textContent = JSON.stringify(data)
+  })
+  const missingSection = await discover(page, scope)
+  assert.ok(typeof missingSection === 'object')
+  assert.deepEqual([...readOutline(missingSection).lessons], [row.id])
+  assert.ok(readOutline(missingSection).gaps.has('incomplete section'))
   second.metadata = { ...row.metadata, hasAccess: 0 }
   await page.reload()
   const partial = await discover(page, scope)
   assert.ok(typeof partial === 'object')
   assert.equal(readOutline(partial).lessons.has(second.id), false)
   assert.ok(readOutline(partial).gaps.size)
+})
+
+test('saved courses and missing lessons with repeated titles have distinct choices', () => {
+  const entries = libraryEntries(
+    {
+      pages: () =>
+        ['aaa', 'bbb'].map(course => ({
+          origin: 'https://www.skool.com',
+          community: 'demo',
+          course,
+          courseTitle: 'Basics',
+          lesson: null,
+          lessonTitle: null,
+          estimated: false
+        })),
+      savedLessons: () => ['one', 'two'].map(lesson => ({ lesson, lessonTitle: 'Intro' }))
+    },
+    'demo'
+  )
+  assert.equal(new Set(entries.map(entry => entry.label)).size, 6)
 })
