@@ -94,6 +94,7 @@ test('a lesson check keeps its exact identity and rejects a different lesson', a
       })
     )
     assert.equal(await checkCourse(page, lesson), 'course-visible')
+    assert.equal(await readiness(page, lesson), 'partial')
     await page.route('**/*', route =>
       route.fulfill({
         contentType: 'text/html',
@@ -361,6 +362,7 @@ const orderedLessons: Record<string, string[]> = {
   'mixed.html': ['example', 'two', 'three'],
   'sortable-flat.html': ['first', 'second', 'third', 'fourth', 'fifth', 'example', 'seventh', 'eighth'],
   'navigation.html': ['example', 'next'],
+  'plain-section.html': ['example'],
   'sections.html': ['example'],
   'sidebar.html': ['example']
 }
@@ -410,7 +412,13 @@ test('discovery, readiness and rendered inspection agree on lesson identity and 
       assert.equal(rendered.rendered, expected.length, label)
       assert.equal(rendered.visibleOrder, 'match', label)
       assert.equal(rendered.exact, true, label)
-      if (!valid) assert.equal(await discover(page, requested, { timeout: 200 }), 'lesson-missing', label)
+      if (!valid) {
+        assert.equal(await discover(page, requested, { timeout: 200 }), 'lesson-missing', label)
+        await page.evaluate(() => {
+          document.body.insertAdjacentHTML('afterbegin', '<h1 class="CourseMenuTopTitleText">Course</h1>')
+        })
+        assert.equal(await readiness(page, url), 'partial', label)
+      }
     }
   }
 })

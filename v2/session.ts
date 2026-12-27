@@ -217,7 +217,7 @@ export async function readiness(page: Page, target: string) {
     if (result && 'status' in result) return result.status
     return result?.page.links?.length ? 'verified' : 'partial'
   }
-  const state = await page.evaluate(detectPage, { target, classroom })
+  const state = await page.evaluate(detectPage, { target, classroom, verify: true })
   const final = destination(page, target)
   if (final !== 'matched') return final
   if (state === 'login-required') return state
@@ -229,11 +229,13 @@ function detectPage({
   target,
   classroom,
   sample,
+  verify,
   discovery
 }: {
   target: string
   classroom: boolean
   sample?: boolean
+  verify?: boolean
   discovery?: boolean
 }) {
   const requested = new URL(target)
@@ -258,8 +260,9 @@ function detectPage({
     Array.from(document.querySelectorAll('[class*="CourseMenuTopTitleText" i]')).some(
       node => visible(node) && node.textContent?.trim()
     )
-  if (heading && !sample) return 'visible'
-  const rows = '[aria-roledescription="sortable"], [data-rbd-draggable-id], [data-lesson-id]'
+  // A heading can start discovery, but cannot confirm a specific lesson.
+  if (heading && !sample && !(verify && requested.searchParams.has('md'))) return 'visible'
+  const rows = '[aria-roledescription="sortable"], [data-rbd-draggable-id], [data-lesson-id], [data-section-id]'
   const menu =
     rows +
     ', aside, [class*="CourseMenuWrapper"], :is(nav, [role="navigation"]):is([aria-label="Course lessons" i], [aria-label="Course outline" i])'
