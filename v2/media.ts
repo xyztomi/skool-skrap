@@ -127,7 +127,12 @@ async function main() {
   return 'Transfer failed. Check the source and try again.'
 }
 
-export async function saveVideo(directory: string, source: string, signal: AbortSignal, publicSkoolReferrer = false) {
+export async function saveVideo(
+  directory: string,
+  source: string,
+  signal: AbortSignal,
+  { publicSkoolReferrer = false, report }: { publicSkoolReferrer?: boolean; report?: (stage: string) => void } = {}
+) {
   const url = videoUrl(source)
   if (!url) return 'restricted'
   const target = join(directory, 'video.mp4')
@@ -149,9 +154,11 @@ export async function saveVideo(directory: string, source: string, signal: Abort
     // Keep even the public origin out of argv. The signed source still travels only on stdin.
     const config = join(stage, 'referrer.conf')
     if (publicSkoolReferrer) writeFileSync(config, '--referer https://www.skool.com/\n', { flag: 'wx', mode: 0o600 })
+    report?.('Media transfer')
     const result = await transfer(stage, url.href, signal, publicSkoolReferrer)
     if (publicSkoolReferrer) rmSync(config)
     if (result !== 'ok') return result === 'failed' ? 'transfer-failed' : result
+    report?.('Video verification')
     const prepared = await prepareVideo(stage, signal)
     if (signal.aborted) return 'cancelled'
     if (prepared !== 'ok') return prepared === 'failed' ? 'processing-failed' : prepared

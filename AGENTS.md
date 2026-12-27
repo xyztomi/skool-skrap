@@ -4,7 +4,9 @@
 
 Read [ADR-0008](docs/adr/0008-patchright-chromium.md) for Patchright Chromium. Follow the menu from `v2/tui.ts` through `v2/menu.ts`. Input masking and URL validation live in `v2/promptTarget.ts` and `v2/target.ts`. Profile authorization and page checks live in `v2/connection.ts` and `v2/session.ts`.
 
-Trace Chromium discovery through `v2/discovery.ts` and the self-contained serialized inspector in `v2/inspect.ts`. For selection and SQLite, see `v2/selection.ts`, `v2/draft.ts`, `v2/library.ts` and `v2/tui.test.ts`. For downloads, see `v2/media.ts`, `v2/media.test.ts` and [ADR-0004](docs/adr/0004-video-download-engine.md).
+Trace Chromium discovery through `v2/discovery.ts` and the self-contained serialized inspector in `v2/inspect.ts`. For selection and SQLite, see `v2/selection.ts`, `v2/draft.ts`, `v2/library.ts` and `v2/tui.test.ts`.
+
+For downloads, trace `v2/connection.ts` → `v2/lessonMedia.ts` → `v2/media.ts` and [ADR-0004](docs/adr/0004-video-download-engine.md). For transfer failures or v1 comparisons, see [download troubleshooting](docs/agents/browser-verification.md#download-troubleshooting) and `v2/lessonMedia.test.ts`.
 
 For site-facing changes, follow [browser verification](docs/agents/browser-verification.md). Always inspect the live page and its rendered HTML headlessly before editing and verify the same workflow again after the change. Trace the existing workflow before replacing it.
 

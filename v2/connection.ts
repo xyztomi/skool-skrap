@@ -149,13 +149,17 @@ export function connection(profile: string, launch = withProfile, report?: (line
       try {
         for (let attempt = 0; attempt < 2; attempt++) {
           if (active.aborted || revoked()) return 'cancelled'
+          report?.(attempt ? 'Media discovery · refreshing expired source' : 'Media discovery')
           const media: MediaLookup = { lesson: lesson.lesson }
           const result = await check(lesson, active, undefined, undefined, media)
           if (typeof result === 'string') return result
           if (active.aborted || revoked()) return 'cancelled'
           const outcome =
             typeof media.result === 'object'
-              ? await saveVideo(destination, media.result.source, active, media.result.publicSkoolReferrer)
+              ? await saveVideo(destination, media.result.source, active, {
+                  publicSkoolReferrer: media.result.publicSkoolReferrer,
+                  report
+                })
               : media.result
           if (outcome !== 'expired') return outcome ?? 'lookup-timeout'
         }

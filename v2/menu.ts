@@ -2,6 +2,7 @@ import { browse, recoveryOptions, preview, type Library } from './selection'
 import { targetUrl, type Target } from './target'
 import { promptTarget } from './promptTarget'
 
+import { testDownload } from './diagnostic'
 import type { Connection } from './connection'
 
 async function verify(connection: Connection, target: Target, mode: 'automatic' | 'saved' | 'login') {
@@ -62,10 +63,29 @@ const recovery = {
   'login-required': 'Chromium needs sign-in.'
 }
 
+const downloadRecovery = {
+  ...recovery,
+  'player-auth-required': 'The browser player received HTTP 401. Check whether this video plays in Skool.',
+  'player-denied': 'The browser player received HTTP 403. Check video access with the course owner.',
+  'no-video': 'This lesson has no video.',
+  'lookup-timeout': 'No matching media request was confirmed. Refresh the lesson.',
+  ambiguous: 'Multiple players or sources matched. Check the lesson.',
+  unsupported: 'The player uses an unsupported format.',
+  restricted: 'This video is restricted. Ask the owner for a downloadable copy.',
+  'download-denied': 'The provider denied the download (HTTP 403). Ask the owner for a downloadable copy.',
+  'download-auth-required': 'The download requires separate authorization (HTTP 401).',
+  'missing-tool': 'Check yt-dlp and FFmpeg on PATH.',
+  'destination-error': 'Check available space and write access in ~/Downloads.',
+  'transfer-failed': 'Transfer failed. Check the connection and try again.',
+  'processing-failed': 'FFmpeg could not process or decode this video.',
+  expired: 'The source expired again. Refresh the lesson.'
+}
+
 async function downloadFromUrl(
   connection: Connection,
   library: Library,
   profile: string,
+  diagnostic: boolean,
   pending?: Target,
   returnTo?: Target
 ) {
@@ -87,7 +107,14 @@ async function downloadFromUrl(
               : ('login-required' as const)
       while (true) {
         if (typeof result === 'object') {
-          const action = await preview(library, profile, result)
+          const action = await preview(library, profile, result, diagnostic)
+          if (diagnostic && action === 'test' && result.course && result.lesson) {
+            const { community, course, lesson } = result
+            const outcome = await testDownload(connection, { community, course, lesson })
+            console.log('Diagnostic · Download outcome · ' + outcome)
+            if (outcome !== 'saved') console.log(downloadRecovery[outcome])
+            return returnTo ?? pending
+          }
           if (action === 'discard') return discard(pending)
           if (action === 'replace') break
           if (typeof action === 'object') pending = action
@@ -129,7 +156,7 @@ async function downloadFromUrl(
   }
 }
 
-export async function runMenu(profile: string, library: Library, connection: Connection) {
+export async function runMenu(profile: string, library: Library, connection: Connection, diagnostic = false) {
   const { select, isCancel, outro } = await import('@clack/prompts')
   const screens = {
     'My Library': '',
@@ -148,10 +175,10 @@ export async function runMenu(profile: string, library: Library, connection: Con
     })
     if (isCancel(action) || action === 'Exit') break
     if (action === 'Download from URL') {
-      pending = await downloadFromUrl(connection, library, profile, pending)
+      pending = await downloadFromUrl(connection, library, profile, diagnostic, pending)
     } else if (action === 'My Library') {
       const target = await browse(library, profile)
-      if (target) pending = await downloadFromUrl(connection, library, profile, target, pending)
+      if (target) pending = await downloadFromUrl(connection, library, profile, diagnostic, target, pending)
     } else {
       const next = await select({
         message:

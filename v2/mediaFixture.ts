@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { createServer, type Server } from 'node:http'
+import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -16,8 +16,16 @@ export function generateVideo(name = 'fixture.mp4', options: string[] = []) {
   }
 }
 
-export async function serveMedia(assets: Map<string, Buffer>, name: string) {
+export async function serveMedia(
+  assets: Map<string, Buffer>,
+  name: string,
+  allow?: (request: IncomingMessage) => boolean
+) {
   const server = createServer((request, response) => {
+    if (allow && !allow(request)) {
+      response.writeHead(403).end()
+      return
+    }
     const path = request.url?.split('?')[0].slice(1) ?? ''
     const data = assets.get(path)
     const types: Record<string, string> = {
@@ -67,6 +75,12 @@ export function generateHls() {
         'lavfi',
         '-i',
         'testsrc2=s=320x180:d=3',
+        '-f',
+        'lavfi',
+        '-i',
+        'sine=frequency=440:duration=3',
+        '-c:a',
+        'aac',
         '-c:v',
         'libx264',
         '-g',
@@ -99,8 +113,10 @@ export async function verifyOffline(server: Server, file: string) {
     file,
     '-map',
     '0:v:0',
+    '-map',
+    '0:a:0',
     '-abort_on',
-    'empty_output',
+    'empty_output_stream',
     '-f',
     'null',
     '-'

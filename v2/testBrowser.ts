@@ -129,6 +129,28 @@ run((directory, visible, action, options) =>
             contentType: 'text/html',
             body: '<script>history.replaceState(null, "", "?md=other")</script><h1 class="CourseMenuTopTitleText">Course</h1>'
           })
+        if (url.startsWith('https://stream.fixture.invalid/'))
+          return route.fulfill({ contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U' })
+        if (url === lesson + 'privateVideo') {
+          if ((await route.request().headerValue('cookie')) !== 'fixture=yes') return route.fulfill({ status: 401 })
+          const outline = classroomLayout('sortable-flat.html').replace('?md=example', '?md=privateVideo')
+          return route.fulfill({
+            contentType: 'text/html',
+            body:
+              outline +
+              hydration +
+              `
+              <article><button class="skool-mux-attachment" onclick="initialize(this)">Video</button></article>
+              <script>
+                function initialize(button) {
+                  button.outerHTML = '<mux-player playback-id="privatePlayback" custom-domain="fixture.invalid">Video</mux-player>'
+                  fetch('https://stream.fixture.invalid/preview.m3u8', {mode:'no-cors'})
+                  setTimeout(() => fetch('https://stream.fixture.invalid/privatePlayback.m3u8?token=signedSecret',
+                    {mode:'no-cors'}), 200)
+                }
+              </script>`
+          })
+        }
         if (![lesson + 'privateLesson', lesson + 'expired'].includes(url)) return route.abort()
         const session = url.endsWith('expired') ? 'renewed' : 'yes'
         const signed = (await route.request().headerValue('cookie')) === 'fixture=' + session

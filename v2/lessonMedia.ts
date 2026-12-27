@@ -40,8 +40,8 @@ type Failure =
   | 'no-video'
   | 'lookup-timeout'
   | 'expired'
-  | 'login-required'
-  | 'access-denied'
+  | 'player-auth-required'
+  | 'player-denied'
 export type MediaLookup = { lesson: string; result?: Failure | { source: string; publicSkoolReferrer: boolean } }
 
 // Serialized into Chromium. Require an explicit lesson owner for generic
@@ -159,8 +159,8 @@ export async function observeLesson(page: Page, lesson: string) {
           since = Date.now()
         }
         if (source && Date.now() - since >= 450) {
-          if (status === 401) return 'login-required'
-          if (status === 403) return 'access-denied'
+          if (status === 401) return 'player-auth-required'
+          if (status === 403) return 'player-denied'
           if (status === 410) return 'expired'
           if (status >= 200 && status < 300) {
             // Only preserve the public origin. Never copy a lesson path or session headers.

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
-import { readdirSync } from 'node:fs'
+import { execFile } from 'node:child_process'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
+import { promisify } from 'node:util'
+import { chromium } from 'patchright'
 import { generateHls, serveMedia, verifyOffline } from './mediaFixture'
 import { temporaryHome } from './testTerminal'
 
@@ -40,3 +43,75 @@ function registerJourney(driver?: Journey) {
 
 // #8 must supply both drivers and make this test unconditional.
 registerJourney()
+
+async function diagnose(t: TestContext, outcome: 'saved' | 'download-denied') {
+  const home = temporaryHome(t)
+  const assets = generateHls()
+  const requested = new Set<string>()
+  let unsafeHeaders = false
+  const { server, url } = await serveMedia(assets, 'stream.m3u8', request => {
+    const { referer, authorization, cookie } = request.headers
+    if (referer !== 'https://www.skool.com/' || authorization || cookie) {
+      unsafeHeaders = true
+      return false
+    }
+    requested.add(request.url?.slice(1) ?? '')
+    return outcome === 'saved'
+  })
+  t.after(() => server.close())
+
+  // Route only the expected signed playlist to loopback. Keep real yt-dlp flags and configuration.
+  const tools = temporaryHome(t)
+  writeFileSync(
+    join(tools, 'yt-dlp'),
+    `#!/usr/bin/env python3
+import os, subprocess, sys
+from pathlib import Path
+
+args = sys.argv[1:]
+os.environ['PATH'] = os.environ['PATH'].split(os.pathsep, 1)[1]
+if args == ['--ignore-config', '--version']:
+    os.execvp('yt-dlp', ['yt-dlp', *args])
+(Path.home() / 'transfer').touch(exist_ok=False)
+if sys.stdin.buffer.read() != b'https://stream.fixture.invalid/privatePlayback.m3u8?token=signedSecret\\n':
+    sys.exit(1)
+if any('://' in arg or 'signedSecret' in arg or 'fixture=yes' in arg for arg in args):
+    sys.exit(1)
+sys.exit(subprocess.run(['yt-dlp', *args], input=b'${url}\\n').returncode)
+`,
+    { mode: 0o700 }
+  )
+  await promisify(execFile)('python3', ['-B', 'v2/testDiagnosisPty.py', process.execPath, outcome], {
+    env: {
+      ...process.env,
+      HOME: home,
+      PATH: `${tools}:${process.env.PATH}`,
+      no_proxy: '127.0.0.1',
+      FIXTURE_CHROMIUM: chromium.executablePath(),
+      NO_COLOR: '1',
+      TERM: 'xterm'
+    },
+    timeout: 40000
+  })
+  assert.equal(unsafeHeaders, false)
+  assert.deepEqual(requested, new Set(outcome === 'saved' ? assets.keys() : ['stream.m3u8']))
+  const files = readdirSync(home, { recursive: true, encoding: 'utf8' })
+  assert.ok(!files.some(file => file.endsWith('lesson.json')))
+  const library = readFileSync(join(home, '.skool-skrap', 'library.sqlite'))
+  for (const value of ['fixture.invalid', 'privatePlayback', 'signedSecret', 'fixture=yes'])
+    assert.ok(!library.includes(value))
+  return { home, files, server }
+}
+
+test('diagnose one pasted lesson, cancel, then confirm once and play offline', { timeout: 45000 }, async t => {
+  const { home, files, server } = await diagnose(t, 'saved')
+  const videos = files.filter(file => file.endsWith('.mp4'))
+  assert.equal(videos.length, 1)
+  assert.ok(videos[0].startsWith('Downloads/'))
+  await verifyOffline(server, join(home, videos[0]))
+})
+
+test('diagnose a denied transfer without leaving a download folder', { timeout: 45000 }, async t => {
+  const { files } = await diagnose(t, 'download-denied')
+  assert.ok(!files.some(file => file.startsWith('Downloads/') || file.endsWith('.mp4')))
+})
