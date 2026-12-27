@@ -5,7 +5,14 @@ import { createInterface } from 'node:readline'
 
 function run(tool: string, args: string[], cwd: string, signal: AbortSignal, input?: string) {
   return new Promise<
-    'ok' | 'missing-tool' | 'failed' | 'cancelled' | 'restricted' | 'expired' | 'login-required' | 'access-denied'
+    | 'ok'
+    | 'missing-tool'
+    | 'failed'
+    | 'cancelled'
+    | 'restricted'
+    | 'expired'
+    | 'download-auth-required'
+    | 'download-denied'
   >(resolve => {
     if (signal.aborted) return resolve('cancelled')
     const child = spawn(tool, args, { cwd, signal, stdio: ['pipe', 'ignore', 'pipe'] })
@@ -28,8 +35,8 @@ function run(tool: string, args: string[], cwd: string, signal: AbortSignal, inp
       if (/\bDRM\b/i.test(diagnostic)) return resolve('restricted')
       if (/HTTP Error 410\b|\b(?:URL|token|signature|request) (?:has )?expired\b/i.test(diagnostic))
         return resolve('expired')
-      if (/HTTP Error 401\b/i.test(diagnostic)) return resolve('login-required')
-      if (/HTTP Error 403\b/i.test(diagnostic)) return resolve('access-denied')
+      if (/HTTP Error 401\b/i.test(diagnostic)) return resolve('download-auth-required')
+      if (/HTTP Error 403\b/i.test(diagnostic)) return resolve('download-denied')
       resolve('failed')
     })
     child.stdin.end(input)
@@ -114,6 +121,8 @@ async function main() {
   if (result === 'saved') return
   if (result === 'destination-error') return 'Choose a writable folder that supports hard links.'
   if (result === 'processing-failed') return 'FFmpeg could not process or decode the video.'
+  if (result === 'download-denied') return 'The provider denied this download. Ask the owner for a downloadable copy.'
+  if (result === 'download-auth-required') return 'This download requires separate authorization from the provider.'
   return 'Transfer failed. Check the source and try again.'
 }
 

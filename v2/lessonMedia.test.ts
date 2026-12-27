@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
@@ -254,4 +254,31 @@ test('suppress native autoplay inside a closed player shadow root', async t => {
     </script>`
   )
   assert.equal(await save(), 'access-denied')
+})
+
+test('a permitted browser playlist can still refuse a separate download without invalidating the profile', async t => {
+  const { server, url } = await serveMedia(new Map(), 'master.m3u8')
+  t.after(() => server.close())
+  server.removeAllListeners('request')
+  let status = 403
+  let credentials = false
+  server.on('request', (request, response) => {
+    credentials ||= Boolean(request.headers.authorization || request.headers.cookie || request.headers.referer)
+    response.writeHead(status).end()
+  })
+  let visits = 0
+  const { home, profile, save } = await fixture(t, () => {
+    visits++
+    return `<main data-lesson-id="example">
+      <video preload="none" src="${url}?token=private"></video>
+      <script>fetch('${url}?token=private',{mode:'no-cors'})</script>
+    </main>`
+  })
+  assert.equal(await save(), 'download-denied')
+  status = 401
+  assert.equal(await save(), 'download-auth-required')
+  assert.equal(visits, 2)
+  assert.equal(credentials, false)
+  assert.equal(profile.state(), 'connected')
+  assert.equal(existsSync(join(home, 'video.mp4')), false)
 })
