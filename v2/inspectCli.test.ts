@@ -141,4 +141,14 @@ test('inspection counts plain links between marked rows and excludes trailing na
   assert.equal(result.rendered, 3)
   assert.equal(result.requestedVisible, true)
   assert.equal(result.exact, true)
+  await page.setContent(
+    '<nav aria-label="Pagination"><a href="?md=outside">Next</a></nav>' +
+      '<nav aria-label="Course lessons"><a href="?md=two">Second</a></nav>'
+  )
+  const navigation = await page.evaluate(compareRendered, {
+    target: { community: 'demo', course: 'abc' },
+    ids: ['two']
+  })
+  assert.equal(navigation.rendered, 1)
+  assert.equal(navigation.exact, true)
 })

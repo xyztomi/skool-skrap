@@ -15,7 +15,7 @@ function requirements(number, includeParent = true) {
   return issue
 }
 
-function notes(file, base, head) {
+function notes(file, base, head, issue) {
   const empty = { findings: [], verification: [], history: [], incrementalRange: null }
   let previous
   try {
@@ -26,9 +26,14 @@ function notes(file, base, head) {
   }
   const { findings, verification, history, incrementalRange } = previous
   if (![findings, verification, history].every(Array.isArray)) throw new Error('Invalid brief')
-  if (previous.base === base && previous.head === head) return { findings, verification, history, incrementalRange }
+  const changed = JSON.stringify(previous.issue) !== JSON.stringify(issue)
+  if (!changed && previous.base === base && previous.head === head)
+    return { findings, verification, history, incrementalRange }
 
-  history.push({ base: previous.base, head: previous.head, findings, verification })
+  const prior = { base: previous.base, head: previous.head, findings, verification }
+  if (changed) prior.issue = previous.issue
+  history.push(prior)
+  if (changed) return { ...empty, history }
   const fastForward =
     previous.base === base &&
     /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(previous.head) &&
@@ -44,6 +49,7 @@ function writeBrief(base, head, number) {
     .digest('hex')
   const file = git('rev-parse', '--git-path', 'review-' + key + '.json')
   const range = base + '...' + head
+  const issue = number ? requirements(number) : null
   const brief = {
     branch,
     base,
@@ -51,8 +57,8 @@ function writeBrief(base, head, number) {
     range,
     commits: git('log', '--format=%H %s', base + '..' + head).split('\n'),
     files: git('diff', '--name-only', '-z', range).split('\0').filter(Boolean),
-    issue: number ? requirements(number) : null,
-    ...notes(file, base, head)
+    issue,
+    ...notes(file, base, head, issue)
   }
   const temp = file + '.' + process.pid
   writeFileSync(temp, JSON.stringify(brief, null, 2) + '\n', { mode: 0o600, flag: 'wx' })

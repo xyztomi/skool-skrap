@@ -69,7 +69,7 @@ export function compareRendered({ target, ids }: { target: Target; ids: string[]
     for (const node of document.querySelectorAll<HTMLElement>(rows)) {
       if (!visible(node)) continue
       const menu = node.closest(
-        'aside, nav[aria-label], [role=navigation][aria-label], [class*="CourseMenuWrapper"], [data-rbd-draggable-id], [data-lesson-id], [aria-roledescription=sortable], ' +
+        'aside, :is(nav, [role=navigation]):is([aria-label="Course lessons" i], [aria-label="Course outline" i]), [class*="CourseMenuWrapper"], [data-rbd-draggable-id], [data-lesson-id], [aria-roledescription=sortable], ' +
           section
       )
       if (!menu && !(hasRow(node, 'previousElementSibling') && hasRow(node, 'nextElementSibling'))) continue

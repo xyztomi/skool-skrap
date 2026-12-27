@@ -94,3 +94,20 @@ test('only forward revisions on an unchanged base get an incremental range', t =
   assert.throws(() => brief(), /Could not prepare/)
   assert.equal(readFileSync(file, 'utf8'), 'private invalid JSON')
 })
+
+test('changed parent requirements restart review even on the same revision', t => {
+  const { brief, commit } = fixture(t)
+  brief('9')
+  commit('Fix')
+  const { data, file } = brief('9')
+  assert.ok(data.incrementalRange)
+  data.issue.parent.body = 'Earlier requirements'
+  data.verification.push('Prior tests')
+  writeFileSync(file, JSON.stringify(data))
+  const updated = brief('9').data
+  assert.equal(updated.incrementalRange, null)
+  assert.deepEqual(updated.verification, [])
+  assert.equal(updated.history.at(-1).issue.parent.body, 'Earlier requirements')
+  assert.deepEqual(updated.history.at(-1).verification, ['Prior tests'])
+  assert.deepEqual(brief('9').data, updated)
+})
