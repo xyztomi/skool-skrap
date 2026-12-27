@@ -19,7 +19,7 @@ export async function run(launch = withProfile) {
     await runMenu(
       profile,
       library,
-      connection(profile, launch, diagnostic ? line => console.log('Diagnostic · ' + line) : undefined),
+      connection(profile, launch, diagnostic ? line => console.log('Diagnostic · ' + line) : undefined, console.error),
       diagnostic
     )
   } finally {

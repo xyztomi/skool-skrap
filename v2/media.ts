@@ -162,7 +162,7 @@ async function main() {
   const { value: source } = await lines[Symbol.asyncIterator]().next()
   lines.close()
   if (!source || !videoUrl(source)) return 'Provide an HTTP or HTTPS video URL without credentials.'
-  const result = await saveWithTools(directory, source, signal)
+  const result = await saveWithTools(directory, source, signal, { warn: console.error })
   if (result === 'saved') return
   if (result === 'destination-error') return 'Choose a writable folder that supports hard links.'
   if (result === 'processing-failed') return 'FFmpeg could not process or decode the video.'
@@ -174,6 +174,7 @@ async function main() {
 type SaveOptions = {
   publicSkoolReferrer?: boolean
   report?: (stage: string) => void
+  warn?: (message: string) => void
   maxHeight?: number
 }
 
@@ -186,7 +187,7 @@ async function saveWithTools(
   directory: string,
   source: string,
   signal: AbortSignal,
-  { publicSkoolReferrer = false, report, maxHeight }: SaveOptions = {}
+  { publicSkoolReferrer = false, report, warn, maxHeight }: SaveOptions = {}
 ) {
   const url = videoUrl(source)
   if (!url) return 'restricted'
@@ -227,7 +228,7 @@ async function saveWithTools(
       rmSync(stage, { recursive: true, force: true })
     } catch {
       // A cleanup failure must not replace the publication or recovery result.
-      console.error('Could not remove temporary files. Check the destination for a hidden .media- folder.')
+      warn?.('Could not remove temporary files. Check the destination for a hidden .media- folder.')
     }
   }
 }
