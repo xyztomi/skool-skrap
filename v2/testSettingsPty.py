@@ -32,7 +32,7 @@ with terminal(command, columns=180) as app:
     app.step(b'', b'Exit')
     first = app.step(settings, b'Save defaults')
     assert b'Best available' in first and home + b'/Downloads' in first
-    choices = app.step(b'\r', b'480p')
+    choices = app.open_quality()
     assert b'1080p' in choices and b'720p' in choices
     app.step(down * 2 + b'\r', b'Save defaults')
     app.step(down + b'\r', b'Destination folder')
@@ -54,7 +54,7 @@ with terminal(command, columns=180) as app:
     app.step(b'', b'Exit')
     saved = app.step(settings, b'Save defaults')
     assert b'720p max' in saved and home + b'/My videos' in saved
-    app.step(b'\r', b'480p')
+    app.open_quality()
     assert b'480p max' in app.step(down + b'\r', b'Save defaults')
     app.step(b'\x1b', b'Exit')
     restored = app.step(settings, b'Save defaults')

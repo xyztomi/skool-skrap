@@ -6,9 +6,16 @@ fail() {
   exit 1
 }
 
-usage='Use npm run review [-- PR_NUMBER] or npm run review -- --brief [ISSUE_NUMBER] or npm run review -- --all'
+usage='Use npm run review [-- PR_NUMBER] or npm run review -- --brief [ISSUE_NUMBER] or npm run review -- --all or npm run review -- --record <finding|verification|live> [ISSUE_NUMBER|--all]'
 brief=false
-if [ "${1-}" = '--brief' ]; then
+record=''
+if [ "${1-}" = '--record' ]; then
+  case "${2-}" in
+    finding|verification|live) record=$2 ;;
+    *) fail "$usage" ;;
+  esac
+  shift 2
+elif [ "${1-}" = '--brief' ]; then
   brief=true
   shift
 fi
@@ -21,6 +28,9 @@ if [ "$#" -eq 1 ]; then
 fi
 changes=$(git status --porcelain)
 [ -z "$changes" ] || fail 'Commit or set aside local changes before reviewing.'
+if [ -n "$record" ]; then
+  exec node .github/review-brief.js --record "$record" "$@"
+fi
 if [ "${1-}" = '--all' ]; then
   head=$(git rev-parse HEAD)
   node .github/review-brief.js --all "$head"

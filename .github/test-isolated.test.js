@@ -4,7 +4,16 @@ const { execFileSync } = require('node:child_process')
 const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
 const { tmpdir } = require('node:os')
-const { snapshot } = require('./test-isolated')
+const { overlayFiles, snapshot } = require('./test-isolated')
+
+test('manifest entries use the same overlay path checks as explicit files', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'manifest-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, 'files.txt')
+  writeFileSync(path, 'v2/../outside.ts\n')
+  assert.throws(() => snapshot(dir, dir, overlayFiles(['--manifest', path])), /Invalid overlay path/)
+  assert.throws(() => overlayFiles(['--manifest']), /Expected a path/)
+})
 
 test('an isolated build receives only the chosen edits, additions and removals', t => {
   const cwd = mkdtempSync(join(tmpdir(), 'parallel-'))
@@ -28,7 +37,9 @@ test('an isolated build receives only the chosen edits, additions and removals',
   rmSync(join(cwd, 'v2/old.ts'))
   const dir = join(cwd, 'snapshot')
   mkdirSync(dir)
-  snapshot(cwd, dir, ['v2/mine.ts', 'v2/new.ts', 'v2/old.ts'])
+  const manifest = join(cwd, 'files.txt')
+  writeFileSync(manifest, 'v2/new.ts\r\n\r\nv2/old.ts\r\n')
+  snapshot(cwd, dir, overlayFiles(['v2/mine.ts', '--manifest', manifest, 'v2/old.ts']))
   const read = name => readFileSync(join(dir, name), 'utf8')
   assert.equal(read('v2/mine.ts'), 'after')
   assert.equal(read('v2/new.ts'), 'new')
