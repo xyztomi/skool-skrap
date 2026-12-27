@@ -16,7 +16,12 @@ export function temporaryHome(t: TestContext) {
 
 export async function startTerminal(t: TestContext, home = temporaryHome(t), args = ['personal']) {
   const terminal = spawn(process.execPath, ['.build/share.js', ...args], { env: { ...process.env, HOME: home } })
-  t.after(() => { terminal.kill() })
+  const closed = new Promise<void>(resolve => terminal.once('close', () => resolve()))
+  function stop() {
+    if (terminal.exitCode === null && terminal.signalCode === null) terminal.kill('SIGKILL')
+    return closed
+  }
+  t.after(stop)
   let errors = ''
   terminal.stderr.on('data', chunk => { errors += chunk })
   const lines = createInterface({ input: terminal.stdout })
@@ -28,7 +33,7 @@ export async function startTerminal(t: TestContext, home = temporaryHome(t), arg
   }
   const startup = setTimeout(() => {
     errors = 'Terminal did not start within 3 seconds. Check loopback access.'
-    terminal.kill()
+    stop()
   }, 3000)
   const code = await nextLine().finally(() => clearTimeout(startup))
   const [profile, port, key] = code.split(':')

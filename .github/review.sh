@@ -1,0 +1,34 @@
+#!/bin/sh
+set -eu
+
+fail() {
+  echo "$1" >&2
+  exit 1
+}
+
+case "${1-}" in
+  *[!0-9]*) fail 'Use npm run review [-- PR_NUMBER]' ;;
+esac
+[ "$#" -le 1 ] || fail 'Use npm run review [-- PR_NUMBER]'
+changes=$(git status --porcelain)
+[ -z "$changes" ] || fail 'Commit or set aside local changes before reviewing.'
+git fetch origin main
+base=$(git rev-parse origin/main)
+head=$(git rev-parse HEAD)
+range="$base...$head"
+git merge-base --is-ancestor "$base" "$head" || fail 'Integrate origin/main before reviewing.'
+if git diff --quiet "$range"; then
+  fail 'No changes to review against origin/main.'
+fi
+git diff --check "$range"
+
+if [ "$#" -eq 1 ]; then
+  pr=$(gh api "repos/xyztomi/skool-skrap/pulls/$1")
+  printf '%s\n' "$pr" | node .github/check-review.js "$range"
+  echo "PR #$1 matches the local review range."
+else
+  git log "$base..$head" --oneline
+  git diff --stat "$range"
+  echo "Inspect the full patch with git diff $range"
+fi
+echo "Reviewed range: $range"

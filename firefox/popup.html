@@ -33,6 +33,10 @@
   </div>
 </main>
 <button type="button">Check again</button><small>Local only</small>
+<div style="margin-top:12px">
+  <button type="button" id="copy-sample" hidden>Copy diagnostic sample</button>
+  <textarea id="sample" aria-label="Diagnostic sample" readonly hidden></textarea>
+</div>
 <fieldset hidden style="margin:16px 0 0;border:0;padding:0">
   <label>Pairing code<input autocomplete="off" spellcheck="false" placeholder="From npm run share -- personal"></label>
   <button id="send" disabled>Send</button>

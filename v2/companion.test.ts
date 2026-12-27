@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
-import test, { type TestContext } from 'node:test'
+import nodeTest, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright'
+import { chromium, firefox, type BrowserType } from 'playwright'
 import { extensionOrigin, startTerminal } from './testTerminal'
 
 const classroom = 'https://www.skool.com/demo/classroom'
@@ -12,9 +12,17 @@ function fixture(name: string) {
   return readFileSync('v2/fixtures/' + name + '.html', 'utf8')
 }
 
-async function popup(t: TestContext, deliver?: (raw: string) => Promise<number>) {
-  const browser = await chromium.launch()
-  t.after(() => browser.close())
+type Fixture = { context: TestContext, engine: BrowserType }
+
+function test(name: string, run: (fixture: Fixture) => Promise<void>) {
+  for (const engine of [chromium, firefox]) {
+    nodeTest(engine.name() + ' · ' + name, { timeout: 30000 }, context => run({ context, engine }))
+  }
+}
+
+async function popup(t: Fixture, deliver?: (raw: string) => Promise<number>) {
+  const browser = await t.engine.launch()
+  t.context.after(() => browser.close())
   const page = await browser.newPage()
   const tab = await browser.newPage()
   page.setDefaultTimeout(2000)
@@ -26,9 +34,9 @@ async function popup(t: TestContext, deliver?: (raw: string) => Promise<number>)
 
   // Run the serialized inspector in a separate document, as Firefox does.
   await page.exposeFunction('activeUrl', () => tab.url())
-  await page.exposeFunction('inspectTab', (source: string) => {
+  await page.exposeFunction('inspectTab', (source: string, args: boolean[]) => {
     assert.equal(new URL(tab.url()).hostname, 'www.skool.com')
-    return tab.evaluate('(' + source + ')()')
+    return tab.evaluate('(' + source + ')(...' + JSON.stringify(args) + ')')
   })
   const requests: string[] = []
   await page.exposeFunction('deliver', (raw: string) => {
@@ -49,7 +57,7 @@ async function popup(t: TestContext, deliver?: (raw: string) => Promise<number>)
       })
       window.browser = {
         tabs: { query: async () => [{ url: await window.activeUrl(), id: 1 }] },
-        scripting: { executeScript: async ({ func }) => [{ result: await window.inspectTab(func.toString()) }] }
+        scripting: { executeScript: async ({ func, args }) => [{ result: await window.inspectTab(func.toString(), args) }] }
       }` })
     await page.addScriptTag({ path: 'firefox/popup.js' })
     await ready.waitFor()
@@ -60,9 +68,16 @@ async function popup(t: TestContext, deliver?: (raw: string) => Promise<number>)
     await page.getByText('Check again', { exact: true }).click()
     await ready.waitFor()
   }
+  async function manualCopy() {
+    await page.addScriptTag({ content: 'Object.defineProperty(navigator, "clipboard", {value: undefined})' })
+    await page.getByRole('button', { name: 'Copy diagnostic sample' }).click()
+    const sample = page.getByLabel('Diagnostic sample', { exact: true })
+    await sample.waitFor()
+    return { sample, html: await sample.inputValue() }
+  }
   const outline = page.getByRole('region', { name: 'Course outline' })
   const rows = outline.locator('ol > li')
-  return { page, tab, inspect, refresh, outline, rows, requests }
+  return { page, tab, inspect, refresh, outline, rows, requests, manualCopy }
 }
 
 test('classroom counts visible course links and clears stale results', async t => {
@@ -195,7 +210,7 @@ test('cancel and changed selection prevent delivery', async t => {
   assert.deepEqual(requests, [])
 })
 
-function pairedPopup(t: TestContext, port: string) {
+function pairedPopup(t: Fixture, port: string) {
   const endpoint = 'http://127.0.0.1:' + port + '/share'
   // Simulate Firefox's extension origin while delivering the actual popup request.
   return popup(t, async raw => {
@@ -208,8 +223,8 @@ function pairedPopup(t: TestContext, port: string) {
   })
 }
 
-test('delivery sends the reviewed outline and confirmed lesson to the terminal', { timeout: 15000 }, async t => {
-  const { code, port, key, nextLine } = await startTerminal(t)
+test('delivery sends the reviewed outline and confirmed lesson to the terminal', async t => {
+  const { code, port, key, nextLine } = await startTerminal(t.context)
   const { page, tab, inspect, requests } = await pairedPopup(t, port)
 
   await inspect(lessonUrl + '&token=private#secret', `
@@ -241,7 +256,7 @@ test('delivery sends the reviewed outline and confirmed lesson to the terminal',
   })
 })
 
-async function shareClassroom(t: TestContext, html: string) {
+async function shareClassroom(t: Fixture, html: string) {
   const { page, inspect, requests } = await popup(t, async () => 204)
   await inspect(classroom, html)
   await page.getByLabel('Pairing code').fill('personal:12345:' + 'a'.repeat(32))
@@ -288,8 +303,8 @@ test('a linked title and sibling cover represent one course', async t => {
   assert.equal(result.cards, undefined)
 })
 
-test('sortable section headers group all 43 lessons from popup to terminal', { timeout: 15000 }, async t => {
-  const { code, port, terminal, nextLine } = await startTerminal(t)
+test('sortable section headers group all 43 lessons from popup to terminal', async t => {
+  const { code, port, terminal, nextLine } = await startTerminal(t.context)
   const { page, inspect, outline, refresh } = await pairedPopup(t, port)
   // Preserve the sidebar hierarchy and group sizes with synthetic labels and IDs.
   const sortable = 'role="button" aria-roledescription="sortable" aria-disabled="true"'
@@ -317,4 +332,72 @@ test('sortable section headers group all 43 lessons from popup to terminal', { t
   for (const count of [4, 4, 43, 21]) assert.match(await nextLine(), new RegExp(' · ' + count + ' selected'))
   await refresh(sidebar.replace('class="items"', 'hidden'))
   assert.match(await outline.innerText(), /Unit 0 · No visible lessons/)
+})
+
+test('copy diagnostic sample recreates only the synthetic sidebar without sending it', async t => {
+  const { page, inspect, requests, outline } = await popup(t)
+  const sample = '<main>Private body<a href="?md=outside">Outside</a></main>' +
+    '<aside id="private" aria-label="Private sidebar"><div data-section-id="private-section">' +
+    '<button aria-expanded="true" onclick="private()">Private section</button>' +
+    '<div role="button" aria-roledescription="sortable" aria-disabled="true" data-lesson-id="example">' +
+    '<a href="?md=example&token=private#private"><div title="Private title">Private title</div></a></div>' +
+    '<a href="?md=private-id">Other</a><a href="?md=example">Duplicate</a>' +
+    '<img src="private"><script>private</script><input value="private"><a href="https://outside.test">Outside</a>' +
+    '</div></aside>'
+  await inspect(lessonUrl, sample)
+  const copies: string[] = []
+  await page.exposeFunction('captureCopy', (value: string) => { copies.push(value) })
+  await page.addScriptTag({ content: 'Object.defineProperty(navigator, "clipboard", {value: {writeText: window.captureCopy}})' })
+  await page.getByRole('button', { name: 'Copy diagnostic sample' }).click()
+  await page.getByText(/Sample copied/).waitFor()
+  assert.equal(copies.length, 1)
+  assert.deepEqual(requests, [])
+  const [html] = copies
+  assert.doesNotMatch(html, /private|outside|example|token|onclick|<script|input|img|duplicate|other/i)
+  assert.match(html, /aria-expanded="true"/)
+  assert.match(html, /aria-roledescription="sortable"/)
+  assert.match(html, /aria-disabled="true"/)
+  await inspect(classroom + '/abc?md=lesson-1', html)
+  assert.equal(await outline.locator('strong').count(), 1)
+  assert.deepEqual(await outline.locator('ol ol code').allTextContents(), ['lesson-1', 'lesson-2'])
+  assert.equal(await outline.locator('[aria-current] code').innerText(), 'lesson-1')
+})
+
+test('clipboard denial offers a flat menu sample and clears it on refresh', async t => {
+  const { page, inspect, refresh, manualCopy } = await popup(t)
+  await inspect(lessonUrl, fixture('firefox-flat'))
+  const copy = page.getByRole('button', { name: 'Copy diagnostic sample' })
+  const { sample, html } = await manualCopy()
+  assert.equal(html.match(/aria-roledescription="sortable"/g)?.length, 8)
+  assert.doesNotMatch(html, /Sample course|Lesson 6|example|drag-help|Drag instructions/)
+  await refresh('<input type="password">')
+  assert.equal(await copy.count(), 0)
+  assert.equal(await sample.inputValue(), '')
+})
+
+test('diagnostics preserve repeated IDs, expanded content and determinate progress', async t => {
+  const { inspect, outline, manualCopy } = await popup(t)
+  await inspect(lessonUrl, `<aside>
+    <div role="progressbar" aria-valuenow="73">73%</div>
+    <article><details open><summary>Private</summary>
+      <div data-section-id="same"><a data-rbd-draggable-id="module-private" href="?md=example">Private</a></div>
+      <div data-section-id="same"><a data-rbd-draggable-id="module-private" href="?md=second">Private</a></div>
+    </details></article></aside>`)
+  const { html } = await manualCopy()
+  assert.doesNotMatch(html, /private|same|73/i)
+  assert.equal(html.match(/data-section-id="section-1"/g)?.length, 2)
+  assert.equal(html.match(/data-rbd-draggable-id="module-1"/g)?.length, 2)
+  await inspect(classroom + '/abc?md=lesson-1', html)
+  assert.doesNotMatch(await outline.innerText(), /Loading/)
+  assert.deepEqual(await outline.locator('ol ol code').allTextContents(), ['lesson-1', 'lesson-2'])
+})
+
+test('mixed menus keep explicit anchors and plain links in order', async t => {
+  const { inspect, manualCopy, rows } = await popup(t)
+  await inspect(lessonUrl, '<a data-lesson-id="example">First</a><a href="?md=two">Second</a>' +
+    '<div data-lesson-id="three"><a href="?md=three">Third</a></div>')
+  const { html } = await manualCopy()
+  assert.equal(html.match(/href=/g)?.length, 2)
+  await inspect(classroom + '/abc?md=lesson-1', html)
+  assert.deepEqual(await rows.locator('code').allTextContents(), ['lesson-1', 'lesson-2', 'lesson-3'])
 })
