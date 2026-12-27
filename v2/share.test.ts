@@ -250,3 +250,17 @@ test('browsing a linked course distinguishes it from an unknown pasted target', 
   assert.match(unknown, /missing.*first.*Unresolved.*Firefox/)
   assert.doesNotMatch(unknown, /visible page|Confirmed link/)
 })
+
+test('mixed classrooms keep confirmed links separate from estimated cards', async t => {
+  const { nextLine, key, port, terminal } = await startTerminal(t)
+  await nextLine()
+  await nextLine()
+  const send = sharePage(port)
+  const fields = { ...classroom, links: ['abc'], estimated: true }
+  assert.equal((await send(key, 'personal', fields)).status, 403)
+  assert.equal((await send(key, 'personal', { ...fields, cards: 2 })).status, 204)
+  terminal.stdin.write('browse\n')
+  const received = await nextLine()
+  assert.match(received, /Confirmed links: abc.*2 estimated cards.*Firefox/)
+  assert.equal(await nextLine(), received)
+})

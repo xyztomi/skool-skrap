@@ -232,29 +232,39 @@ test('delivery sends only the confirmed lesson to the terminal', { timeout: 1500
   })
 })
 
-test('classroom sharing sends distinct visible course IDs without URL parameters', async t => {
+async function shareClassroom(t: TestContext, html: string) {
   const { page, inspect, requests } = await popup(t, async () => 204)
-  await inspect(classroom, `
+  await inspect(classroom, html)
+  await page.getByLabel('Pairing code').fill('personal:12345:' + 'a'.repeat(32))
+  await page.getByRole('button', { name: 'Send to personal' }).click()
+  await page.getByText('Sent to personal').waitFor()
+  return JSON.parse(JSON.parse(requests[0]).body)
+}
+
+test('classroom sharing sends distinct visible course IDs without URL parameters', async t => {
+  const result = await shareClassroom(t, `
     <a href="/demo/classroom/abc?token=private">First</a>
     <a href="/demo/classroom/abc/">Duplicate</a>
     <a href="/demo/classroom/def">Second</a>
     <a hidden href="/demo/classroom/hidden">Hidden</a>
     <a href="/other/classroom/foreign">Other</a>`)
-  await page.getByLabel('Pairing code').fill('personal:12345:' + 'a'.repeat(32))
-  await page.getByRole('button', { name: 'Send to personal' }).click()
-  await page.getByText('Sent to personal').waitFor()
-  assert.deepEqual(JSON.parse(JSON.parse(requests[0]).body).links, ['abc', 'def'])
-  assert.doesNotMatch(requests[0], /private/)
+  assert.deepEqual(result.links, ['abc', 'def'])
+  assert.doesNotMatch(JSON.stringify(result), /private/)
 })
 
 test('visual classroom sharing estimates cards without inventing course IDs', async t => {
-  const { page, inspect, requests } = await popup(t, async () => 204)
-  await inspect(classroom, '<div class="CourseCard" style="width:300px;height:180px">Example</div>')
-  await page.getByLabel('Pairing code').fill('personal:12345:' + 'a'.repeat(32))
-  await page.getByRole('button', { name: 'Send to personal' }).click()
-  await page.getByText('Sent to personal').waitFor()
-  const result = JSON.parse(JSON.parse(requests[0]).body)
+  const result = await shareClassroom(t, '<div class="CourseCard" style="width:300px;height:180px">Example</div>')
   assert.equal(result.cards, 1)
   assert.equal(result.links, undefined)
   assert.equal(result.estimated, true)
+})
+
+test('mixed classrooms estimate only cards outside confirmed links', async t => {
+  const result = await shareClassroom(t, `
+    <style>.CourseCard {width:300px;height:180px}</style>
+    <a href="/demo/classroom/abc"><div class="CourseCard">First</div></a>
+    <div class="CourseCard"><a href="/demo/classroom/def">Second</a></div>
+    <div class="CourseCard">Third</div>`)
+  assert.deepEqual(result.links, ['abc', 'def'])
+  assert.equal(result.cards, 1)
 })

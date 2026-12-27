@@ -46,7 +46,7 @@ replaced.
 
 In Firefox 142 or newer, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and select `firefox/manifest.json` from this repository or the ZIP built by `npm run package:firefox`. Firefox removes the temporary add-on on restart.
 
-Open a classroom in your signed-in Firefox profile. From the extensions menu, choose **Skool Classroom Companion**. The popup checks the active page on demand and counts distinct visible course links for that community. When links are absent, the popup uses classroom navigation and visible covers to estimate possible course cards. Open a course to check its title. Use **Check again** after loading finishes.
+Open a classroom in your signed-in Firefox profile. From the extensions menu, choose **Skool Classroom Companion**. The popup checks the active page on demand and counts distinct visible course links for that community. The popup uses classroom navigation and visible covers to estimate additional cards without recognizable links. Open a course to check its title. Use **Check again** after loading finishes.
 
 The count may include locked courses or omit content that has not loaded yet. Detection confirms page structure only. It cannot establish sign-in or download permission.
 
@@ -89,7 +89,7 @@ Use Node.js 24 or newer and run `npm ci` once. To check pairing manually with an
 
 The receiver listens on a random IPv4 loopback port. The code contains the profile, port and a random one-use key. Keep it private and only paste codes from your own terminal. The popup sends a JSON POST to `127.0.0.1` only after Send and a fresh page check. The receiver checks the Firefox extension origin format, key, profile and Skool page fields. The key authorizes the exchange. An extension origin alone cannot identify this add-on.
 
-Only the profile, Skool origin, community slug, course and lesson IDs, detected titles, estimate flag and classroom discovery (visible course IDs or an estimated card count) go in the body. The popup omits credentials and never forwards the full URL, cookies, passwords or Skool session tokens. The terminal stores these page records, profile names and the last selected profile in `~/.skool-skrap/library.sqlite`. Keep this file and terminal output private. Firefox manages sign-in. Pairing codes stay out of SQLite. Automated tests use local fixtures and simulated Firefox APIs.
+Only the profile, Skool origin, community slug, course and lesson IDs, detected titles, estimate flag and classroom discovery (visible course IDs and any estimated card count) go in the body. The popup omits credentials and never forwards the full URL, cookies, passwords or Skool session tokens. The terminal stores these page records, profile names and the last selected profile in `~/.skool-skrap/library.sqlite`. Keep this file and terminal output private. Firefox manages sign-in. Pairing codes stay out of SQLite. Automated tests use local fixtures and simulated Firefox APIs.
 
 Run `npm run share` to reopen the last selected profile (initially `personal`). Supplying a name selects or creates that profile. The terminal shows its saved pages on startup and after switching. Enter one command per line.
 

@@ -17,11 +17,11 @@ function selection(body: string, profile: string): SharedPage | null {
   const data = JSON.parse(body)
   const { origin, community, course, lesson, courseTitle, lessonTitle, estimated } = data
   const { links, cards } = data
-  if (cards !== undefined && (course || links !== undefined || !estimated ||
+  if (cards !== undefined && (course || !estimated ||
       !Number.isSafeInteger(cards) || cards < 1)) return null
-  if (links !== undefined && (course || !Array.isArray(links) || !links.length ||
+  if (links !== undefined && (course || estimated !== Boolean(cards) || !Array.isArray(links) || !links.length ||
       !links.every(identifier) || new Set(links).size !== links.length)) return null
-  if (Object.keys(data).length !== (links || cards ? 9 : 8) || data.profile !== profile ||
+  if (Object.keys(data).length !== 8 + Number(Boolean(links)) + Number(Boolean(cards)) || data.profile !== profile ||
       origin !== 'https://www.skool.com' || !identifier(community) ||
       !(course === null || identifier(course)) || !(lesson === null || identifier(lesson)) ||
       !title(courseTitle, 140) || !title(lessonTitle, 180) || typeof estimated !== 'boolean' ||
@@ -33,11 +33,14 @@ function selection(body: string, profile: string): SharedPage | null {
 function summary(profile: string, page: SharedPage, linked = false) {
   const { community, course, lesson, courseTitle, lessonTitle, estimated } = page
   const location = 'Profile ' + profile + ' · Community ' + community
-  if (page.links) return location + ' · Confirmed links: ' + page.links.join(', ') +
-    ' · Access unverified'
   if (!course) {
-    const count = page.cards ? page.cards + ' estimated cards' : 'Course count unavailable'
-    return location + ' · ' + count + ' · Open or refresh a course in Firefox and share it.'
+    const details = [location]
+    if (page.links) details.push('Confirmed links: ' + page.links.join(', '))
+    if (page.cards) details.push(page.cards + (page.cards === 1 ? ' estimated card' : ' estimated cards'))
+    if (!page.links && !page.cards) details.push('Course count unavailable')
+    details.push('Access unverified')
+    if (!page.links || page.cards) details.push('Open or refresh a course in Firefox and share it.')
+    return details.join(' · ')
   }
   const describe = (name: string | null, id: string | null) =>
     id ? (name || 'title unconfirmed') + ' [' + id + ']' : 'none selected'
@@ -141,8 +144,8 @@ function listen(requested?: string) {
         if (!rest.length) return showPages(name, true)
         if (rest.length === 1 && identifier(rest[0])) return openCourse(name, rest[0], null)
       }
-      const target = /^https:\/\/www\.skool\.com\/([\w-]{1,128})\/classroom(?:\/([\w-]{1,128})\/?(?:\?md=([\w-]{1,128}))?|\/?)$/.exec(command)
-      if (target) {
+      const target = /^https:\/\/www\.skool\.com\/([^/?]+)\/classroom(?:\/([^/?]+)\/?(?:\?md=([^/?]+))?|\/?)$/.exec(command)
+      if (target && target.slice(1).every(id => id === undefined || identifier(id))) {
         const [, community, course, lesson] = target
         if (!course) return showPages(community, true)
         return openCourse(community, course, lesson ?? null)

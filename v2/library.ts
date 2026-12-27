@@ -37,7 +37,7 @@ export function openLibrary() {
       profile TEXT NOT NULL REFERENCES profiles(name)
     );
   `)
-  if (!db.prepare("SELECT 1 FROM pragma_table_info('pages') WHERE name = 'discovery'").get()) {
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('pages') WHERE name = 'discovery'`).get()) {
     db.exec('ALTER TABLE pages ADD COLUMN discovery TEXT')
   }
   return {
@@ -64,7 +64,11 @@ export function openLibrary() {
         FROM pages WHERE id IN (
           SELECT max(id) FROM pages WHERE profile = ? GROUP BY community, course
         ) ORDER BY community, course
-      `).all(profile).map(row => ({ ...row, ...JSON.parse(String(row.discovery ?? '{}')), estimated: Boolean(row.estimated) }) as SharedPage)
+      `).all(profile).map(({ discovery, ...row }) => ({
+        ...row,
+        ...JSON.parse(String(discovery ?? '{}')),
+        estimated: Boolean(row.estimated)
+      }) as SharedPage)
     },
     close: () => db.close()
   }
