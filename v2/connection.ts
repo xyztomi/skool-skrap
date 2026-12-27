@@ -9,7 +9,12 @@ import { chromium, type Page } from 'patchright'
 import { checkCourse, openLogin, ProfileError, profilePath, readiness, trackDocument, withProfile } from './session'
 import { parseTarget, targetUrl, type Target } from './target'
 
-export function connection(profile: string, launch = withProfile, report?: (line: string) => void) {
+export function connection(
+  profile: string,
+  launch = withProfile,
+  report?: (line: string) => void,
+  warn?: (message: string) => void
+) {
   const root = join(homedir(), '.skool-skrap')
   const directory = profilePath(join(root, 'chromium'), profile)
   const grant = join(root, 'chromium-' + profile)
@@ -138,7 +143,7 @@ export function connection(profile: string, launch = withProfile, report?: (line
       return id ? 'connected' : 'disconnected'
     },
     disconnect,
-    async downloadConfirmed(target: Required<Target>, destination: string, signal: AbortSignal) {
+    async downloadConfirmed(target: Required<Target>, destination: string, signal: AbortSignal, maxHeight?: number) {
       const lesson = { ...target }
       if (!lesson.lesson || !lesson.course || !parseTarget(targetUrl(lesson))) return 'unverified'
       const grant = authorization()
@@ -160,6 +165,8 @@ export function connection(profile: string, launch = withProfile, report?: (line
           const outcome =
             typeof media.result === 'object'
               ? await saveVideo(destination, media.result.source, active, {
+                  maxHeight,
+                  warn,
                   publicSkoolReferrer: media.result.publicSkoolReferrer,
                   report
                 })

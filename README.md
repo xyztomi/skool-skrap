@@ -71,11 +71,20 @@ Install [the media tools](#check-one-permitted-video-locally) and run
 `npm run tui`. Choose **Download from URL**, paste one Skool lesson link and
 check the profile, community, course and lesson. **Back** is the default.
 Choose **Download lesson** only for a video you have permission to save.
-This starts a real download at the best available quality. It can be large.
+The first download uses the best available quality and saves under
+`~/Downloads`. Review shows the full destination path.
+
+Use **Settings** to save a destination and quality for the active profile.
+Choose **Best available** or a maximum height of **1080p**, **720p** or
+**480p**. To override those choices for one lesson, choose **Change for
+this download** in review, then **Apply once**. Confirm with **Download
+lesson**. The app chooses the highest available height within the limit.
+If no height can be verified within the limit or the folder is unusable,
+you can edit the choices in the same review or go back.
 
 Chromium rechecks access and finds the source automatically. Press Ctrl+C
 to cancel. After FFmpeg verifies decoding, the terminal shows the path to
-`video.mp4` in a fresh folder under `~/Downloads`. Open it offline to check
+`video.mp4` in a fresh folder under your destination. Open it offline to check
 the content and sound. Each confirmation starts a new download.
 
 For troubleshooting, repeat with `npm run tui -- --diagnostic`.
@@ -86,8 +95,9 @@ if the check stops.
 ## Check one permitted video locally
 
 Use Node.js 24 or newer and run `npm ci`. Install yt-dlp and FFmpeg (including
-libx264 for conversion) on PATH. The full `npm test` suite also uses these tools
-with generated video and a loopback server.
+libx264 for conversion) on PATH. The full `npm test` suite also uses FFprobe
+from the FFmpeg distribution to check output height with generated video
+and a loopback server.
 
 For a local sample, run `npm run demo:media` and leave that terminal open.
 It generates a short moving test pattern and prints a loopback URL.

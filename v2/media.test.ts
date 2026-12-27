@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
@@ -255,4 +255,71 @@ test('the HLS master keeps the highest quality available for offline playback', 
   t.after(() => server.close())
   assert.equal(await saveVideo(directory, `${url}?token=secret`, new AbortController().signal), 'saved')
   await verifyOffline(server, join(directory, 'video.mp4'))
+})
+
+test('a ceiling rejects unknown heights before downloading video segments', async t => {
+  const directory = folder(t)
+  const { server, url } = await serveMedia(generateHls(), 'stream.m3u8')
+  t.after(() => server.close())
+  let requestedSegment = false
+  server.on('request', request => {
+    if (request.url?.includes('.ts')) requestedSegment = true
+  })
+  const options = { maxHeight: 480 }
+  assert.equal(await saveVideo(directory, url, new AbortController().signal, options), 'no-format')
+  assert.equal(requestedSegment, false)
+  assert.deepEqual(readdirSync(directory), [])
+})
+
+test('a ceiling blocks publication if the decoded video exceeds its advertised height', async t => {
+  const directory = folder(t)
+  const assets = generateHls()
+  assets.set('master.m3u8', Buffer.from('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000,RESOLUTION=160x90\nstream.m3u8\n'))
+  const url = await serve(t, assets, 'master.m3u8')
+  assert.equal(await saveVideo(directory, url, new AbortController().signal, { maxHeight: 90 }), 'no-format')
+  assert.deepEqual(readdirSync(directory), [])
+})
+
+test('missing FFmpeg prevents a media request even when yt-dlp is installed', async t => {
+  const directory = folder(t)
+  const { server, url } = await serveMedia(new Map(), 'private.mp4')
+  t.after(() => server.close())
+  let contacted = false
+  server.on('request', () => {
+    contacted = true
+  })
+  const bin = folder(t)
+  writeFileSync(join(bin, 'ffmpeg'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+  const original = process.env.PATH
+  process.env.PATH = `${bin}:${original}`
+  try {
+    assert.equal(await saveVideo(directory, url, new AbortController().signal), 'missing-tool')
+  } finally {
+    process.env.PATH = original
+  }
+  assert.equal(contacted, false)
+  assert.deepEqual(readdirSync(directory), [])
+})
+
+test('a ceiling includes video at the limit and retains separate DASH audio', async t => {
+  const directory = folder(t)
+  const { server, url } = await serveMedia(generateDash(folder(t)), 'private.mpd')
+  t.after(() => server.close())
+  assert.equal(await saveVideo(directory, url, new AbortController().signal, { maxHeight: 90 }), 'saved')
+  await verifyOffline(server, join(directory, 'video.mp4'))
+})
+
+test('keep a destination error when write access is revoked before publication and cleanup', {
+  skip: process.getuid?.() === 0 || process.platform === 'win32'
+}, async t => {
+  const directory = folder(t)
+  const { server, url } = await serveMedia(new Map([['private.mp4', generateVideo()]]), 'private.mp4')
+  t.after(() => server.close())
+  server.once('request', () => chmodSync(directory, 0o500))
+  try {
+    assert.equal(await saveVideo(directory, url, new AbortController().signal), 'destination-error')
+    assert.ok(!readdirSync(directory).includes('video.mp4'))
+  } finally {
+    chmodSync(directory, 0o700)
+  }
 })

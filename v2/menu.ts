@@ -1,6 +1,7 @@
 import { browse, recoveryOptions, preview, type Library } from './selection'
 import { targetUrl, type Target } from './target'
 import { promptTarget } from './promptTarget'
+import { editSettings, type DownloadSettings } from './settings'
 
 import { downloadLesson } from './download'
 import type { Connection } from './connection'
@@ -77,7 +78,8 @@ const downloadRecovery = {
   'download-denied': 'The provider denied the download (HTTP 403). Ask the owner for a downloadable copy.',
   'download-auth-required': 'The download requires separate authorization (HTTP 401). Check with the owner.',
   'missing-tool': 'Check yt-dlp and FFmpeg on PATH.',
-  'destination-error': 'Check available space and write access in ~/Downloads.',
+  'destination-error': 'Check available space and write access or choose another destination.',
+  'no-format': 'No format fits this limit. Choose another quality or go back.',
   'transfer-failed': 'Transfer failed. Check the connection and try again.',
   'processing-failed': 'FFmpeg could not process or decode this video. Check FFmpeg and free disk space.',
   expired: 'The source expired again. Refresh the lesson.'
@@ -92,6 +94,14 @@ async function downloadFromUrl(
   returnTo?: Target
 ) {
   const { select } = await import('@clack/prompts')
+  async function download(lesson: Required<Target>, settings: DownloadSettings): Promise<'review' | 'done'> {
+    const selection = library.confirmDownload(profile, lesson, settings)
+    const outcome = await downloadLesson(connection, selection)
+    if (diagnostic) console.log('Diagnostic · Download outcome · ' + outcome)
+    if (outcome !== 'saved') console.log(downloadRecovery[outcome])
+    return outcome === 'no-format' || outcome === 'destination-error' || outcome === 'missing-tool' ? 'review' : 'done'
+  }
+
   // A library visit can temporarily cover the URL the learner wants to retry.
   function discard(current: Target) {
     return returnTo && targetUrl(returnTo) !== targetUrl(current) ? returnTo : undefined
@@ -109,14 +119,7 @@ async function downloadFromUrl(
               : ('login-required' as const)
       while (true) {
         if (typeof result === 'object') {
-          const action = await preview(library, profile, result)
-          if (action === 'download' && result.course && result.lesson) {
-            const { community, course, lesson } = result
-            const outcome = await downloadLesson(connection, { community, course, lesson })
-            if (diagnostic) console.log('Diagnostic · Download outcome · ' + outcome)
-            if (outcome !== 'saved') console.log(downloadRecovery[outcome])
-            return returnTo ?? pending
-          }
+          const action = await preview(library, profile, result, download)
           if (action === 'discard') return discard(pending)
           if (action === 'replace') break
           if (typeof action === 'object') pending = action
@@ -160,12 +163,7 @@ async function downloadFromUrl(
 
 export async function runMenu(profile: string, library: Library, connection: Connection, diagnostic = false) {
   const { select, isCancel, outro } = await import('@clack/prompts')
-  const screens = {
-    'My Library': '',
-    'Resume Downloads': 'No downloads to resume.',
-    Profiles: '',
-    Settings: 'Best available quality. Custom settings are coming soon.'
-  }
+  const screens = ['Download from URL', 'My Library', 'Resume Downloads', 'Profiles', 'Settings', 'Exit']
   let pending: Target | undefined
   while (true) {
     const state = connection.state()
@@ -173,11 +171,14 @@ export async function runMenu(profile: string, library: Library, connection: Con
     const status = state === 'grant-error' ? recovery[state] : 'Chromium ' + state
     const action = await select({
       message: `Skool Skrap · ${profile} · ${status}`,
-      options: ['Download from URL', ...Object.keys(screens), 'Exit'].map(label => ({ label, value: label }))
+      options: screens.map(label => ({ label, value: label }))
     })
     if (isCancel(action) || action === 'Exit') break
     if (action === 'Download from URL') {
       pending = await downloadFromUrl(connection, library, profile, diagnostic, pending)
+    } else if (action === 'Settings') {
+      const settings = await editSettings(library.settings(profile), 'defaults')
+      if (settings) library.saveSettings(profile, settings)
     } else if (action === 'My Library') {
       const target = await browse(library, profile)
       if (target) pending = await downloadFromUrl(connection, library, profile, diagnostic, target, pending)
@@ -186,7 +187,7 @@ export async function runMenu(profile: string, library: Library, connection: Con
         message:
           action === 'Profiles'
             ? `Active profile: ${profile}. ${connected ? 'Chromium connected.' : 'Sign in from Download from URL.'}`
-            : screens[action as keyof typeof screens],
+            : 'No downloads to resume.',
         options: [
           { label: 'Back', value: 'back' },
           ...(action === 'Profiles' && connected ? [{ label: 'Disconnect Chromium', value: 'disconnect' }] : [])

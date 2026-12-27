@@ -1,3 +1,4 @@
+import { editSettings, settingsSummary, type DownloadSettings } from './settings'
 import { readOutline } from './draft'
 import type { openLibrary, DiscoveredPage } from './library'
 import type { Target } from './target'
@@ -57,7 +58,12 @@ export async function browse(library: Library, profile: string) {
   if (typeof choice === 'object') return choice
 }
 
-export async function preview(library: Library, profile: string, page: DiscoveredPage) {
+export async function preview(
+  library: Library,
+  profile: string,
+  page: DiscoveredPage,
+  download: (lesson: Required<Target>, settings: DownloadSettings) => Promise<'review' | 'done'>
+) {
   const { select } = await import('@clack/prompts')
   library.save(profile, page)
   const { community, course, lesson } = page
@@ -89,6 +95,7 @@ export async function preview(library: Library, profile: string, page: Discovere
   const missing = [...chosen].filter(id => !lessons.has(id))
   const title =
     profile + ' · ' + community + ' / ' + (page.courseTitle || course) + (page.estimated ? ' (estimated)' : '')
+  let settings = library.settings(profile)
   let review = Boolean(lesson)
   while (true) {
     const selected = [...lessons].filter(id => chosen.has(id))
@@ -106,20 +113,32 @@ export async function preview(library: Library, profile: string, page: Discovere
       console.log((lesson ? 'Lesson ready' : 'Review selection') + ' · ' + summary)
       for (const id of selected) console.log(labels.get(id))
       for (const id of absent) console.log('Missing from outline · ' + id)
+      console.log(settingsSummary(settings))
       const canDownload = lesson && selected.length === 1
       const next = await select({
-        message: canDownload
-          ? 'One permitted video · Best available · New folder in ~/Downloads'
-          : 'Preview only · No download started',
+        message: canDownload ? 'One permitted video · Save in a new folder' : 'Preview only · No download started',
         options: [
           back,
-          ...(canDownload ? [{ label: 'Download lesson', value: 'download' }] : []),
+          ...(canDownload
+            ? [
+                { label: 'Download lesson', value: 'download' },
+                { label: 'Change for this download', value: 'settings' }
+              ]
+            : []),
           ...(lesson ? [] : [{ label: 'Edit selection', value: 'edit' }]),
           refresh,
           replace,
           discard
         ]
       })
+      if (next === 'settings') {
+        settings = (await editSettings(settings, 'once')) ?? settings
+        continue
+      }
+      if (next === 'download' && lesson) {
+        if ((await download({ community, course, lesson }, settings)) === 'review') continue
+        return 'done'
+      }
       if (next !== 'edit') return next
       review = false
       continue

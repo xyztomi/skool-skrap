@@ -2,6 +2,8 @@ import { mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import type { DownloadSettings } from './settings'
+import type { Target } from './target'
 
 export type Entry = { id: string | null; title: string | null } & (
   | { selected: boolean }
@@ -28,6 +30,20 @@ export function openLibrary() {
   const db = new DatabaseSync(join(directory, 'library.sqlite'))
   db.exec(`
     CREATE TABLE IF NOT EXISTS profiles (name TEXT PRIMARY KEY NOT NULL);
+    CREATE TABLE IF NOT EXISTS downloadSettings (
+      profile TEXT PRIMARY KEY NOT NULL REFERENCES profiles(name),
+      maxHeight INTEGER,
+      destination TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS confirmedDownloads (
+      id INTEGER PRIMARY KEY,
+      profile TEXT NOT NULL REFERENCES profiles(name),
+      community TEXT NOT NULL,
+      course TEXT NOT NULL,
+      lesson TEXT NOT NULL,
+      maxHeight INTEGER,
+      destination TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS pages (
       id INTEGER PRIMARY KEY,
       profile TEXT NOT NULL REFERENCES profiles(name),
@@ -77,6 +93,27 @@ export function openLibrary() {
     select(name: string) {
       db.prepare('INSERT OR IGNORE INTO profiles VALUES (?)').run(name)
       db.prepare('INSERT OR REPLACE INTO selection VALUES (1, ?)').run(name)
+    },
+    settings(profile: string): DownloadSettings {
+      const row = db.prepare('SELECT maxHeight, destination FROM downloadSettings WHERE profile = ?').get(profile)
+      return {
+        maxHeight: row?.maxHeight == null ? undefined : Number(row.maxHeight),
+        destination: row ? String(row.destination) : join(homedir(), 'Downloads')
+      }
+    },
+    saveSettings(profile: string, settings: DownloadSettings) {
+      db.prepare('INSERT OR REPLACE INTO downloadSettings VALUES (?, ?, ?)').run(
+        profile,
+        settings.maxHeight ?? null,
+        settings.destination
+      )
+    },
+    confirmDownload(profile: string, lesson: Required<Target>, settings: DownloadSettings) {
+      db.prepare(`
+        INSERT INTO confirmedDownloads (profile, community, course, lesson, maxHeight, destination)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(profile, lesson.community, lesson.course, lesson.lesson, settings.maxHeight ?? null, settings.destination)
+      return { lesson: { ...lesson }, settings: { ...settings } }
     },
     save(profile: string, page: DiscoveredPage) {
       db.prepare(`

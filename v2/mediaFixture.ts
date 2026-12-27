@@ -63,7 +63,7 @@ export function generateDash(dash: string) {
   return new Map(readdirSync(dash).map(file => [file, readFileSync(join(dash, file))]))
 }
 
-export function generateHls() {
+export function generateHls(name = 'stream', size = '320x180') {
   const directory = mkdtempSync(join(tmpdir(), 'hls-fixture-'))
   try {
     execFileSync(
@@ -74,7 +74,7 @@ export function generateHls() {
         '-f',
         'lavfi',
         '-i',
-        'testsrc2=s=320x180:d=3',
+        `testsrc2=s=${size}:d=3`,
         '-f',
         'lavfi',
         '-i',
@@ -89,7 +89,7 @@ export function generateHls() {
         'hls',
         '-hls_time',
         '1',
-        'stream.m3u8'
+        `${name}.m3u8`
       ],
       { cwd: directory }
     )
@@ -97,6 +97,19 @@ export function generateHls() {
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
+}
+
+export function generateHlsMaster() {
+  const assets = new Map<string, Buffer>()
+  const master = ['#EXTM3U']
+  for (const height of [540, 720, 1080]) {
+    const size = `${(height * 16) / 9}x${height}`
+    const name = `${height}p`
+    master.push(`#EXT-X-STREAM-INF:BANDWIDTH=${height * 2000},RESOLUTION=${size}`, `${name}.m3u8`)
+    for (const [file, data] of generateHls(name, size)) assets.set(file, data)
+  }
+  assets.set('stream.m3u8', Buffer.from(`${master.join('\n')}\n`))
+  return assets
 }
 
 export async function verifyOffline(server: Server, file: string) {
