@@ -123,10 +123,9 @@ export async function discover(
       if (result && 'status' in result) return result.status
       // Opening another accordion section can hide the requested lesson.
       matched = !target.lesson || Boolean(result?.page && readOutline(result.page).lessons.has(target.lesson))
-      // An initially busy menu may need its first click. Once opened, let
-      // the section finish loading or reach the task deadline.
-      const outline = result?.page.outline
-      const waiting = outline?.loading && (expanded || outline.entries.every(row => 'selected' in row))
+      // Busy flat menus may need a scroll to start loading. After clicking
+      // a section, wait for it to finish before opening another one.
+      const waiting = expanded && result?.page.outline?.loading
       if (!(target.lesson && matched) && !waiting) {
         action = await page.evaluate(reveal, { url, classroom: !target.course })
         if (action === 'expanded') expanded = true

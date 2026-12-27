@@ -235,7 +235,9 @@ function detectPage({
     )
   if (heading && !sample) return 'visible'
   const rows = '[aria-roledescription="sortable"], [data-rbd-draggable-id], [data-lesson-id]'
-  const menu = rows + ', aside, [class*="CourseMenuWrapper"]'
+  const menu =
+    rows +
+    ', aside, [class*="CourseMenuWrapper"], :is(nav, [role="navigation"]):is([aria-label="Course lessons" i], [aria-label="Course outline" i])'
   const lessons = new Set<string>()
   for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     if (link.origin !== requested.origin || link.username || link.password || !visible(link)) continue

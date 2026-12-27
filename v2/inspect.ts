@@ -70,7 +70,8 @@ export function inspectClassroom(): { page: DiscoveredPage } | { status: 'login-
     }
 
     // Prefer the sidebar over next/previous links in the lesson body.
-    const menuSelector = 'aside, [class*="CourseMenuWrapper"]'
+    const menuSelector =
+      'aside, [class*="CourseMenuWrapper"], :is(nav, [role="navigation"]):is([aria-label="Course lessons" i], [aria-label="Course outline" i])'
     const entrySelector = sectionSelector + ', ' + rowSelector
     const explicit = candidates(document, entrySelector)
     function findMenu() {
@@ -145,7 +146,7 @@ export function inspectClassroom(): { page: DiscoveredPage } | { status: 'login-
       if (
         node.matches('a') &&
         !mixedLinks.has(node) &&
-        !node.closest(entrySelector + ', aside, [class*="CourseMenuWrapper"], [aria-roledescription="sortable"]')
+        !node.closest(entrySelector + ', ' + menuSelector + ', [aria-roledescription="sortable"]')
       )
         continue
       const container = node.parentElement?.closest(sectionSelector)

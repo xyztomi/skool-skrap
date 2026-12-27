@@ -3,15 +3,21 @@ import test, { type TestContext } from 'node:test'
 import { chromium } from 'patchright'
 import { discover } from './discovery'
 import { readOutline } from './draft'
+import { readiness } from './session'
 
 import { targetUrl, type Target } from './target'
 
-async function inspectFixture(t: TestContext, body: string, target: Target) {
+async function openFixture(t: TestContext, body: string, target: Target) {
   const browser = await chromium.launch()
   t.after(() => browser.close())
   const page = await browser.newPage()
   await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body }))
   await page.goto(targetUrl(target))
+  return page
+}
+
+async function inspectFixture(t: TestContext, body: string, target: Target) {
+  const page = await openFixture(t, body, target)
   const found = await discover(page, target)
   assert.ok(typeof found === 'object')
   return found
@@ -20,6 +26,43 @@ async function inspectFixture(t: TestContext, body: string, target: Target) {
 async function outline(t: TestContext, body: string) {
   return readOutline(await inspectFixture(t, body, { community: 'demo', course: 'abc' }))
 }
+
+test('course navigation lists plain lesson links and excludes generic navigation', async t => {
+  const target = { community: 'demo', course: 'abc', lesson: 'example' }
+  const page = await openFixture(
+    t,
+    `<nav><a href="?md=next">Next lesson</a></nav>
+    <nav aria-label="Course lessons"><a href="?md=first">First</a><a href="?md=example">Last</a></nav>`,
+    target
+  )
+  assert.equal(await readiness(page, targetUrl(target)), 'verified')
+  const found = await discover(page, target)
+  assert.ok(typeof found === 'object')
+  assert.deepEqual([...readOutline(found).lessons], ['first', 'example'])
+  const missing = { ...target, lesson: 'next' }
+  await page.goto(targetUrl(missing))
+  assert.equal(await readiness(page, targetUrl(missing)), 'partial')
+  assert.equal(await discover(page, missing, { timeout: 200 }), 'lesson-missing')
+})
+
+test('scrolling a busy flat menu loads the requested lesson', async t => {
+  const found = await inspectFixture(
+    t,
+    `<!doctype html><aside aria-busy="true" style="height:50px;overflow:auto">
+      <div style="height:100px"><a href="?md=first">First</a></div>
+    </aside>
+    <script>
+      const menu = document.querySelector('aside')
+      menu.addEventListener('scroll', () => {
+        menu.insertAdjacentHTML('beforeend','<a href="?md=example">Last</a>')
+        menu.ariaBusy = 'false'
+      }, { once: true })
+    </script>`,
+    { community: 'demo', course: 'abc', lesson: 'example' }
+  )
+  assert.equal(found.lessonTitle, 'Last')
+  assert.equal(found.outline?.loading, false)
+})
 
 test('a busy accordion finishes loading before the next section opens', async t => {
   const result = await outline(
