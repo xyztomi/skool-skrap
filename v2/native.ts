@@ -3,11 +3,11 @@ import { join } from 'node:path'
 import { endianness } from 'node:os'
 import { randomBytes } from 'node:crypto'
 import { openLibrary } from './library'
-import { addon, directory, manifest } from './firefoxHost'
+import { ADDON_ID, HOST_DIRECTORY, HOST_MANIFEST } from './firefoxHost'
 import { validProfile } from './profile'
 import { parseTarget } from './target'
 
-if (process.argv[2] !== manifest || process.argv[3] !== addon) process.exit(1)
+if (process.argv[2] !== HOST_MANIFEST || process.argv[3] !== ADDON_ID) process.exit(1)
 const library = openLibrary()
 const little = endianness() === 'LE'
 function send(message: object) {
@@ -76,7 +76,7 @@ function message(value: Record<string, unknown>) {
   if (!installation) {
     if (typeof value.installation !== 'string' || !/^[a-f0-9]{64}$/.test(value.installation)) process.exit(1)
     installation = value.installation
-    server.listen(join(directory, 'fx-' + randomBytes(6).toString('hex')), () => send({ type: 'listening' }))
+    server.listen(join(HOST_DIRECTORY, 'fx-' + randomBytes(6).toString('hex')), () => send({ type: 'listening' }))
     return
   }
   const task = active

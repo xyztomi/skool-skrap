@@ -3,18 +3,18 @@ import { connect } from 'node:net'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
-import { directory } from './firefoxHost'
+import { HOST_DIRECTORY } from './firefoxHost'
 import type { openLibrary } from './library'
 import type { Target } from './target'
 
 async function probe(name: string) {
-  const socket = connect(join(directory, name))
+  const socket = connect(join(HOST_DIRECTORY, name))
   socket.on('error', (error: NodeJS.ErrnoException) => {
     socket.destroy()
     if (error.code === 'ECONNREFUSED') {
       // A killed host leaves its unique socket behind.
       try {
-        unlinkSync(join(directory, name))
+        unlinkSync(join(HOST_DIRECTORY, name))
       } catch {}
     }
   })
@@ -36,9 +36,17 @@ async function probe(name: string) {
 }
 
 async function peers() {
-  const names = readdirSync(directory).filter(name => /^fx-[a-f0-9]{12}$/.test(name))
+  const names = readdirSync(HOST_DIRECTORY).filter(name => /^fx-[a-f0-9]{12}$/.test(name))
   const results = await Promise.all(names.map(probe))
   return results.filter(peer => peer !== undefined)
+}
+
+async function uniquePeer(installation: string) {
+  const available = await peers()
+  const matches = available.filter(peer => peer.installation === installation)
+  const peer = matches.length === 1 ? matches[0] : undefined
+  for (const other of available) if (other !== peer) other.socket.destroy()
+  return peer
 }
 
 export type Status = 'checking' | 'signin' | 'disconnected' | 'permission' | 'failed'
@@ -58,10 +66,7 @@ export function firefox(library: ReturnType<typeof openLibrary>, profile: string
     if (target.course) url += '/' + target.course
     if (target.lesson) url += '?md=' + target.lesson
     while (!signal.aborted && binding()?.grantId === grant.grantId) {
-      const available = await peers()
-      const matches = available.filter(peer => peer.installation === grant.installation)
-      const peer = matches.length === 1 ? matches[0] : undefined
-      for (const other of available) if (other !== peer) other.socket.destroy()
+      const peer = await uniquePeer(grant.installation)
       if (!peer) report('disconnected')
       else {
         const close = () => peer.socket.destroy()
@@ -97,7 +102,10 @@ export function firefox(library: ReturnType<typeof openLibrary>, profile: string
     bound: () => !!binding(),
     async connected() {
       const grant = binding()
-      return !!grant && (await installations()).filter(id => id === grant.installation).length === 1
+      if (!grant) return false
+      const peer = await uniquePeer(grant.installation)
+      peer?.socket.destroy()
+      return !!peer
     },
     installations,
     authorize: (id: string) => library.authorize(profile, id),

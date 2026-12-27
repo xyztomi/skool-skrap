@@ -73,13 +73,14 @@ async function downloadFromUrl(connection: Connection, pending?: Target) {
   while (true) {
     if (pending) {
       const scope = pending.lesson ? 'Lesson' : pending.course ? 'Course' : 'Classroom'
-      const authorized = connection.bound()
-      const paused = authorized && !(await check(connection, pending))
-      const hint = authorized ? 'Firefox connected.' : 'Set up Firefox in Profiles.'
+      let message = `${scope} link kept. Set up Firefox in Profiles.`
+      if (connection.bound()) {
+        message = (await check(connection, pending))
+          ? `${scope} ready for discovery. Firefox connected. Link kept until exit.`
+          : 'Link kept. Choose Download from URL to retry.'
+      }
       const next = await select({
-        message: paused
-          ? 'Link kept. Choose Download from URL to retry.'
-          : `${scope} ready for discovery. ${hint} Link kept until exit.`,
+        message,
         options: [
           { label: 'Back', value: 'back' },
           { label: 'Replace URL', value: 'replace' },

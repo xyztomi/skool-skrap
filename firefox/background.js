@@ -1,4 +1,4 @@
-const origins = ['https://www.skool.com/*']
+const SKOOL_ORIGINS = ['https://www.skool.com/*']
 let port
 let active
 const seen = new Set()
@@ -6,7 +6,10 @@ const seen = new Set()
 // Runs only in the task's top frame. Never return the document or credentials.
 function accessState(url) {
   if (location.href !== url) return 'failed'
-  return document.querySelector('input[type=password]')?.checkVisibility() ? 'signin' : 'ready'
+  const fields = Array.from(document.querySelectorAll('input[type=password]'))
+  const visible = field =>
+    field.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && field.getClientRects().length > 0
+  return fields.some(visible) ? 'signin' : 'ready'
 }
 
 function finish(task) {
@@ -85,7 +88,7 @@ async function command(source, message) {
 async function openTarget(task) {
   if (active !== task) return
   try {
-    const allowed = await browser.permissions.contains({ origins })
+    const allowed = await browser.permissions.contains({ origins: SKOOL_ORIGINS })
     if (active !== task) return
     if (!allowed) {
       if (!task.waiting) reply(task, 'permission')

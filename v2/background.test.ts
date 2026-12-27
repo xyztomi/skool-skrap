@@ -68,6 +68,10 @@ test('the companion resumes the same tab after sign-in and reconnects with its i
       }
     }
   }
+  const fields = [false, true].map(visible => ({
+    checkVisibility: () => visible,
+    getClientRects: () => (visible ? [{}] : [])
+  }))
   const location = {
     get href() {
       return current
@@ -78,7 +82,7 @@ test('the companion resumes the same tab after sign-in and reconnects with its i
     crypto,
     location,
     URL,
-    document: { querySelector: () => null },
+    document: { querySelector: () => fields[0], querySelectorAll: () => fields },
     setTimeout: (fn: () => void) => checks.push(fn)
   })
   await tick()
@@ -95,6 +99,10 @@ test('the companion resumes the same tab after sign-in and reconnects with its i
     { ...reply, type: 'signin' }
   ])
   current = url
+  checks.shift()?.()
+  await tick()
+  assert.equal(sent.at(-1)?.type, 'signin')
+  fields.pop()
   checks.shift()?.()
   await tick()
   assert.deepEqual(sent.at(-1), { ...reply, type: 'ready' })

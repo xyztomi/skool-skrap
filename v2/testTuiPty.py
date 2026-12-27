@@ -27,13 +27,14 @@ with terminal([sys.argv[1], '.build/tui.js'], columns=32) as app:
         app.step(invalid + b'\r', b'Invalid')
     app.paste(base + b'/abc?md=example', b'Back', closes_prompt=True)
     app.step(b'\r', b'Exit')
-    app.step(b'\r', b'Lesson ready')
+    assert b'ready for discovery' not in app.output
+    app.step(b'\r', b'Lesson link kept')
     app.step(b'\x1b[B\r', b'Paste')
-    app.submit_or_cancel(b'\x1b', b'Lesson ready')
+    app.submit_or_cancel(b'\x1b', b'Lesson link kept')
     app.step(b'\x1b[B\r', b'Paste')
-    app.submit_or_cancel(base + b'/course-2/\r', b'Course ready')
+    app.submit_or_cancel(base + b'/course-2/\r', b'Course link kept')
     app.step(b'\x1b[B\r', b'Paste')
-    app.submit_or_cancel(base + b'/\r', b'Classroom ready')
+    app.submit_or_cancel(base + b'/\r', b'Classroom link kept')
     app.step(b'\r', b'Exit')
     labels = [b'Download from URL', b'My Library', b'Resume Downloads', b'Profiles', b'Settings', b'Exit']
     positions = [menu.index(label) for label in labels]
