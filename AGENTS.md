@@ -10,7 +10,7 @@ For site-facing changes, follow [browser verification](docs/agents/browser-verif
 
 ## Development and delivery
 
-For work that needs extensive context, delegate focused tasks to subagents with fresh context. Give each the relevant files, constraints and a clear question or deliverable.
+For work that needs extensive context, delegate focused tasks to subagents with fresh context. Assign disjoint files and use [isolated tests](README.md#parallel-tests) for concurrent builds.
 
 Use Node.js 24+ for v2. Follow the surrounding module style, CommonJS for plain JS, two spaces, single quotes, camelCase names, uppercase snake case for configuration constants and no trailing semicolons.
 

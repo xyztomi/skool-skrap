@@ -15,6 +15,20 @@ Use `gh` from the repository root. Before filing the first issue in a session, r
 
 **PRs as a request surface: no.**
 
+## Reviewing a snapshot
+
+For a whole-codebase request run `npm run review -- --all` on a clean
+branch. This works offline, including on main and in a single-commit
+repository. It writes a private brief for the current commit containing
+every tracked path, including unchanged original files.
+
+The code-review skill gives that snapshot and brief to separate standards
+and spec reviewers. Running the shell command alone prepares the inventory.
+Record findings and verification in the brief. Rerun it after fixes and
+use its incremental range only when the previous revision was reviewed
+and the requirements still apply. Snapshot briefs are separate from PR
+review ranges. Follow GitHub Flow for delivery.
+
 ## GitHub Flow
 
 Use issues for work requests and PRs for delivery. The v2 rewrite continues on

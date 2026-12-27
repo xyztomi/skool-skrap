@@ -1,4 +1,4 @@
-// Called by review.sh only after the clean-tree, ancestry and patch checks.
+// review.sh checks the working tree for both snapshots and patch reviews.
 const { execFileSync, spawnSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const { readFileSync, renameSync, writeFileSync } = require('node:fs')
@@ -41,22 +41,26 @@ function notes(file, base, head, issue) {
   return { ...empty, history, incrementalRange: fastForward ? previous.head + '..' + head : null }
 }
 
-function writeBrief(base, head, number) {
+function writeBrief(target, head, number) {
+  const all = target === '--all'
+  const base = all ? null : target
   const branch = git('branch', '--show-current')
   if (!branch) throw new Error('Detached HEAD')
   const key = createHash('sha256')
-    .update(JSON.stringify([branch, number]))
+    .update(JSON.stringify([branch, all ? 'all' : number]))
     .digest('hex')
   const file = git('rev-parse', '--git-path', 'review-' + key + '.json')
-  const range = base + '...' + head
+  const range = all ? null : base + '...' + head
+  const paths = all ? git('ls-tree', '-rz', '--name-only', head) : git('diff', '--name-only', '-z', range)
   const issue = number ? requirements(number) : null
   const brief = {
+    ...(all && { scope: 'all' }),
     branch,
     base,
     head,
     range,
-    commits: git('log', '--format=%H %s', base + '..' + head).split('\n'),
-    files: git('diff', '--name-only', '-z', range).split('\0').filter(Boolean),
+    commits: git('log', '--format=%H %s', ...(all ? ['-1', head] : [base + '..' + head])).split('\n'),
+    files: paths.split('\0').filter(Boolean),
     issue,
     ...notes(file, base, head, issue)
   }

@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "description": "Preview Skool classroom selections in a Chromium-backed terminal menu.",
   "scripts": {
+    "audit:local": "node .github/audit-local.js",
+    "test:isolated": "node .github/test-isolated.js",
     "inspect": "npm run build --silent && node .build/inspectCli.js",
     "review": "sh .github/review.sh",
     "start": "npm run build --silent && node .build/tui.js",

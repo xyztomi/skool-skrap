@@ -44,7 +44,9 @@ add a minimal HTML file to `v2/fixtures/`. Replace all content and IDs with
 synthetic values. Keep only necessary structure and visibility attributes.
 The shared loader in `v2/browserFixtures.ts` enumerates these layouts.
 Use course `/demo/classroom/abc` and lesson `example` for positive cases.
-Include a negative assertion for a missing lesson. Add narrow denial,
+List the expected lesson IDs in classroom order and any rejected IDs in
+`v2/session.test.ts`. The shared test checks discovery, profile readiness
+and rendered inspection together for each layout, including absent IDs. Add narrow denial,
 redirect and timing cases in `v2/session.test.ts`. Keep a terminal regression
 for failures spanning sign-in and page checks.
 

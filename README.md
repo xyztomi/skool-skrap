@@ -127,6 +127,38 @@ Both the repository pre-push hook and pull request workflow run these checks.
 To format specific files, use `npx biome format --write <file>` for JavaScript
 or TypeScript and `ruff format <file>` for Python. Rerun the checks after editing.
 
+## Parallel tests
+
+For concurrent work, list each agent’s new, changed and deleted files before
+the second `--`, then the test files to run.
+
+```sh
+npm run test:isolated -- v2/session.ts v2/session.test.ts -- .build/session.test.js
+```
+
+The runner extracts the committed snapshot with Git and tar, overlays the
+listed working files and creates a temporary build and home directory.
+Include any uncommitted dependencies in the list. Unlisted changes, even
+staged ones, stay out of the build. Runs share installed packages and
+browser binaries. Avoid installing dependencies during parallel tests.
+Use `npm run test:focus` on the combined worktree before review.
+
+## Local audit
+
+Run `npm run audit:local` for maintenance. It checks tracked working files
+for unused TypeScript locals and parameters, JavaScript, TypeScript and
+Python lint and formatting, package entry points, script references and
+possibly unused direct dependencies. Stage new files before auditing.
+Check dependency suggestions manually because computed imports and
+complex shell commands can escape static analysis.
+
+The command also checks the lockfile with npm audit. It reports a skip if
+the registry is unreachable. Use `npm run audit:local -- --offline` to
+avoid network access. No audit runs automatically on push.
+
+For a whole-codebase review, see
+[reviewing a snapshot](docs/agents/issue-tracker.md#reviewing-a-snapshot).
+
 ## Local delivery checks
 
 Enable the repository pre-push hook with `git config --local core.hooksPath .githooks`.

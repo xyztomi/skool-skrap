@@ -1,6 +1,8 @@
 import { chromium } from 'patchright'
 import type { Entry } from './library'
 import { discover } from './discovery'
+import { compareRendered } from './inspectCli'
+import { targetUrl } from './target'
 import { connection } from './connection'
 import { temporaryHome } from './testTerminal'
 import { classroomLayout, layouts } from './browserFixtures'
@@ -363,11 +365,18 @@ const orderedLessons: Record<string, string[]> = {
   'sidebar.html': ['example']
 }
 
+const rejectedLessons: Record<string, string[]> = {
+  'flat.html': ['wrong'],
+  'mixed.html': ['wrong', 'outside'],
+  'sections.html': ['1', '2'],
+  'sidebar.html': ['wrong', 'x', 'y', 'z', 'w', 'closed']
+}
+
 function ids(entries: Entry[]): (string | null)[] {
   return entries.flatMap(entry => ('children' in entry ? ids(entry.children) : [entry.id]))
 }
 
-test('Chromium task discovery returns shared outlines in classroom order', async t => {
+test('discovery, readiness and rendered inspection agree on lesson identity and order across layouts', async t => {
   const browser = await chromium.launch()
   t.after(() => browser.close())
   const page = await browser.newPage()
@@ -383,12 +392,26 @@ test('Chromium task discovery returns shared outlines in classroom order', async
   assert.equal(await discover(page, target, { timeout: 200 }), 'lesson-missing')
   for (const name of layouts) {
     body = classroomLayout(name)
-    await page.goto('https://www.skool.com/demo/classroom/abc?md=example')
+    await page.goto(targetUrl(target))
     const found = await discover(page, target)
     assert.ok(typeof found === 'object', name)
-    assert.deepEqual(ids(found.outline?.entries ?? []).filter(Boolean), orderedLessons[name], name)
-    await page.goto('https://www.skool.com/demo/classroom/abc?md=absent')
-    assert.equal(await discover(page, { ...target, lesson: 'absent' }, { timeout: 200 }), 'lesson-missing', name)
+    const discovered = ids(found.outline?.entries ?? []).filter(id => id !== null)
+    const expected = orderedLessons[name]
+    assert.deepEqual(discovered, expected, name)
+    for (const lesson of [...expected, ...(rejectedLessons[name] ?? []), 'absent']) {
+      const requested = { ...target, lesson }
+      const url = targetUrl(requested)
+      await page.goto(url)
+      const label = name + ' ' + lesson
+      const valid = expected.includes(lesson)
+      assert.equal(await readiness(page, url), valid ? 'verified' : 'partial', label)
+      const rendered = await page.evaluate(compareRendered, { target: requested, ids: discovered })
+      assert.equal(rendered.requestedVisible, valid, label)
+      assert.equal(rendered.rendered, expected.length, label)
+      assert.equal(rendered.visibleOrder, 'match', label)
+      assert.equal(rendered.exact, true, label)
+      if (!valid) assert.equal(await discover(page, requested, { timeout: 200 }), 'lesson-missing', label)
+    }
   }
 })
 

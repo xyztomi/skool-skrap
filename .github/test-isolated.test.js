@@ -1,0 +1,38 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { execFileSync } = require('node:child_process')
+const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
+const { join } = require('node:path')
+const { tmpdir } = require('node:os')
+const { snapshot } = require('./test-isolated')
+
+test('an isolated build receives only the chosen edits, additions and removals', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'parallel-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const git = (...args) =>
+    execFileSync('git', args, {
+      cwd,
+      env: { PATH: process.env.PATH, HOME: cwd, GIT_CONFIG_NOSYSTEM: '1' }
+    })
+  git('init', '-q')
+  mkdirSync(join(cwd, 'v2'))
+  const write = (file, text) => writeFileSync(join(cwd, file), text)
+  write('v2/other.ts', 'export const value = 1')
+  write('v2/old.ts', 'old')
+  write('v2/mine.ts', 'before')
+  git('add', '.')
+  git('-c', 'user.name=Tester', '-c', 'user.email=test@example.org', 'commit', '-qm', 'Base')
+  write('v2/other.ts', 'broken = ')
+  write('v2/mine.ts', 'after')
+  write('v2/new.ts', 'new')
+  rmSync(join(cwd, 'v2/old.ts'))
+  const dir = join(cwd, 'snapshot')
+  mkdirSync(dir)
+  snapshot(cwd, dir, ['v2/mine.ts', 'v2/new.ts', 'v2/old.ts'])
+  const read = name => readFileSync(join(dir, name), 'utf8')
+  assert.equal(read('v2/mine.ts'), 'after')
+  assert.equal(read('v2/new.ts'), 'new')
+  assert.equal(read('v2/other.ts'), 'export const value = 1')
+  assert.throws(() => read('v2/old.ts'), { code: 'ENOENT' })
+  assert.throws(() => snapshot(cwd, dir, ['../outside.ts']), /Invalid/)
+})

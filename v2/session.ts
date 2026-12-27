@@ -273,6 +273,38 @@ function detectPage({
     }
     return false
   }
+  // Only accept a link if the whole visible row identifies one lesson.
+  const section =
+    '[data-section-id], [data-rbd-draggable-id^="set-"], div:has(> [role=button][aria-roledescription=sortable]:first-child > div > [title])'
+  function consistent(link: HTMLAnchorElement, id: string) {
+    for (let group = link.closest(section); group; group = group.parentElement?.closest(section) ?? null) {
+      if (
+        group.matches('[aria-expanded=false]') ||
+        Array.from(group.querySelectorAll('[aria-expanded=false]')).some(
+          control => visible(control) && control.closest(section) === group && !control.closest(marked)
+        )
+      )
+        return false
+    }
+    const row = link.closest<HTMLElement>(marked)
+    if (!row) return true
+    if (row.dataset.lessonId && row.dataset.lessonId !== id) return false
+    for (const other of row.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+      if (other === link || !visible(other)) continue
+      const values = new URLSearchParams(other.search).getAll('md')
+      if (!values.length) continue
+      if (
+        other.origin !== requested.origin ||
+        other.username ||
+        other.password ||
+        other.pathname.replace(/\/$/, '') !== requested.pathname ||
+        values.length !== 1 ||
+        values[0] !== id
+      )
+        return false
+    }
+    return true
+  }
   const lessons = new Set<string>()
   for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     if (link.origin !== requested.origin || link.username || link.password || !visible(link)) continue
@@ -286,6 +318,7 @@ function detectPage({
       const ids = new URLSearchParams(link.search).getAll('md')
       const lesson = requested.searchParams.get('md')
       if (ids.length !== 1 || !/^[\w-]{1,128}$/.test(ids[0])) continue
+      if (!consistent(link, ids[0])) continue
       if (sample) lessons.add(ids[0])
       else if (discovery || !lesson || lesson === ids[0]) return 'visible'
     }
