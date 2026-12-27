@@ -1,5 +1,13 @@
 # Skool Skrap
 
+## Planned v2 workflow
+
+The [product spec](https://github.com/xyztomi/skool-skrap/issues/1) starts with **Download from URL** in one terminal menu. Paste a Skool link, review the selection and confirm. Firefox handles discovery in the background after initial authorization. See [ADR-0007](docs/adr/0007-terminal-url-workflow.md).
+
+The unified menu is still in development. The Firefox sharing and standalone media commands below are prototype checks.
+
+## Original scraper
+
 Automates collecting hidden lesson stream URLs from a Skool classroom page and downloads the associated HLS media.
 
 ```

@@ -7,7 +7,7 @@
     "review": "sh .github/review.sh",
     "start": "node main.js",
     "scrape": "node main.js",
-    "test": "npm run build --silent && node --test .build/session.test.js .build/companion.test.js .build/share.test.js .build/media.test.js",
+    "test": "npm run build --silent && node --test \".build/*.test.js\"",
     "demo:media": "npm run build --silent && node .build/mediaDemo.js",
     "test:media": "npm run build --silent && node --test .build/media.test.js",
     "media": "npm run build --silent && node .build/media.js",
@@ -42,6 +42,7 @@
     "node": ">=18"
   },
   "dependencies": {
+    "@clack/prompts": "1.9.0",
     "playwright": "^1.66.1",
     "puppeteer": "^24.30.0",
     "puppeteer-extra": "^3.3.6",

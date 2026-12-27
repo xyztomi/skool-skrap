@@ -2,7 +2,9 @@
 
 ## Project Structure
 
-For v2, read [ADR-0005](docs/adr/0005-firefox-companion.md). The Firefox companion in `firefox/` handles classroom detection. The Playwright session CLI in `v2/` is experimental.
+For v2, read [ADR-0007](docs/adr/0007-terminal-url-workflow.md) and [ADR-0005](docs/adr/0005-firefox-companion.md). The Firefox companion in `firefox/` handles classroom detection. The Playwright session CLI in `v2/` is experimental.
+
+When replacing a workflow, trace the original behavior first. For automatic media discovery, follow lesson navigation in `src/scrapeCourse.js`, playback in `src/playback.js` and response collection in `src/streams.js`.
 
 For classroom detection and sharing, see `firefox/popup.js`, `v2/companion.test.ts` and [ADR-0006](docs/adr/0006-local-pairing.md). Firefox serializes the injected inspection function, so keep it self-contained.
 
@@ -12,7 +14,7 @@ For standalone video downloads and playback verification, see `v2/media.ts`, `v2
 
 `main.js` starts the CLI. `src/index.js` coordinates browser setup, authentication, lesson discovery, stream collection, and JSON output. Keep browser configuration in `src/puppeteer.js` and URL and path settings in `src/config.js`.
 
-When Skool changes its layout, check `src/menu.js` for section expansion and `src/scrapeCourse.js` for lesson selectors. For missing streams, inspect `src/playback.js` and `src/streams.js`. Shared helpers live in `src/utils/`. The root contains `skool.png` and the separate Bash downloader.
+When Skool changes its layout, check `src/menu.js` for section expansion and `src/scrapeCourse.js` for lesson selectors. Shared helpers live in `src/utils/`. The root contains `skool.png` and the separate Bash downloader.
 
 ## Development Commands
 
