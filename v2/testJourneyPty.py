@@ -16,8 +16,7 @@ lesson = b'https://www.skool.com/demo/classroom/abc?md=privateVideo'
 
 def open_quality(app):
     app.step(down * 2 + b'\r', b'Apply once')
-    # The current height can still be arriving from the previous prompt.
-    app.step(b'\r', b'Maximum quality')
+    app.open_quality()
 
 
 with terminal(command, timeout=35, read_size=32) as app:

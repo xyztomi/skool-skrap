@@ -12,6 +12,8 @@ function fixture(t) {
   const run = (command, ...args) => execFileSync(command, args, { cwd, env, encoding: 'utf8', stdio: 'pipe' }).trim()
   const git = (...args) => run('git', ...args)
   const review = (...args) => run('sh', '.github/review.sh', ...args)
+  const record = (input, ...args) =>
+    execFileSync('sh', ['.github/review.sh', '--record', ...args], { cwd, env, input, encoding: 'utf8', stdio: 'pipe' })
   const readBrief = (...args) => {
     const output = review(...args)
     assert.doesNotMatch(output, /private/)
@@ -56,7 +58,7 @@ esac\n`,
   const head = commit('First')
   const brief = (...args) => readBrief('--brief', ...args)
   const all = () => readBrief('--all')
-  return { git, brief, all, review, commit, base, head }
+  return { git, brief, all, review, record, commit, base, head }
 }
 
 test('all inventories the complete tracked snapshot offline on a single-commit main', t => {
@@ -162,4 +164,57 @@ test('changed parent requirements restart review even on the same revision', t =
   assert.equal(updated.history.at(-1).issue.parent.body, 'Earlier requirements')
   assert.deepEqual(updated.history.at(-1).verification, ['Prior tests'])
   assert.deepEqual(brief('9').data, updated)
+})
+
+test('record appends private revision notes to the selected scope offline and retains them in history', t => {
+  const { git, brief, all, record, head, commit } = fixture(t)
+  const issue = brief('9')
+  const maintenance = brief()
+  const snapshot = all()
+  git('remote', 'remove', 'origin')
+  assert.doesNotMatch(record('private finding\n', 'finding', '9'), /private/)
+  record('Tests passed', 'verification', '9')
+  record('Browser passed', 'live', '9')
+  record('Maintenance', 'finding')
+  record('Snapshot', 'verification', '--all')
+  const read = ({ file }) => JSON.parse(readFileSync(file, 'utf8'))
+  const findings = [{ revision: head, kind: 'finding', note: 'private finding' }]
+  const verification = [
+    { revision: head, kind: 'verification', note: 'Tests passed' },
+    { revision: head, kind: 'live', note: 'Browser passed' }
+  ]
+  assert.deepEqual(read(issue), { ...issue.data, findings, verification })
+  assert.equal(statSync(issue.file).mode & 0o777, 0o600)
+  assert.deepEqual(read(maintenance).findings, [{ revision: head, kind: 'finding', note: 'Maintenance' }])
+  assert.deepEqual(read(snapshot).verification, [{ revision: head, kind: 'verification', note: 'Snapshot' }])
+  git('remote', 'add', 'origin', '.')
+  commit('Fix')
+  const revised = brief('9').data
+  assert.deepEqual(revised.history, [{ base: issue.data.base, head, findings, verification }])
+  record('Retested', 'verification', '9')
+  assert.deepEqual(brief('9').data.history, revised.history)
+})
+
+test('record rejects unsafe input and missing, busy, dirty, stale or invalid briefs without overwriting', t => {
+  const { git, brief, record, commit } = fixture(t)
+  const append = () => record('private note', 'finding')
+  assert.throws(append, /Could not record/)
+  const { file } = brief()
+  const before = readFileSync(file, 'utf8')
+  for (const args of [[], ['unknown'], ['live', 'bad'], ['live', '--all', '9']])
+    assert.throws(() => record('private', ...args), /Use npm/)
+  for (const input of [' ', 'two\nlines', 'https://private.invalid', 'Cookie: private', '\0'])
+    assert.throws(() => record(input, 'live'), /Could not record/)
+  writeFileSync(file + '.lock', 'busy')
+  assert.throws(append, /Could not record/)
+  assert.equal(readFileSync(file + '.lock', 'utf8'), 'busy')
+  rmSync(file + '.lock')
+  git('mv', 'changed file', 'renamed')
+  assert.throws(append, /Commit or set aside/)
+  commit('Next')
+  assert.throws(append, /Could not record/)
+  assert.equal(readFileSync(file, 'utf8'), before)
+  writeFileSync(file, 'private malformed JSON')
+  assert.throws(append, error => /Could not record/.test(error.message) && !error.message.includes('private'))
+  assert.equal(readFileSync(file, 'utf8'), 'private malformed JSON')
 })

@@ -63,6 +63,28 @@ completeness separately.
 
 ## Download troubleshooting
 
+### Destination failure checklist
+
+For changes to download storage or recovery, use a temporary destination
+and synthetic media. Exercise each point where access can change.
+
+- **Creation.** Put a regular file at the requested folder path. Confirm the
+  learner can change folders before any transfer starts.
+- **Transfer.** Let the write probe succeed, then simulate a full disk in
+  the downloader. Confirm review keeps the lesson and one-run choices.
+- **Publication.** Revoke write access to the parent during transfer or
+  create a competing output before publication. Check that no partial
+  video is published and any existing file stays intact.
+- **Cleanup.** Deny staging removal after a failure or a successful save.
+  Check the warning and the original outcome. Restore permissions in test
+  teardown even when an assertion fails.
+
+Use `.build/journey.test.js` for keyboard recovery and
+`.build/media.test.js` for filesystem outcomes. Run permission checks as a
+non-root user on POSIX so the permission change takes effect.
+
+### Live diagnostics
+
 Run [the single-lesson check](../../README.md#test-one-lesson-download).
 Record the revision, the last **Diagnostic** stage and the outcome. Keep
 private links, signed tokens, request headers, file paths and transcripts

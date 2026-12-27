@@ -1,7 +1,23 @@
 const { execFileSync } = require('node:child_process')
-const { copyFileSync, lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } = require('node:fs')
+const { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { dirname, join, resolve } = require('node:path')
+
+function overlayFiles(args) {
+  const files = new Set()
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] !== '--manifest') {
+      files.add(args[i])
+      continue
+    }
+    const path = args[++i]
+    if (!path || path.startsWith('--')) throw new Error('Expected a path after --manifest')
+    for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
+      if (line.trim()) files.add(line.trim())
+    }
+  }
+  return files
+}
 
 function snapshot(cwd, dir, files) {
   for (const file of files) {
@@ -43,10 +59,10 @@ function run(args) {
   const split = args.indexOf('--')
   const tests = args.slice(split + 1)
   if (split < 0 || !tests.length || tests.some(file => !/^\.(build|github)\/[\w.-]+\.test\.js$/.test(file)))
-    throw new Error('Usage: npm run test:isolated -- [edited files] -- .build/name.test.js')
+    throw new Error('Usage: npm run test:isolated -- [--manifest <path>] [edited files] -- .build/name.test.js')
   const dir = mkdtempSync(join(tmpdir(), 'skool-test-'))
   try {
-    snapshot(process.cwd(), dir, args.slice(0, split))
+    snapshot(process.cwd(), dir, overlayFiles(args.slice(0, split)))
     symlinkSync(resolve('node_modules'), join(dir, 'node_modules'), 'dir')
     const home = join(dir, 'home')
     mkdirSync(home)
@@ -71,4 +87,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { snapshot }
+module.exports = { overlayFiles, snapshot }

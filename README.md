@@ -156,11 +156,26 @@ or TypeScript and `ruff format <file>` for Python. Rerun the checks after editin
 
 ## Parallel tests
 
+Before splitting work, agree on shared types and error outcomes. Assign
+each file one owner and make shared dependencies available before running
+tests that import them.
+
 For concurrent work, list each agent’s new, changed and deleted files before
 the second `--`, then the test files to run.
 
 ```sh
 npm run test:isolated -- v2/session.ts v2/session.test.ts -- .build/session.test.js
+```
+
+For dependencies shared by several agents, use a temporary manifest with
+one repository-relative path per line. Each agent adds its own paths on
+the command line. For example, share the value of `$manifest` with agents
+working in the same checkout.
+
+```sh
+manifest=$(mktemp)
+printf '%s\n' v2/settings.ts v2/library.ts > "$manifest"
+npm run test:isolated -- --manifest "$manifest" v2/menu.ts v2/tui.test.ts -- .build/tui.test.js
 ```
 
 The runner extracts the committed snapshot with Git and tar, overlays the

@@ -29,6 +29,23 @@ use its incremental range only when the previous revision was reviewed
 and the requirements still apply. Snapshot briefs are separate from PR
 review ranges. Follow GitHub Flow for delivery.
 
+## Recording review evidence
+
+After generating a private brief, append one sanitized line per command
+from the clean reviewed revision. Use the same issue number as `--brief`,
+omit it for maintenance or use `--all` for a snapshot.
+
+```sh
+printf '%s\n' 'Initial spec review found a missing retry path' | npm run review -- --record finding 9
+printf '%s\n' 'Three retry tests passed' | npm run review -- --record verification 9
+printf '%s\n' 'Learner confirmed offline playback with sound' | npm run review -- --record live 9
+```
+
+The command associates each note with the current commit. Include the
+review stage and scope in review results. Record live evidence only when
+observed or reported, and identify deferrals explicitly. Keep links,
+credentials, paths to private files and transcripts out of notes.
+
 ## GitHub Flow
 
 Use issues for work requests and PRs for delivery. The v2 rewrite continues on
@@ -48,7 +65,7 @@ and GitHub review requirements in place.
    against current `origin/main` and prints a private JSON path and review
    range. Use the same issue argument on each run. The brief includes
    commits, files and, when supplied, the issue and parent. Keep sanitized
-   notes in its `findings` and `verification` arrays. On a new revision the
+   notes using [the evidence command](#recording-review-evidence). On a new revision the
    command moves those notes into `history`. Keep the file local.
 
    Inspect the full range with `git diff <base>...<head>` for initial and final

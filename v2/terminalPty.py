@@ -25,14 +25,24 @@ class Terminal:
         if select.select([self.master], [], [], 0.05)[0]:
             self.output.extend(os.read(self.master, self.read_size))
 
-    def step(self, keys, marker):
-        start = len(self.output)
-        os.write(self.master, keys)
-        while self.output.find(marker, start) < 0:
+    def wait_for_prompt(self, marker, start):
+        while (position := self.output.find(marker, start)) < 0:
             if self.child.poll() is not None and not select.select([self.master], [], [], 0)[0]:
                 raise AssertionError('Terminal exited before the expected prompt')
             self.read()
+        return position
+
+    def step(self, keys, marker, *, heading=None):
+        start = len(self.output)
+        os.write(self.master, keys)
+        if heading is not None:
+            start = self.wait_for_prompt(heading, start)
+        self.wait_for_prompt(marker, start)
         return self.output[start:]
+
+    def open_quality(self):
+        # The previous summary can still be printing the current height.
+        return self.step(b'\r', b'480p', heading=b'Maximum quality')
 
     def submit_or_cancel(self, keys, marker):
         if self.output.rfind(b'\x1b[?2004h') <= self.output.rfind(b'\x1b[?2004l'):

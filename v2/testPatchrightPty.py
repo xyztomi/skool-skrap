@@ -57,7 +57,7 @@ with terminal([*command, '--diagnostic'], timeout=25) as app:
         assert value not in app.output
     app.step(b'\r', b'Exit')
     app.step(down * 4 + b'\r', b'Save defaults')
-    app.step(b'\r', b'480p')
+    app.open_quality()
     app.step(down + b'\r', b'Save defaults')
     app.step(down * 2 + b'\r', b'Exit')
     app.exit(exit_menu)

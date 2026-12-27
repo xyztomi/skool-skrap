@@ -3,6 +3,12 @@ import test, { suite } from 'node:test'
 import { runPty } from './testTerminal'
 
 suite('Terminal menu', { concurrency: 2 }, () => {
+  test('wait for the quality options after a fragmented 480p summary', {
+    skip: process.platform === 'win32' && 'Requires a POSIX pseudo-terminal'
+  }, t => {
+    return runPty(t, 'v2/testQualityPty.py')
+  })
+
   test('paste a lesson in an empty library and return to it without starting a download', {
     skip: process.platform === 'win32' && 'Requires a POSIX pseudo-terminal'
   }, t => {
