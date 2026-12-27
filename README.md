@@ -60,6 +60,14 @@ check that verifies screen and scrollback clearing. Windows skips that check.
 The popup and classroom run in separate isolated documents. Only the delivery
 test starts the terminal receiver in the popup suite.
 
+For a focused run, pass a test name pattern followed by one or more compiled
+test files. This command builds once before running both files. Allow isolated
+Chromium and loopback access for these fixtures. No Skool account is needed.
+
+```sh
+npm run test:focus -- --test-name-pattern="mixed classrooms" .build/companion.test.js .build/share.test.js
+```
+
 The reduced `v2/fixtures/firefox-flat.html` follows a Firefox classroom menu.
 Other fixtures simulate edge cases. Keep only the necessary menu structure
 when adding samples. Replace titles, IDs and paths consistently. Omit media,

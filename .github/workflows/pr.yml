@@ -46,3 +46,18 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts
       - run: npm run test:share
+
+  companion:
+    name: Firefox companion fixtures
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:companion
