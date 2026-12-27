@@ -100,8 +100,8 @@ when adding samples. Replace titles, IDs and paths consistently. Omit media,
 inline styles with URLs, scripts and private data.
 
 To enable the pre-push hook in a clone without custom hooks, run
-`git config --local core.hooksPath .githooks`. It runs `npm test` once for
-branch pushes touching application code, fixtures, dependencies or the hook.
+`git config --local core.hooksPath .githooks`. It runs [local delivery checks](#local-delivery-checks) for
+branch pushes touching application code, fixtures, dependencies or automation.
 It tests the current checkout. Push the checked-out branch from a clean tree.
 
 ### Compare the outline with an authorized classroom
@@ -184,6 +184,21 @@ Both the repository pre-push hook and pull request workflow run these checks.
 
 To format specific files, use `npx biome format --write <file>` for JavaScript
 or TypeScript and `ruff format <file>` for Python. Rerun the checks after editing.
+
+## Local delivery checks
+
+Run `npm run test:delivery` from the reviewed branch. The pre-push hook uses
+the same command. A clean local checkout can reuse a successful run for 30
+minutes when the Git tree, tool metadata, installed dependencies, compiled
+output metadata and test environment match. The result lives under Git's private directory.
+Reinstalling tools, changing options or editing files can trigger a fresh run.
+Use `npm test` for an unconditional run. GitHub CI always runs it.
+
+After merge and cleanup, run `npm run verify:delivery -- 33 28` with the
+PR and expected issue numbers. For maintenance use just the PR number.
+This read-only check needs GitHub CLI access. It checks the merge, all closing
+issues, removal of the task branch locally and on origin, and a clean
+`main` synchronized with the remote. Unrelated branches may remain.
 
 ## Original scraper prerequisites
 

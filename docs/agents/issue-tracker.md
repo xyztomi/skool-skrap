@@ -20,7 +20,13 @@ Use `gh` from the repository root. Before filing the first issue in a session, r
 Use issues for work requests and PRs for delivery. The v2 rewrite continues on
 `main` through small, short-lived branches.
 
-1. Start with a clean worktree. Fetch and fast-forward `main` to `origin/main`.
+In this project, approval of a completed implementation covers push, PR,
+CI, merge and cleanup unless the user limits the scope. Keep manual acceptance
+and GitHub review requirements in place.
+
+1. Check open PRs for dependencies. Finish approved prerequisite deliveries
+   through step 8 before branching for dependent work. Preserve unrelated work.
+   Start with a clean worktree. Fetch and fast-forward `main` to `origin/main`.
    Confirm the tips match. Create one branch per issue before editing, for
    example `git switch -c feat/3-course-outline`. Use `chore/<topic>` for maintenance.
 2. Commit the change on that branch and run `npm run review`. It fetches
@@ -31,12 +37,12 @@ Use issues for work requests and PRs for delivery. The v2 rewrite continues on
    before publishing. When using parallel reviewers, wait for both the standards
    and spec reviews of the same range before pushing. Resolve findings and
    repeat both reviews if either commit changes.
-3. Run the full suite once on the final revision. When pushing the reviewed
-   HEAD from a clean checkout, count the pre-push hook if its output confirms
-   `npm test` passed for that revision. If the hook is disabled, skips the
-   suite or tests another checkout, run `npm test` on the reviewed revision
-   before opening the PR. Record results and any manual checks in the PR.
-   GitHub checks the review range, Firefox package and full account-free suite.
+3. Run `npm run test:delivery` after review, or count the pre-push hook
+   running it for the reviewed HEAD in a clean checkout. Confirm a pass or
+   verified reuse in the output. If the hook skips the suite, run the command
+   directly. See [local verification](../../README.md#local-delivery-checks)
+   for reuse conditions. Record the result and any manual checks in the PR.
+   GitHub always runs the full account-free suite.
    For #8, run `REQUIRE_LESSON_JOURNEY=1 npm test`. The test in
    `v2/journey.test.ts` must drive the real menu with a simulated Firefox
    connection. Only the browser fixture receives the media URL. CI requires
@@ -65,7 +71,9 @@ Use issues for work requests and PRs for delivery. The v2 rewrite continues on
    Reviewed range: <base>...<head>
    ```
 
-6. Before merging, run `npm run review -- <number>` from the reviewed
+6. Watch GitHub checks through completion. Resolve failures and repeat
+   review and tests for changed revisions. Require passing checks before merge.
+   Before merging, run `npm run review -- <number>` from the reviewed
    branch. It also compares the live PR and its marker with the local range.
    The line records the reviewer's scope. It cannot prove that review happened.
    If either commit changed, review and test the updated branch, then replace
@@ -76,6 +84,11 @@ Use issues for work requests and PRs for delivery. The v2 rewrite continues on
    remote branch. Switch to `main`, fast-forward, fetch with `--prune` and
    delete only the completed local branch with `git branch -d <branch>` after
    confirming its tip is an ancestor of `main`. Preserve any unmerged work.
+
+8. From clean, synchronized `main`, run `npm run verify:delivery -- <pr> <issue>`.
+   For maintenance without an issue omit the last argument. Resolve any
+   reported mismatch before reporting delivery. The verifier never changes
+   branches, PRs or issues.
 
 ## Manual check template
 

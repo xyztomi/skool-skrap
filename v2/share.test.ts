@@ -1,14 +1,18 @@
-import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { extensionOrigin, startTerminal, temporaryHome } from './testTerminal'
+import { extensionOrigin, runPty, startTerminal, temporaryHome } from './testTerminal'
 
 const page = {
-  origin: 'https://www.skool.com', community: 'demo', course: 'abc', lesson: 'xyz',
-  courseTitle: 'Introduction', lessonTitle: 'First lesson', estimated: true
+  origin: 'https://www.skool.com',
+  community: 'demo',
+  course: 'abc',
+  lesson: 'xyz',
+  courseTitle: 'Introduction',
+  lessonTitle: 'First lesson',
+  estimated: true
 }
 
 function sharePage(port: string) {
@@ -32,9 +36,15 @@ test('one pairing accepts only the named profile and prints the selected lesson'
     })
   const selection = { profile, ...page }
   for (const invalid of [
-    { profile: 'work' }, { origin: 'https://example.org' }, { lesson: '../bad' },
-    { course: null }, { lessonTitle: '\x1b[2J' }, { cookie: 'private' }, { estimated: 'no' }
-  ]) assert.equal((await send({ ...selection, ...invalid })).ok, false)
+    { profile: 'work' },
+    { origin: 'https://example.org' },
+    { lesson: '../bad' },
+    { course: null },
+    { lessonTitle: '\x1b[2J' },
+    { cookie: 'private' },
+    { estimated: 'no' }
+  ])
+    assert.equal((await send({ ...selection, ...invalid })).ok, false)
   assert.equal((await send(selection, 'wrong')).ok, false)
   assert.equal((await send(selection, key, 'https://example.org')).ok, false)
   const preflight = await fetch(url, { method: 'OPTIONS', headers: { origin: extensionOrigin } })
@@ -144,10 +154,7 @@ test('disconnect revokes the code and leaves local videos intact', { timeout: 50
 test('creating and switching profiles clears the screen and scrollback before showing the selection', {
   skip: process.platform === 'win32' && 'Requires a POSIX pseudo-terminal'
 }, t => {
-  execFileSync('python3', ['v2/testSharePty.py', process.execPath], {
-    env: { ...process.env, HOME: temporaryHome(t) },
-    timeout: 10000
-  })
+  runPty(t, 'v2/testSharePty.py')
 })
 
 const classroom = { course: null, courseTitle: null, lesson: null, lessonTitle: null, estimated: false }
@@ -159,9 +166,12 @@ test('browse refreshes classroom links and courses by identity across restart', 
   await nextLine()
   await nextLine()
   for (const fields of [
-    { links: ['abc'] }, { ...classroom, links: ['../bad'] },
-    { ...classroom, links: ['abc'], cards: 3 }, { ...classroom, cards: -1 }
-  ]) assert.equal((await send(key, 'personal', fields)).status, 403)
+    { links: ['abc'] },
+    { ...classroom, links: ['../bad'] },
+    { ...classroom, links: ['abc'], cards: 3 },
+    { ...classroom, cards: -1 }
+  ])
+    assert.equal((await send(key, 'personal', fields)).status, 403)
   assert.equal((await send(key, 'personal', { ...classroom, links: ['abc', 'old'] })).status, 204)
   assert.match(await nextLine(), /demo.*confirmed links.*abc.*old/i)
   for (const fields of [{ ...classroom, links: ['abc', 'def'] }, {}, { courseTitle: 'Updated' }]) {
@@ -205,10 +215,19 @@ test('pasted targets preserve the requested lesson within the current profile', 
   assert.equal((await sharePage(port)(key, 'personal')).status, 204)
   await nextLine()
   const url = 'https://www.skool.com/demo/classroom'
-  terminal.stdin.write([
-    url, url + '/abc/', url + '/abc?md=xyz', url + '/abc?md=other',
-    url + '/unknown', 'create work', url + '/abc?md=xyz', 'list', ''
-  ].join('\n'))
+  terminal.stdin.write(
+    [
+      url,
+      url + '/abc/',
+      url + '/abc?md=xyz',
+      url + '/abc?md=other',
+      url + '/unknown',
+      'create work',
+      url + '/abc?md=xyz',
+      'list',
+      ''
+    ].join('\n')
+  )
   assert.match(await nextLine(), /demo.*Introduction/)
   assert.match(await nextLine(), /Introduction.*abc.*none selected/)
   assert.match(await nextLine(), /Introduction.*First lesson.*xyz.*Access unverified/)
@@ -228,10 +247,13 @@ test('foreign and malformed targets are rejected without echoing private input',
   await nextLine()
   await nextLine()
   for (const url of [
-    'https://example.org/demo/classroom', 'https://private@www.skool.com/demo/classroom',
-    'http://www.skool.com/demo/classroom', 'https://www.skool.com/demo/../demo/classroom',
-    ...['?md=a', '/abc?md=', '/abc?md=a&md=b', '/a/b', '/%2F', '/abc?token=private']
-      .map(path => 'https://www.skool.com/demo/classroom' + path)
+    'https://example.org/demo/classroom',
+    'https://private@www.skool.com/demo/classroom',
+    'http://www.skool.com/demo/classroom',
+    'https://www.skool.com/demo/../demo/classroom',
+    ...['?md=a', '/abc?md=', '/abc?md=a&md=b', '/a/b', '/%2F', '/abc?token=private'].map(
+      path => 'https://www.skool.com/demo/classroom' + path
+    )
   ]) {
     terminal.stdin.write(url + '\n')
     assert.equal(await nextLine(), 'Invalid Skool link. Paste a classroom, course or lesson URL.')
@@ -318,7 +340,11 @@ test('section edits overlap once and partial refresh keeps missing choices visib
   const fresh = (await nextLine()).split(':')[2]
   await nextLine()
   await nextLine()
-  const entries = [{ ...section, collapsed: true, children: [] }, flat[0], { id: null, title: 'Practice', selected: false }]
+  const entries = [
+    { ...section, collapsed: true, children: [] },
+    flat[0],
+    { id: null, title: 'Practice', selected: false }
+  ]
   assert.equal((await send(fresh, 'personal', { outline: { loading: true, entries } })).status, 204)
   await nextLine()
   terminal.stdin.write('select course\nreview\nr\n')
@@ -348,7 +374,9 @@ test('large outlines preserve classroom order after refresh and restart', { time
   await nextLine()
   const send = sharePage(port)
   const entries = Array.from({ length: 1000 }, (_, index) => ({
-    id: 'lesson-' + index, title: '授業'.repeat(40), selected: false
+    id: 'lesson-' + index,
+    title: '授業'.repeat(40),
+    selected: false
   }))
   const fields = { lesson: null, lessonTitle: null, outline: { loading: false, entries } }
   assert.equal((await send(key, 'personal', fields)).status, 204)

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 
 export const extensionOrigin = 'moz-extension://12345678-abcd-1234-abcd-123456789abc'
@@ -12,6 +12,13 @@ export function temporaryHome(t: TestContext) {
   const home = mkdtempSync(join(tmpdir(), 'share-'))
   t.after(() => rmSync(home, { recursive: true, force: true }))
   return home
+}
+
+export function runPty(t: TestContext, script: string) {
+  execFileSync('python3', ['-B', script, process.execPath], {
+    env: { ...process.env, HOME: temporaryHome(t), NO_COLOR: '1', TERM: 'xterm' },
+    timeout: 15000
+  })
 }
 
 export async function startTerminal(t: TestContext, home = temporaryHome(t), args = ['personal']) {
@@ -23,7 +30,9 @@ export async function startTerminal(t: TestContext, home = temporaryHome(t), arg
   }
   t.after(stop)
   let errors = ''
-  terminal.stderr.on('data', chunk => { errors += chunk })
+  terminal.stderr.on('data', chunk => {
+    errors += chunk
+  })
   const lines = createInterface({ input: terminal.stdout })
   const outputLines = lines[Symbol.asyncIterator]()
   async function nextLine() {
