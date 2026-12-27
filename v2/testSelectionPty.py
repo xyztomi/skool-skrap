@@ -1,4 +1,5 @@
 import sys
+from functools import partial
 from pathlib import Path
 
 from terminalPty import terminal
@@ -8,7 +9,10 @@ down = b'\x1b[B'
 exit_menu = b'\x1b[A\r'
 base = b'https://www.skool.com/demo/classroom'
 
-with terminal(command, timeout=25) as app:
+# Split menus across reads so a stale prompt can arrive after the next key.
+selection_terminal = partial(terminal, timeout=25, read_size=32)
+
+with selection_terminal(command) as app:
     app.step(b'', b'Exit')
     app.step(b'\r', b'Paste')
     app.paste(base, b'Sign in with Chromium', closes_prompt=True)
@@ -37,7 +41,7 @@ with terminal(command, timeout=25) as app:
     app.exit(exit_menu)
 
 (Path.home() / 'changed').touch()
-with terminal(command, timeout=25) as app:
+with selection_terminal(command) as app:
     app.step(b'', b'Exit')
     app.step(down + b'\r', b'My Library')
     app.step(down + b'\r', b'2 selected')
@@ -55,7 +59,7 @@ with terminal(command, timeout=25) as app:
     app.step(b'\r', b'Exit')
     app.exit(exit_menu)
 
-with terminal(command, timeout=25) as app:
+with selection_terminal(command) as app:
     app.step(b'', b'Exit')
     app.step(down + b'\r', b'Open and refresh')
     app.step(down * 2 + b'\r', b'0 selected')
@@ -67,7 +71,7 @@ with terminal(command, timeout=25) as app:
     app.step(b'\r', b'Exit')
     app.exit(exit_menu)
 
-with terminal(command, timeout=25) as app:
+with selection_terminal(command) as app:
     app.step(b'', b'Exit')
     app.step(b'\r', b'Paste')
     app.paste(base + b'/accordion', b'Discard URL', closes_prompt=True)
@@ -78,7 +82,7 @@ with terminal(command, timeout=25) as app:
     app.exit(exit_menu)
 
 # A different selected profile starts with its own grant, library and draft.
-with terminal([*command, '--work-profile'], timeout=25) as app:
+with selection_terminal([*command, '--work-profile']) as app:
     menu = app.step(b'', b'Exit')
     assert b'work' in menu and b'Chromium disconnected' in menu
     app.step(down + b'\r', b'Library is empty')

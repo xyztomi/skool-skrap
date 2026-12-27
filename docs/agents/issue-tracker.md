@@ -29,20 +29,28 @@ and GitHub review requirements in place.
    Start with a clean worktree. Fetch and fast-forward `main` to `origin/main`.
    Confirm the tips match. Create one branch per issue before editing, for
    example `git switch -c feat/3-course-outline`. Use `chore/<topic>` for maintenance.
-2. Commit the change on that branch and run `npm run review`. It fetches
-   `origin/main`, checks the worktree, ancestry and patch, then prints the
-   commits, file summary, full diff command and exact range. If main advanced,
-   integrate it and rerun the command. Review the log and run the printed
-   `git diff` command against the ticket. Resolve unrelated changes
-   before publishing. When using parallel reviewers, wait for both the standards
-   and spec reviews of the same range before pushing. Resolve findings and
-   repeat both reviews if either commit changes.
-3. Run `npm run test:delivery` after review, or count the pre-push hook
-   running it for the reviewed HEAD in a clean checkout. Confirm a pass or
-   verified reuse in the output. If the hook skips the suite, run the command
-   directly. See [local verification](../../README.md#local-delivery-checks)
-   for reuse conditions. Record the result and any manual checks in the PR.
-   GitHub always runs the full account-free suite.
+2. Commit the change and run `npm run review -- --brief <issue>`. For
+   maintenance omit the issue number. The command checks the clean branch
+   against current `origin/main` and prints a private JSON path and review
+   range. Use the same issue argument on each run. The brief includes
+   commits, files and, when supplied, the issue and parent. Keep sanitized
+   notes in its `findings` and `verification` arrays. On a new revision the
+   command moves those notes into `history`. Keep the file local.
+
+   Inspect the full range with `git diff <base>...<head>` for initial and final
+   review. One full review covers both when the range stays unchanged.
+   Between them, use `git diff <incrementalRange>` for fixes and inspect
+   affected dependencies and earlier findings. Confirm the starting revision
+   was reviewed. Use full review when the base or requirements change or
+   prior evidence is missing. Wait for standards and spec reviews on the
+   final range before pushing. Plain `npm run review` prints the log and stat.
+3. Run changed-file lint, typecheck and affected tests locally. For example,
+   `npm run test:focus -- .build/loading.test.js` builds before running.
+   The pre-push hook runs changed-file lint. Leave the full suite to the
+   existing PR workflow. For optional local verification see
+   [local checks](../../README.md#local-delivery-checks).
+   Record local and live results separately in the PR. Confirm both GitHub
+   jobs passed on the reviewed head before merge.
    For #8, run `REQUIRE_LESSON_JOURNEY=1 npm test`. The test in
    `v2/journey.test.ts` must drive the real menu with isolated Patchright
    Chromium fixtures. Only the browser fixture receives the media URL. CI requires

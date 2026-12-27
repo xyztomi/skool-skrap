@@ -12,9 +12,10 @@ from contextlib import contextmanager
 
 
 class Terminal:
-    def __init__(self, child, master, timeout):
+    def __init__(self, child, master, timeout, read_size):
         self.child = child
         self.master = master
+        self.read_size = read_size
         self.deadline = time.monotonic() + timeout
         self.output = bytearray()
 
@@ -22,7 +23,7 @@ class Terminal:
         if time.monotonic() >= self.deadline:
             raise TimeoutError('Timed out waiting for the terminal')
         if select.select([self.master], [], [], 0.05)[0]:
-            self.output.extend(os.read(self.master, 8192))
+            self.output.extend(os.read(self.master, self.read_size))
 
     def step(self, keys, marker):
         start = len(self.output)
@@ -56,14 +57,14 @@ class Terminal:
 
 
 @contextmanager
-def terminal(command, *, columns=80, timeout=10):
+def terminal(command, *, columns=80, timeout=10, read_size=8192):
     master, slave = pty.openpty()
     try:
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, columns, 0, 0))
         original = termios.tcgetattr(slave)
         with subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave) as child:
             try:
-                yield Terminal(child, master, timeout)
+                yield Terminal(child, master, timeout, read_size)
                 if child.poll() is None:
                     raise AssertionError('Test must exit the terminal')
                 if termios.tcgetattr(slave) != original:

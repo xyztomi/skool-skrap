@@ -3,7 +3,7 @@ import type { DiscoveredPage } from './library'
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
-import { chromium } from 'patchright'
+import { chromium, type Page } from 'patchright'
 import { checkCourse, openLogin, ProfileError, profilePath, readiness, trackDocument, withProfile } from './session'
 import { parseTarget, targetUrl, type Target } from './target'
 
@@ -27,10 +27,12 @@ export function connection(profile: string, launch = withProfile, report?: (line
     }
   }
 
+  type Sample = (page: Page, found: DiscoveredPage) => Promise<void>
   async function check(
     target: Target,
     signal: AbortSignal,
-    authorizationStep?: 'saved' | (() => Promise<boolean>)
+    authorizationStep?: 'saved' | (() => Promise<boolean>),
+    sample?: Sample
   ): Promise<
     | 'grant-error'
     | 'redirected'
@@ -80,6 +82,7 @@ export function connection(profile: string, launch = withProfile, report?: (line
           if (status !== 'course-visible' && status !== 'classroom-visible') return status
           const found = await discover(page, target, { invalidated })
           if (typeof found !== 'object') return found
+          if (sample && !cancelled() && !invalidated()) await sample(page, found)
           const evidence = await readiness(page, url).catch(() => 'unverified' as const)
           const failure = invalidated()
           if (failure) return failure
@@ -89,7 +92,7 @@ export function connection(profile: string, launch = withProfile, report?: (line
         { signal }
       )
       if (cancelled()) return 'cancelled'
-      if (result === 'login-required' && original && !disconnect()) return 'grant-error'
+      if (!sample && result === 'login-required' && original && !disconnect()) return 'grant-error'
       if (typeof result !== 'object') return result
       if (!original && result.evidence === 'verified') {
         try {
@@ -103,7 +106,7 @@ export function connection(profile: string, launch = withProfile, report?: (line
       if (cancelled()) return 'cancelled'
       if (error instanceof ProfileError) {
         if (original && error.code === 'ENOENT') {
-          return disconnect() ? 'login-required' : 'grant-error'
+          return sample || disconnect() ? 'login-required' : 'grant-error'
         }
         return 'permissions'
       }
@@ -122,9 +125,12 @@ export function connection(profile: string, launch = withProfile, report?: (line
       return id ? 'connected' : 'disconnected'
     },
     disconnect,
-    async check(...args: Parameters<typeof check>) {
-      const result = await check(...args)
-      const checkMode = !args[2] ? 'Automatic' : args[2] === 'saved' ? 'Saved' : 'Interactive'
+    inspect(target: Target, signal: AbortSignal, sample: Sample) {
+      return check(target, signal, undefined, sample)
+    },
+    async check(target: Target, signal: AbortSignal, step?: Parameters<typeof check>[2]) {
+      const result = await check(target, signal, step)
+      const checkMode = !step ? 'Automatic' : step === 'saved' ? 'Saved' : 'Interactive'
       report?.(checkMode + ' profile check · ' + (typeof result === 'object' ? 'ready' : result))
       return result
     }

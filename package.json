@@ -4,6 +4,7 @@
   "description": "Scrape Skool classroom lessons.",
   "main": "src/index.js",
   "scripts": {
+    "inspect": "npm run build --silent && node .build/inspectCli.js",
     "review": "sh .github/review.sh",
     "start": "node main.js",
     "scrape": "node main.js",

@@ -44,6 +44,11 @@ per profile as you edit them. A pasted lesson leaves that course draft intact.
 Keep the library and terminal output private. This preview stops before
 [video downloads](https://github.com/xyztomi/skool-skrap/issues/8).
 
+To check a saved target headlessly, run `npm run inspect -- classroom`,
+`npm run inspect -- course` or `npm run inspect -- lesson`. See
+[browser verification](docs/agents/browser-verification.md) for choosing
+a saved item by index and interpreting the counts.
+
 For a live check, paste an authorized private course link and compare the
 section order and lesson rows with the visible outline in Skool. Restart
 `npm run tui` and reopen the course from **My Library** to check profile
@@ -143,8 +148,12 @@ or TypeScript and `ruff format <file>` for Python. Rerun the checks after editin
 
 Enable the repository pre-push hook with `git config --local core.hooksPath .githooks`.
 
-Run `npm run test:delivery` from the reviewed branch. The pre-push hook uses
-the same command. A clean local checkout can reuse a successful run for 30
+The hook runs changed-file lint. During development, use focused tests such
+as `npm run test:focus -- .build/loading.test.js`. GitHub runs the full suite
+after the PR review range matches. Wait for both jobs before merging.
+
+For an optional local full run, use `npm run test:delivery`.
+A clean local checkout can reuse a successful run for 30
 minutes when the Git tree, tool metadata, installed dependencies, compiled
 output metadata and test environment match. The result lives under Git's private directory.
 Reinstalling tools, changing options or editing files can trigger a fresh run.
@@ -152,7 +161,7 @@ The wrapper reports why it ran the suite again, including changed input
 categories, without printing environment values. A successful build prunes
 obsolete top-level JavaScript in `.build/` before test discovery. Keep that
 directory reserved for compiler output.
-Use `npm test` for an unconditional run. GitHub CI always runs it.
+Use `npm test` for an unconditional run.
 
 After merge and cleanup, run `npm run verify:delivery -- 33 28` with the
 PR and expected issue numbers. For maintenance use just the PR number.
