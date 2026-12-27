@@ -35,21 +35,27 @@ function reveal({ url, classroom }: { url: string; classroom: boolean }) {
     button.click()
     return true
   }
-  let scrolled = false
-  for (const menu of document.querySelectorAll('aside, [class*="CourseMenuWrapper"], [role=navigation]')) {
-    if (!visible(menu) || !menu.querySelector(rows + ', a[href*="md="]')) continue
-    if (menu.scrollHeight > menu.clientHeight + menu.scrollTop + 1) {
-      menu.scrollTop = menu.scrollHeight
-      scrolled = true
+  // A layout can scroll the whole document or a nested, unlabelled menu.
+  const anchors = classroom
+    ? 'a[href*="/classroom/"], [data-course-id], [class*="CourseCard" i]'
+    : rows + ', [aria-roledescription=sortable], :is(aside, [class*="CourseMenuWrapper"]) a[href*="md="]'
+  const containers = new Set<Element>()
+  for (const row of document.querySelectorAll(anchors)) {
+    if (!visible(row)) continue
+    for (let parent = row.parentElement; parent; parent = parent.parentElement) {
+      if (containers.has(parent)) break
+      if (parent.scrollHeight > parent.clientHeight && /auto|scroll/.test(getComputedStyle(parent).overflowY)) {
+        containers.add(parent)
+        break
+      }
     }
   }
-  const flat = document.querySelector('[aria-roledescription=sortable] a[href*="md="]')
-  if ((classroom || flat) && document.scrollingElement) {
-    const root = document.scrollingElement
-    if (root.scrollHeight > root.clientHeight + root.scrollTop + 1) {
-      root.scrollTop = root.scrollHeight
-      scrolled = true
-    }
+  if (document.scrollingElement) containers.add(document.scrollingElement)
+  let scrolled = false
+  for (const container of containers) {
+    if (container.scrollHeight <= container.clientHeight + container.scrollTop + 1) continue
+    container.scrollTop = Math.min(container.scrollHeight, container.scrollTop + container.clientHeight)
+    scrolled = true
   }
   const busy = '[aria-busy=true], [role=progressbar]:not([aria-valuenow])'
   return scrolled || (classroom && Array.from(document.querySelectorAll(busy)).some(visible))

@@ -332,3 +332,27 @@ test('review keeps the matching accordion section open', async t => {
   assert.ok(typeof found === 'object')
   assert.equal(found.lessonTitle, 'Exact')
 })
+
+test('flat sortable menus also load rows inside a scrolling container', async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.route('**/*', route =>
+    route.fulfill({
+      contentType: 'text/html',
+      body:
+        '<!doctype html><style>.menu { height: 60px; overflow:auto }</style>' +
+        classroomLayout('firefox-flat.html') +
+        `
+      <script>
+        const menu = document.querySelector('.menu')
+        menu.addEventListener('scroll', () => menu.insertAdjacentHTML('beforeend',
+          '<div aria-roledescription="sortable"><a href="?md=last">Last</a></div>'), {once:true})
+      </script>`
+    })
+  )
+  await page.goto('https://www.skool.com/demo/classroom/abc')
+  const found = await discover(page, { community: 'demo', course: 'abc' })
+  assert.ok(typeof found === 'object')
+  assert.deepEqual(ids(found.outline?.entries ?? []), [...orderedLessons['firefox-flat.html'], 'last'])
+})
