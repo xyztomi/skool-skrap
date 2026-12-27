@@ -4,10 +4,7 @@ import { createInterface } from 'node:readline'
 import { openLibrary, type SharedPage } from './library'
 import { editDraft } from './draft'
 import { validProfile } from './profile'
-
-function identifier(value: unknown) {
-  return typeof value === 'string' && /^[\w-]{1,128}$/.test(value)
-}
+import { identifier, parseTarget } from './target'
 
 function title(value: unknown, limit: number) {
   return value === null || (typeof value === 'string' && value.trim() &&
@@ -174,9 +171,9 @@ function listen(requested?: string) {
         if (!rest.length) return showPages(name, true)
         if (rest.length === 1 && identifier(rest[0])) return openCourse(name, rest[0], null)
       }
-      const target = /^https:\/\/www\.skool\.com\/([^/?]+)\/classroom(?:\/([^/?]+)\/?(?:\?md=([^/?]+))?|\/?)$/.exec(command)
-      if (target && target.slice(1).every(id => id === undefined || identifier(id))) {
-        const [, community, course, lesson] = target
+      const target = parseTarget(command)
+      if (target) {
+        const { community, course, lesson } = target
         if (!course) return showPages(community, true)
         return openCourse(community, course, lesson ?? null)
       }

@@ -1,7 +1,8 @@
-import { parseTarget, type Target } from './target'
+import type { Target } from './target'
+import { promptTarget } from './promptTarget'
 
 async function downloadFromUrl(pending?: Target) {
-  const { select, password, isCancel } = await import('@clack/prompts')
+  const { select } = await import('@clack/prompts')
   while (true) {
     if (pending) {
       const scope = pending.lesson ? 'Lesson' : pending.course ? 'Course' : 'Classroom'
@@ -16,16 +17,9 @@ async function downloadFromUrl(pending?: Target) {
       if (next === 'discard') return
       if (next !== 'replace') return pending
     }
-    const input = await password({
-      message: 'Paste Skool URL (Esc to go back)',
-      clearOnError: true,
-      validate: value => parseTarget(value ?? '') ? undefined : 'Invalid link. Paste one HTTPS Skool classroom, course or lesson URL.'
-    })
-    if (isCancel(input)) {
-      if (pending) continue
-      return
-    }
-    pending = parseTarget(input)
+    const target = await promptTarget()
+    if (target) pending = target
+    else if (!pending) return
   }
 }
 
