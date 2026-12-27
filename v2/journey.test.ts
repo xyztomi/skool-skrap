@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { execFile, execFileSync } from 'node:child_process'
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test, { suite, type TestContext } from 'node:test'
 import { promisify } from 'node:util'
 import { chromium } from 'patchright'
-import { generateHlsMaster, serveMedia, verifyOffline } from './mediaFixture'
+import { generateHls, generateHlsMaster, serveMedia, verifyOffline } from './mediaFixture'
 import { temporaryHome } from './testTerminal'
 
 const failures = [
@@ -22,6 +22,37 @@ const failures = [
 ] as const
 
 type Outcome = 'saved' | 'override' | (typeof failures)[number]
+
+// Route only expected signed playlists to loopback, keeping real yt-dlp flags.
+function mediaTools(t: TestContext, playlists: Record<string, string>) {
+  const tools = temporaryHome(t)
+  writeFileSync(
+    join(tools, 'yt-dlp'),
+    `#!/usr/bin/env python3
+import os, subprocess, sys
+from pathlib import Path
+
+args = sys.argv[1:]
+os.environ['PATH'] = os.environ['PATH'].split(os.pathsep, 1)[1]
+if args == ['--ignore-config', '--version']:
+    os.execvp('yt-dlp', ['yt-dlp', *args])
+playlists = ${JSON.stringify(playlists)}
+source = sys.stdin.read()
+matches = [url for key, url in playlists.items()
+           if source == f'https://stream.fixture.invalid/{key}.m3u8?token=signedSecret\\n']
+if len(matches) != 1:
+    sys.exit(1)
+(Path.home() / 'transfer').touch(exist_ok=len(playlists) > 1)
+if any('://' in arg or 'signedSecret' in arg or 'fixture=yes' in arg for arg in args):
+    sys.exit(1)
+if os.environ.get('FIXTURE_LESSON') == 'destination-error' or (Path.home() / 'full').exists():
+    sys.exit('ERROR: unable to write data: [Errno 28] No space left on device')
+sys.exit(subprocess.run(['yt-dlp', *args], input=(matches[0] + '\\n').encode()).returncode)
+`,
+    { mode: 0o700 }
+  )
+  return tools
+}
 
 async function journey(t: TestContext, outcome: Outcome, diagnostic = false) {
   const home = temporaryHome(t)
@@ -43,29 +74,7 @@ async function journey(t: TestContext, outcome: Outcome, diagnostic = false) {
   })
   t.after(() => server.close())
 
-  // Route only the expected signed playlist to loopback. Keep real yt-dlp flags and configuration.
-  const tools = temporaryHome(t)
-  writeFileSync(
-    join(tools, 'yt-dlp'),
-    `#!/usr/bin/env python3
-import os, subprocess, sys
-from pathlib import Path
-
-args = sys.argv[1:]
-os.environ['PATH'] = os.environ['PATH'].split(os.pathsep, 1)[1]
-if args == ['--ignore-config', '--version']:
-    os.execvp('yt-dlp', ['yt-dlp', *args])
-(Path.home() / 'transfer').touch(exist_ok=False)
-if sys.stdin.buffer.read() != b'https://stream.fixture.invalid/privatePlayback.m3u8?token=signedSecret\\n':
-    sys.exit(1)
-if any('://' in arg or 'signedSecret' in arg or 'fixture=yes' in arg for arg in args):
-    sys.exit(1)
-if os.environ['FIXTURE_LESSON'] == 'destination-error':
-    sys.exit('ERROR: unable to write data: [Errno 28] No space left on device')
-sys.exit(subprocess.run(['yt-dlp', *args], input=b'${url}\\n').returncode)
-`,
-    { mode: 0o700 }
-  )
+  const tools = mediaTools(t, { privatePlayback: url })
   await promisify(execFile)(
     'python3',
     ['-B', 'v2/testJourneyPty.py', process.execPath, outcome, diagnostic ? 'diagnostic' : 'normal'],
@@ -100,7 +109,8 @@ sys.exit(subprocess.run(['yt-dlp', *args], input=b'${url}\\n').returncode)
   if (height) {
     const videos = files.filter(file => file.endsWith('.mp4'))
     assert.equal(videos.length, 1)
-    assert.ok(videos[0].startsWith(outcome === 'saved' ? 'Downloads/' : 'My videos/'))
+    const folder = outcome === 'saved' ? 'Downloads' : 'My videos'
+    assert.equal(videos[0], join(folder, 'demo', 'Sample course', '06 - Lesson 6.mp4'))
     const file = join(home, videos[0])
     await verifyOffline(server, file)
     const probe = execFileSync('ffprobe', [
@@ -141,4 +151,40 @@ suite('Lesson downloads', { concurrency: 2 }, () => {
       assert.ok(!files.some(file => file.startsWith('Downloads/') || file.endsWith('.mp4')))
     })
   }
+})
+
+test('download a partial course in classroom order and retain mixed results after restart', {
+  timeout: 70000
+}, async t => {
+  const home = temporaryHome(t)
+  const section = join(home, 'Downloads', 'demo', 'Sample course', '01 - Basics')
+  mkdirSync(section, { recursive: true })
+  const existing = join(section, '01 - Intro_One.mp4')
+  writeFileSync(existing, 'previous download')
+  // The middle transfer reaches the server, but its playlist returns 404.
+  const assets = new Map([...generateHls('first'), ...generateHls('last')])
+  const playlists: string[] = []
+  const { server, url } = await serveMedia(assets, '', request => {
+    if (request.url?.endsWith('.m3u8')) playlists.push(request.url)
+    return true
+  })
+  t.after(() => server.close())
+  const tools = mediaTools(t, { first: url + 'first.m3u8', broken: url + 'broken.m3u8', last: url + 'last.m3u8' })
+  await promisify(execFile)('python3', ['-B', 'v2/testBatchPty.py', process.execPath], {
+    env: {
+      ...process.env,
+      HOME: home,
+      PATH: `${tools}:${process.env.PATH}`,
+      no_proxy: '127.0.0.1',
+      FIXTURE_CHROMIUM: chromium.executablePath(),
+      NO_COLOR: '1',
+      TERM: 'xterm'
+    },
+    timeout: 65000
+  })
+  assert.deepEqual([...new Set(playlists)], ['/first.m3u8', '/broken.m3u8', '/last.m3u8'])
+  assert.equal(readFileSync(existing, 'utf8'), 'previous download')
+  const videos = ['01 - Intro_One (2).mp4', '05 - Intro_One.mp4']
+  assert.deepEqual(readdirSync(section).sort(), [...videos, '01 - Intro_One.mp4'].sort())
+  for (const video of videos) await verifyOffline(server, join(section, video))
 })

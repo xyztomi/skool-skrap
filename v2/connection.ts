@@ -1,5 +1,5 @@
 import { observeLesson, preventPlayback, type MediaLookup } from './lessonMedia'
-import { saveVideo } from './media'
+import { saveVideo, type TransferProgress } from './media'
 import { discover } from './discovery'
 import type { DiscoveredPage } from './library'
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -143,7 +143,13 @@ export function connection(
       return id ? 'connected' : 'disconnected'
     },
     disconnect,
-    async downloadConfirmed(target: Required<Target>, destination: string, signal: AbortSignal, maxHeight?: number) {
+    async downloadConfirmed(
+      target: Required<Target>,
+      destination: string,
+      signal: AbortSignal,
+      maxHeight?: number,
+      progress?: TransferProgress
+    ) {
       const lesson = { ...target }
       if (!lesson.lesson || !lesson.course || !parseTarget(targetUrl(lesson))) return 'unverified'
       const grant = authorization()
@@ -166,6 +172,7 @@ export function connection(
             typeof media.result === 'object'
               ? await saveVideo(destination, media.result.source, active, {
                   maxHeight,
+                  progress,
                   warn,
                   publicSkoolReferrer: media.result.publicSkoolReferrer,
                   report

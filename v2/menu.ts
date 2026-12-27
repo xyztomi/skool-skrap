@@ -1,9 +1,10 @@
+import { heading, highlight, success, warning, muted, failure, row } from './terminal'
 import { browse, recoveryOptions, preview, type Library } from './selection'
 import { targetUrl, type Target } from './target'
 import { promptTarget } from './promptTarget'
-import { editSettings, type DownloadSettings } from './settings'
+import { editSettings } from './settings'
 
-import { downloadLesson } from './download'
+import { downloadSelection } from './download'
 import type { Connection } from './connection'
 
 async function verify(connection: Connection, target: Target, mode: 'automatic' | 'saved' | 'login') {
@@ -13,7 +14,7 @@ async function verify(connection: Connection, target: Target, mode: 'automatic' 
   const raw = stdin.isRaw
   const cancel = () => controller.abort()
   function listen() {
-    console.log('Checking Chromium. Press any key to cancel.')
+    console.log(row(heading('Checking Chromium'), muted('Any key to cancel')))
     stdin.setRawMode(true)
     stdin.once('data', cancel)
     stdin.resume()
@@ -94,13 +95,12 @@ async function downloadFromUrl(
   returnTo?: Target
 ) {
   const { select } = await import('@clack/prompts')
-  async function download(lesson: Required<Target>, settings: DownloadSettings): Promise<'review' | 'done'> {
-    const selection = library.confirmDownload(profile, lesson, settings)
-    const outcome = await downloadLesson(connection, selection)
-    if (diagnostic) console.log('Diagnostic · Download outcome · ' + outcome)
-    if (outcome !== 'saved') console.log(downloadRecovery[outcome])
-    return outcome === 'no-format' || outcome === 'destination-error' || outcome === 'missing-tool' ? 'review' : 'done'
-  }
+  const download: Parameters<typeof preview>[3] = (course, lessons, settings) =>
+    downloadSelection(connection, library, profile, course, lessons, settings, outcome => {
+      if (diagnostic) console.log('Diagnostic · Download outcome · ' + outcome)
+      if (outcome !== 'saved')
+        console.log((outcome === 'no-video' || outcome === 'cancelled' ? warning : failure)(downloadRecovery[outcome]))
+    })
 
   // A library visit can temporarily cover the URL the learner wants to retry.
   function discard(current: Target) {
@@ -129,7 +129,7 @@ async function downloadFromUrl(
         }
         const scope = pending.lesson ? 'Lesson' : pending.course ? 'Course' : 'Classroom'
         const next = await select({
-          message: scope + ' link kept. ' + recovery[result],
+          message: heading(scope + ' link kept') + '\n' + warning(recovery[result]),
           options: [
             ...(connection.state() === 'disconnected' &&
             connection.saved() &&
@@ -162,7 +162,8 @@ async function downloadFromUrl(
 }
 
 export async function runMenu(profile: string, library: Library, connection: Connection, diagnostic = false) {
-  const { select, isCancel, outro } = await import('@clack/prompts')
+  const { select, isCancel, outro, updateSettings } = await import('@clack/prompts')
+  updateSettings({ withGuide: false })
   const screens = ['Download from URL', 'My Library', 'Resume Downloads', 'Profiles', 'Settings', 'Exit']
   let pending: Target | undefined
   while (true) {
@@ -170,10 +171,11 @@ export async function runMenu(profile: string, library: Library, connection: Con
     const connected = state === 'connected'
     const status = state === 'grant-error' ? recovery[state] : 'Chromium ' + state
     const action = await select({
-      message: `Skool Skrap · ${profile} · ${status}`,
+      message: row(heading('Skool Skrap'), highlight(profile), connected ? success(status) : warning(status)),
       options: screens.map(label => ({ label, value: label }))
     })
     if (isCancel(action) || action === 'Exit') break
+    console.log()
     if (action === 'Download from URL') {
       pending = await downloadFromUrl(connection, library, profile, diagnostic, pending)
     } else if (action === 'Settings') {
@@ -195,6 +197,7 @@ export async function runMenu(profile: string, library: Library, connection: Con
       })
       if (next === 'disconnect' && !connection.disconnect()) console.log(recovery['grant-error'])
     }
+    console.log()
   }
   outro('Goodbye')
 }

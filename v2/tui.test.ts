@@ -48,3 +48,19 @@ suite('Terminal menu', { concurrency: 2 }, () => {
     return runPty(t, 'v2/testPartialPty.py', { env: { FIXTURE_CHROMIUM: chromium.executablePath() }, timeout: 60000 })
   })
 })
+
+test(
+  'keep the confirmed selection pending when a symlink escapes the destination',
+  {
+    skip: process.platform === 'win32' && 'Requires a POSIX pseudo-terminal'
+  },
+  t => runPty(t, 'v2/testContainmentPty.py', { env: { FIXTURE_CHROMIUM: chromium.executablePath() }, timeout: 35000 })
+)
+
+test(
+  'page wrapped lesson titles above the confirmation on narrow terminals',
+  {
+    skip: process.platform === 'win32' && 'Requires a POSIX pseudo-terminal'
+  },
+  t => runPty(t, 'v2/testReviewPty.py', { env: { FIXTURE_CHROMIUM: chromium.executablePath() }, timeout: 25000 })
+)

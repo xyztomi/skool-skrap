@@ -94,6 +94,39 @@ run((directory, visible, action, options) =>
         }
         const lesson = 'https://www.skool.com/demo/classroom/abc?md='
         const classroom = 'https://www.skool.com/demo/classroom'
+        if (url === classroom + '/long') {
+          const links = ['first', 'broken', 'unknown', 'reading'].map(
+            id => `<a href="?md=${id}">${'Long title '.repeat(14)}${id}</a>`
+          )
+          return route.fulfill({
+            contentType: 'text/html',
+            body:
+              '<h1 class="CourseMenuTopTitleText">Sample course</h1><aside>' + links.join('') + '</aside>' + hydration
+          })
+        }
+        if (url === classroom + '/batch' || url.startsWith(classroom + '/batch?md=')) {
+          if (!(await route.request().headerValue('cookie'))) return route.fulfill({ status: 401 })
+          const id = new URL(url).searchParams.get('md')
+          const outline = `<h1 class="CourseMenuTopTitleText">Sample course</h1>
+            <aside><div data-section-id="start"><h3>Basics</h3>
+              <a href="?md=first">Intro/One</a>
+              <a href="?md=broken">Broken</a>
+              <a href="?md=unknown">Unknown</a>
+              <a href="?md=reading">Reading</a>
+              <a href="?md=last">Intro:One</a>
+            </div>
+              <div data-rbd-draggable-id="setModule-99">Not discovered</div>
+            </aside>`
+          let player = ''
+          if (id === 'reading') player = '<article data-lesson-id="reading" data-video-status="none">Text</article>'
+          else if (id === 'unknown')
+            player = '<article data-lesson-id="unknown"><video src="/movie.webm"></video></article>'
+          else if (id)
+            player = `<article data-lesson-id="${id}">
+              <mux-player playback-id="${id}" custom-domain="fixture.invalid">Video</mux-player></article>
+              <script>fetch('https://stream.fixture.invalid/${id}.m3u8?token=signedSecret', {mode:'no-cors'})</script>`
+          return route.fulfill({ contentType: 'text/html', body: outline + hydration + player })
+        }
         if (url === classroom || url === classroom + '/abc') {
           if (!(await route.request().headerValue('cookie'))) return route.fulfill({ status: 401 })
           const final = '<div data-lesson-id="end">Finale</div>'

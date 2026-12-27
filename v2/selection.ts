@@ -1,6 +1,9 @@
+import { stripVTControlCharacters } from 'node:util'
+import { field, heading, highlight, muted, row, success, warning } from './terminal'
 import { editSettings, settingsSummary, type DownloadSettings } from './settings'
-import { readOutline } from './draft'
+import { readOutline, type OutlineLesson } from './draft'
 import type { openLibrary, DiscoveredPage } from './library'
+import { showTotals, type Course, type DownloadResult } from './download'
 import type { Target } from './target'
 
 export type Library = ReturnType<typeof openLibrary>
@@ -48,10 +51,15 @@ export function libraryEntries(library: Pick<Library, 'pages' | 'savedLessons'>,
 
 export async function browse(library: Library, profile: string) {
   const { select } = await import('@clack/prompts')
+  const totals = library.totals(profile)
+  if (totals) {
+    console.log(row(heading('Latest download'), highlight(profile)))
+    showTotals(totals)
+  }
   const entries = libraryEntries(library, profile)
   const choice = await select<Target | string>({
     message: entries.length
-      ? 'My Library · Open and refresh in Chromium'
+      ? row(heading('My Library'), muted('Open and refresh in Chromium'))
       : 'Library is empty. Start with Download from URL.',
     options: [...entries, back]
   })
@@ -62,7 +70,7 @@ export async function preview(
   library: Library,
   profile: string,
   page: DiscoveredPage,
-  download: (lesson: Required<Target>, settings: DownloadSettings) => Promise<'review' | 'done'>
+  download: (course: Course, lessons: OutlineLesson[], settings: DownloadSettings) => Promise<DownloadResult>
 ) {
   const { select } = await import('@clack/prompts')
   library.save(profile, page)
@@ -77,7 +85,9 @@ export async function preview(
     const names = links.map(id => (Object.hasOwn(page.courseTitles ?? {}, id) ? page.courseTitles?.[id] : undefined))
     const duplicates = duplicateLabels(names)
     return select<Target | string>({
-      message: community + ' · ' + links.length + ' confirmed courses' + estimate,
+      message:
+        row(heading(community), highlight(links.length + ' confirmed courses')) +
+        (page.estimated || page.cards ? warning(estimate) : muted(estimate)),
       options: [
         ...links.map((id, index) => {
           const name = names[index]
@@ -91,14 +101,14 @@ export async function preview(
 
   // A pasted lesson is a separate scope. Preserve the course draft.
   const chosen = lesson ? new Set([lesson]) : library.draft(profile, page)
-  const { lessons, labels, items, gaps } = readOutline(page)
+  const { ordered, lessons, labels, items, gaps } = readOutline(page)
   const missing = [...chosen].filter(id => !lessons.has(id))
-  const title =
-    profile + ' · ' + community + ' / ' + (page.courseTitle || course) + (page.estimated ? ' (estimated)' : '')
+  const title = community + ' / ' + (page.courseTitle || course) + (page.estimated ? muted(' (estimated)') : '')
   let settings = library.settings(profile)
   let review = Boolean(lesson)
+  let offset = 0
   while (true) {
-    const selected = [...lessons].filter(id => chosen.has(id))
+    const selected = ordered.filter(item => chosen.has(item.id))
     const absent = missing.filter(id => chosen.has(id))
     const warnings = [...gaps]
     if (absent.length)
@@ -106,51 +116,89 @@ export async function preview(
         absent.length + (absent.length === 1 ? ' saved lesson' : ' saved lessons') + ' missing from current outline'
       )
     const status = warnings.length
-      ? 'Incomplete · ' + warnings.join(', ') + ' · Refresh to retry'
-      : 'Discovered lessons only'
-    const summary = title + ' · ' + selected.length + ' selected · ' + status
+      ? warning('Incomplete · ' + warnings.join(', ') + ' · Refresh to retry')
+      : muted('Discovered lessons only')
+    const count = highlight(selected.length + ' selected')
     if (review) {
-      console.log((lesson ? 'Lesson ready' : 'Review selection') + ' · ' + summary)
-      for (const id of selected) console.log(labels.get(id))
-      for (const id of absent) console.log('Missing from outline · ' + id)
+      // Leave room for the summary and the keyboard options on a 24-row terminal.
+      let available = Math.max(1, process.stdout.rows - 20)
+      const entries = [
+        ...selected.map(({ id }) => labels.get(id) ?? id),
+        ...absent.map(id => warning('Missing · ' + id))
+      ]
+      let end = offset
+      while (end < entries.length) {
+        const width = stripVTControlCharacters(field('', entries[end])).length
+        const rows = Math.ceil(width / Math.max(1, process.stdout.columns))
+        if (end > offset && rows > available) break
+        available -= rows
+        end++
+      }
+      const paged = offset > 0 || end < entries.length
+      function showLessons() {
+        const label = entries.length === 1 ? 'Lesson' : 'Lessons'
+        for (const [index, name] of entries.slice(offset, end).entries()) console.log(field(index ? '' : label, name))
+      }
+      console.log()
+      if (paged) {
+        console.log(muted(`Showing ${offset + 1}–${end} of ${entries.length}`))
+        showLessons()
+        console.log()
+      }
+      console.log(row(heading(lesson ? 'Lesson ready' : 'Review selection'), highlight(profile), count))
+      console.log(field('Course', title))
+      if (!paged) showLessons()
       console.log(settingsSummary(settings))
-      const canDownload = lesson && selected.length === 1
+      if (warnings.length) console.log('  ' + status)
+      console.log()
+      const canDownload = selected.length > 0
       const next = await select({
-        message: canDownload ? 'One permitted video · Save in a new folder' : 'Preview only · No download started',
+        message: canDownload ? 'Save selected videos with permission' : 'Preview only · No download started',
         options: [
           back,
           ...(canDownload
             ? [
-                { label: 'Download lesson', value: 'download' },
+                { label: lesson ? 'Download lesson' : 'Download selection', value: 'download' },
                 { label: 'Change for this download', value: 'settings' }
               ]
             : []),
           ...(lesson ? [] : [{ label: 'Edit selection', value: 'edit' }]),
+          ...(paged ? [{ label: end < entries.length ? 'Next lessons' : 'First lessons', value: 'page' }] : []),
           refresh,
           replace,
           discard
         ]
       })
+      if (next === 'page') {
+        offset = end < entries.length ? end : 0
+        continue
+      }
       if (next === 'settings') {
         settings = (await editSettings(settings, 'once')) ?? settings
         continue
       }
-      if (next === 'download' && lesson) {
-        if ((await download({ community, course, lesson }, settings)) === 'review') continue
-        return 'done'
+      if (next === 'download' && canDownload) {
+        const scope = { community, course, title: page.courseTitle || course }
+        const result = await download(scope, selected, settings)
+        if (result === 'done') return 'done'
+        // Keep the interrupted lesson and the unattempted tail in review.
+        offset = 0
+        for (const item of selected.slice(0, result.reviewFrom)) chosen.delete(item.id)
+        continue
       }
       if (next !== 'edit') return next
+      offset = 0
       review = false
       continue
     }
 
     const scopes = [{ label: 'Whole course · discovered lessons', ids: [...lessons] }, ...items]
     const action = await select<string | string[]>({
-      message: summary,
+      message: row(heading(title), highlight(profile), count) + '\n' + status,
       options: [
         { label: 'Review selection', value: 'review' },
         ...scopes.map(({ label, ids }) => ({
-          label: (ids.length && ids.every(id => chosen.has(id)) ? '[x] ' : '[ ] ') + label,
+          label: (ids.length && ids.every(id => chosen.has(id)) ? success('[x] ') : muted('[ ] ')) + label,
           value: ids,
           disabled: !ids.length
         })),

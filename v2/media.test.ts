@@ -5,7 +5,7 @@ import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
-import { saveVideo } from './media'
+import { preflightTools, saveVideo, type TransferUpdate } from './media'
 import { generateDash, generateHls, generateVideo, serveMedia, verifyOffline } from './mediaFixture'
 
 function folder(t: TestContext) {
@@ -82,6 +82,34 @@ test('save one offline MP4 without displaying the source or retaining source met
     'null',
     '-'
   ])
+})
+
+test('transfer updates show only progress, speed and ETA before video verification', async t => {
+  const video = generateVideo()
+  const { server, url } = await serveMedia(new Map(), 'private.mp4')
+  t.after(() => server.close())
+  // Give the downloader a measurable interval for its ETA.
+  server.removeAllListeners('request')
+  server.on('request', (_, response) => {
+    response.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': video.length })
+    response.write(video.subarray(0, 8192))
+    setTimeout(() => response.end(video.subarray(8192)), 250)
+  })
+  const updates: TransferUpdate[] = []
+  const options = {
+    report(stage: string) {
+      if (stage === 'Video verification') assert.equal(updates.at(-1)?.percent, 100)
+    },
+    progress: { update: (update: TransferUpdate) => updates.push(update) }
+  }
+  assert.equal(await saveVideo(folder(t), `${url}?token=secret`, new AbortController().signal, options), 'saved')
+  assert.ok(updates.some(update => update.speed && update.eta))
+  for (const { speed, eta, percent } of updates) {
+    if (speed) assert.match(speed, /^\d+(?:\.\d+)?(?:[KMGT]i)?B\/s$/)
+    if (eta) assert.match(eta, /^(?:\d+:)?\d\d:\d\d$/)
+    if (percent !== undefined) assert.ok(percent >= 0 && percent <= 100)
+  }
+  assert.ok(!JSON.stringify(updates).includes('secret'))
 })
 
 test('explain missing tools before transfer', async t => {
@@ -293,6 +321,7 @@ test('missing FFmpeg prevents a media request even when yt-dlp is installed', as
   const original = process.env.PATH
   process.env.PATH = `${bin}:${original}`
   try {
+    assert.equal(await preflightTools(new AbortController().signal), 'missing-tool')
     assert.equal(await saveVideo(directory, url, new AbortController().signal), 'missing-tool')
   } finally {
     process.env.PATH = original
@@ -305,7 +334,22 @@ test('a ceiling includes video at the limit and retains separate DASH audio', as
   const directory = folder(t)
   const { server, url } = await serveMedia(generateDash(folder(t)), 'private.mpd')
   t.after(() => server.close())
-  assert.equal(await saveVideo(directory, url, new AbortController().signal, { maxHeight: 90 }), 'saved')
+  const parts = new Map<number, number>()
+  const progress = {
+    update({ part, percent }: TransferUpdate) {
+      if (percent === undefined) return
+      assert.ok(percent >= (parts.get(part) ?? 0))
+      parts.set(part, percent)
+    }
+  }
+  assert.equal(await saveVideo(directory, url, new AbortController().signal, { maxHeight: 90, progress }), 'saved')
+  assert.deepEqual(
+    [...parts],
+    [
+      [1, 100],
+      [2, 100]
+    ]
+  )
   await verifyOffline(server, join(directory, 'video.mp4'))
 })
 

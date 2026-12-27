@@ -1,0 +1,55 @@
+import signal
+import sys
+from pathlib import Path
+
+from terminalPty import terminal
+
+home = Path.home()
+outside = home / 'outside'
+outside.mkdir()
+(home / 'Downloads').mkdir()
+(home / 'Downloads' / 'demo').symlink_to(outside, target_is_directory=True)
+command = [sys.argv[1], '.build/testBrowser.js', '--diagnostic']
+down = b'\x1b[B'
+
+with terminal(command, timeout=20) as app:
+    app.step(b'', b'Exit')
+    app.step(b'\r', b'Paste')
+    app.paste(b'https://www.skool.com/demo/classroom/abc', b'Sign in with Chromium', closes_prompt=True)
+    app.step(b'\r', b'Continue')
+    app.step(b'\r', b'Discard URL')
+    app.step(down + b'\r', b'2 selected')
+    review = app.step(b'\r', b'Edit selection')
+    assert b'Download selection' in review
+    retry = app.step(down + b'\r', b'Edit selection', heading=b'Check available space')
+    assert b'2 selected' in retry and b'Media discovery' not in app.output
+    assert not list(outside.iterdir())
+    app.step(b'\r', b'Exit')
+    app.exit(b'\x1b[A\r')
+
+(home / 'Downloads' / 'demo').unlink()
+# Simulate a filesystem that accepts directories but cannot publish hard links.
+shim = home / 'no-links.cjs'
+shim.write_text("require('node:fs').linkSync = () => { throw new Error('Unsupported filesystem') }")
+with terminal([sys.argv[1], '--require', str(shim), *command[1:]], timeout=15) as app:
+    app.step(b'', b'Exit')
+    library = app.step(down + b'\r', b'Open and refresh')
+    assert b'Remaining 2' in library
+    app.step(b'\r', b'Discard URL')
+    app.step(b'\r', b'Edit selection')
+    blocked = app.step(down + b'\r', b'Edit selection', heading=b'Check available space')
+    assert b'Remaining 2' in blocked and b'Media discovery' not in app.output
+    app.step(b'\r', b'Exit')
+    app.exit(b'\x1b[A\r')
+
+with terminal(command, timeout=15) as app:
+    app.step(b'', b'Exit')
+    app.step(down + b'\r', b'Open and refresh')
+    app.step(b'\r', b'Discard URL')
+    app.step(b'\r', b'Edit selection')
+    app.step(down + b'\r', b'Media discovery')
+    app.child.send_signal(signal.SIGINT)
+    stopped = app.step(b'', b'Exit')
+    assert b'Download cancelled' in stopped and b'Remaining 2' in stopped
+    assert b'Lesson 2/2' not in stopped and not list((home / 'Downloads').iterdir())
+    app.exit(b'\x1b[A\r')
