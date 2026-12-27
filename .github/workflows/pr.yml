@@ -46,6 +46,15 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium firefox
+      - name: Allow the Playwright Chromium sandbox on Ubuntu
+        run: |
+          chrome=$(node -p "require('playwright').chromium.executablePath()")
+          test -x "$chrome"
+          sudo apparmor_parser -r <<EOF
+          profile skool-test-chromium "$chrome" flags=(unconfined) {
+            userns,
+          }
+          EOF
       - name: Install media tools
         run: |
           sudo apt-get update
