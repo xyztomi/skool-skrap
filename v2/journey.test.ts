@@ -8,45 +8,21 @@ import { chromium } from 'patchright'
 import { generateHls, serveMedia, verifyOffline } from './mediaFixture'
 import { temporaryHome } from './testTerminal'
 
-// The Chromium fixture alone receives network events. The terminal driver
-// operates the real menu through a PTY and has no access to the source URL.
-type Journey = {
-  connectChromium(t: TestContext, home: string, onLesson: (target: string) => string[]): Promise<void>
-  pasteAndConfirm(t: TestContext, home: string, target: string): Promise<string>
-}
+const failures = [
+  'download-denied',
+  'transfer-failed',
+  'missing-source',
+  'lookup-failed',
+  'wrong-id',
+  'access-denied',
+  'no-video',
+  'unsupported'
+] as const
 
-function registerJourney(driver?: Journey) {
-  const reason = 'Waiting for media discovery and the offline playback journey (#31, #8)'
-  test('paste one lesson into an empty library, confirm once and play offline', { timeout: 30000 }, async t => {
-    if (!driver && process.env.REQUIRE_LESSON_JOURNEY !== '1') return t.todo(reason)
-    assert.ok(driver, reason)
-    const home = temporaryHome(t)
-    const lesson = 'https://www.skool.com/demo/classroom/abc?md=example'
-    const { server, url } = await serveMedia(generateHls(), 'stream.m3u8')
-    t.after(() => server.close())
-    let observed = false
-    await driver.connectChromium(t, home, target => {
-      assert.equal(target, lesson)
-      observed = true
-      return [url + '?token=secret']
-    })
-    const output = await driver.pasteAndConfirm(t, home, lesson)
-    assert.ok(observed, 'Chromium never inspected the pasted lesson')
-    assert.doesNotMatch(output, /stream\.m3u8|secret|127\.0\.0\.1|lesson\.json/i)
-    const files = readdirSync(home, { recursive: true, encoding: 'utf8' })
-    assert.ok(!files.some(file => file.endsWith('lesson.json')))
-    const videos = files.filter(file => file.endsWith('.mp4'))
-    assert.equal(videos.length, 1)
-    await verifyOffline(server, join(home, videos[0]))
-  })
-}
-
-// #8 must supply both drivers and make this test unconditional.
-registerJourney()
-
-async function diagnose(t: TestContext, outcome: 'saved' | 'download-denied') {
+async function journey(t: TestContext, outcome: 'saved' | (typeof failures)[number], diagnostic = false) {
   const home = temporaryHome(t)
-  const assets = generateHls()
+  const assets = outcome === 'saved' ? generateHls() : new Map<string, Buffer>()
+  const transfer = outcome === 'saved' || outcome === 'download-denied' || outcome === 'transfer-failed'
   const requested = new Set<string>()
   let unsafeHeaders = false
   const { server, url } = await serveMedia(assets, 'stream.m3u8', request => {
@@ -56,7 +32,7 @@ async function diagnose(t: TestContext, outcome: 'saved' | 'download-denied') {
       return false
     }
     requested.add(request.url?.slice(1) ?? '')
-    return outcome === 'saved'
+    return outcome !== 'download-denied'
   })
   t.after(() => server.close())
 
@@ -81,21 +57,27 @@ sys.exit(subprocess.run(['yt-dlp', *args], input=b'${url}\\n').returncode)
 `,
     { mode: 0o700 }
   )
-  await promisify(execFile)('python3', ['-B', 'v2/testDiagnosisPty.py', process.execPath, outcome], {
-    env: {
-      ...process.env,
-      HOME: home,
-      PATH: `${tools}:${process.env.PATH}`,
-      no_proxy: '127.0.0.1',
-      FIXTURE_CHROMIUM: chromium.executablePath(),
-      NO_COLOR: '1',
-      TERM: 'xterm'
-    },
-    timeout: 40000
-  })
+  await promisify(execFile)(
+    'python3',
+    ['-B', 'v2/testJourneyPty.py', process.execPath, outcome, diagnostic ? 'diagnostic' : 'normal'],
+    {
+      env: {
+        ...process.env,
+        HOME: home,
+        FIXTURE_LESSON: outcome,
+        PATH: `${tools}:${process.env.PATH}`,
+        no_proxy: '127.0.0.1',
+        FIXTURE_CHROMIUM: chromium.executablePath(),
+        NO_COLOR: '1',
+        TERM: 'xterm'
+      },
+      timeout: 40000
+    }
+  )
   assert.equal(unsafeHeaders, false)
-  assert.deepEqual(requested, new Set(outcome === 'saved' ? assets.keys() : ['stream.m3u8']))
+  assert.deepEqual(requested, new Set(outcome === 'saved' ? assets.keys() : transfer ? ['stream.m3u8'] : []))
   const files = readdirSync(home, { recursive: true, encoding: 'utf8' })
+  assert.equal(files.includes('transfer'), transfer)
   assert.ok(!files.some(file => file.endsWith('lesson.json')))
   const library = readFileSync(join(home, '.skool-skrap', 'library.sqlite'))
   for (const value of ['fixture.invalid', 'privatePlayback', 'signedSecret', 'fixture=yes'])
@@ -103,15 +85,22 @@ sys.exit(subprocess.run(['yt-dlp', *args], input=b'${url}\\n').returncode)
   return { home, files, server }
 }
 
-test('diagnose one pasted lesson, cancel, then confirm once and play offline', { timeout: 45000 }, async t => {
-  const { home, files, server } = await diagnose(t, 'saved')
-  const videos = files.filter(file => file.endsWith('.mp4'))
-  assert.equal(videos.length, 1)
-  assert.ok(videos[0].startsWith('Downloads/'))
-  await verifyOffline(server, join(home, videos[0]))
-})
+for (const diagnostic of [false, true]) {
+  const mode = diagnostic ? 'diagnostic' : 'normal'
+  test(`${mode}: paste one lesson into an empty library, confirm once and play offline`, {
+    timeout: 45000
+  }, async t => {
+    const { home, files, server } = await journey(t, 'saved', diagnostic)
+    const videos = files.filter(file => file.endsWith('.mp4'))
+    assert.equal(videos.length, 1)
+    assert.ok(videos[0].startsWith('Downloads/'))
+    await verifyOffline(server, join(home, videos[0]))
+  })
+}
 
-test('diagnose a denied transfer without leaving a download folder', { timeout: 45000 }, async t => {
-  const { files } = await diagnose(t, 'download-denied')
-  assert.ok(!files.some(file => file.startsWith('Downloads/') || file.endsWith('.mp4')))
-})
+for (const failure of failures) {
+  test(`report ${failure} without leaving a download folder`, { timeout: 45000 }, async t => {
+    const { files } = await journey(t, failure, failure === 'download-denied')
+    assert.ok(!files.some(file => file.startsWith('Downloads/') || file.endsWith('.mp4')))
+  })
+}

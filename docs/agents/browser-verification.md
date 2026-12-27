@@ -91,7 +91,7 @@ script supplied the public referrer. V2 preserves it only when the matched
 request sent that exact origin and keeps the signed source on stdin.
 
 Run `npm run test:focus -- .build/lessonMedia.test.js .build/media.test.js .build/journey.test.js`.
-The diagnostic journey drives the real menu and routes the expected synthetic
+The normal and diagnostic journeys drive the real menu and route the expected synthetic
 Mux playlist to local HLS. The server checks each request. Offline audio and video decoding
 runs after server shutdown. Record this separately from live results.
 If the learner cancels, report cancellation and any observed cleanup.

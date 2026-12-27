@@ -317,3 +317,13 @@ test('preserve the public Skool referrer only when present on the matched lesson
   assert.ok(observed.every(Boolean))
   assert.equal(privateHeaders, false)
 })
+
+test('keep autoplay disabled while reviewing a lesson before confirmation', async t => {
+  const { profile } = await fixture(t, () => '<video muted autoplay></video>')
+  let autoplay: boolean | undefined
+  const result = await profile.inspect(target, new AbortController().signal, async page => {
+    autoplay = await page.evaluate(() => document.querySelector('video')?.autoplay)
+  })
+  assert.equal(typeof result, 'object')
+  assert.equal(autoplay, false)
+})
