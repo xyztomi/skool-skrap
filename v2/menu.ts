@@ -43,7 +43,7 @@ async function verify(connection: Connection, target: Target, login: boolean) {
 
 const recovery = {
   network: 'Check your network connection and retry.',
-  permissions: 'Restore owner-only access to your Chromium profile directory and retry.',
+  permissions: 'Restore owner-only write access to ~/.skool-skrap/chromium/ and your profile, then retry.',
   missing: 'Run npx patchright install chromium, then retry.',
   unavailable: 'Close other windows for this Chromium profile and retry.',
   'access-denied': 'Check your course access in Skool.',

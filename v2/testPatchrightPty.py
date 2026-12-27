@@ -15,6 +15,12 @@ with terminal([sys.argv[1], '.build/tui.js']) as app:
     app.step(b'', b'Exit')
     app.step(b'\r', b'Paste')
     app.paste(url, b'Sign in with Chromium', closes_prompt=True)
+    parent = Path.home() / '.skool-skrap' / 'chromium'
+    parent.touch()
+    app.step(b'\r', b'Restore owner-only')
+    parent.unlink()
+    app.step(b'\r', b'Exit')
+    app.step(b'\r', b'Sign in with Chromium')
     app.step(b'\r', b'npx patchright install chromium')
     app.step(b'\r', b'Exit')
     app.step(b'\r', b'Sign in with Chromium')

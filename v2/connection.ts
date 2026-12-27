@@ -65,7 +65,7 @@ export function connection(profile: string, launch = withProfile) {
     } catch (error) {
       if (cancelled()) return 'cancelled'
       if (error instanceof ProfileError) {
-        if (!existsSync(directory)) {
+        if (original && error.code === 'ENOENT') {
           disconnect()
           return 'login-required'
         }

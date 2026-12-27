@@ -23,7 +23,11 @@ export function courseUrl(input: string) {
   return url.origin + url.pathname.replace(/\/$/, '')
 }
 
-export class ProfileError extends Error {}
+export class ProfileError extends Error {
+  constructor(readonly code?: string) {
+    super('Cannot use the private Chromium profile.')
+  }
+}
 
 export async function withProfile<T>(
   directory: string,
@@ -42,8 +46,8 @@ export async function withProfile<T>(
     if (!info.isDirectory() || (process.platform !== 'win32' && info.mode & 0o077)) {
       throw new ProfileError()
     }
-  } catch {
-    throw new ProfileError()
+  } catch (error) {
+    throw new ProfileError((error as NodeJS.ErrnoException).code)
   }
 
   // Use the same Chromium engine for interactive login and background checks.
