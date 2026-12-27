@@ -100,7 +100,7 @@ export async function openLogin(page: Page) {
   return navigate(page, 'https://www.skool.com/login')
 }
 
-export function destination(page: Page, target: string) {
+export function destination(page: Pick<Page, 'url'>, target: string) {
   const current = new URL(page.url())
   if (current.origin === new URL(target).origin && /^\/(login|signup)(\/|$)/.test(current.pathname))
     return 'login-required'
@@ -160,6 +160,17 @@ export async function checkCourse(
   const final = destination(page, target)
   if (final !== 'matched') return final
   return classroom ? 'classroom-visible' : 'course-visible'
+}
+
+// Discovery candidates can reveal more rows, but only the original
+// readiness markers can authorize future automatic profile reuse.
+export async function readiness(page: Page, target: string) {
+  const classroom = /^\/[\w-]+\/classroom$/.test(new URL(target).pathname)
+  const state = await page.evaluate(detectPage, { target, classroom })
+  const final = destination(page, target)
+  if (final !== 'matched') return final
+  if (state === 'login-required') return state
+  return state === 'visible' ? 'verified' : 'partial'
 }
 
 // Serialized into the page. Return only status, booleans and counts.

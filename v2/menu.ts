@@ -53,8 +53,8 @@ const recovery = {
   missing: 'Run npx patchright install chromium, then retry.',
   unavailable: 'Close other windows for this Chromium profile and retry.',
   'access-denied': 'Check your course access in Skool.',
-  'lesson-missing': 'Lesson ID missing from the visible outline. Refresh or check the link.',
-  unverified: 'Unknown layout. Refresh or retry with --diagnostic.',
+  'lesson-missing': 'Lesson ID missing from the visible outline. Retry or check the link.',
+  unverified: 'Unknown layout. Retry with --diagnostic.',
   redirected: 'Skool opened a different page. Check the target link.',
   'http-error': 'Skool returned an error. Try again later.',
   saved: 'Chromium has a saved profile. Check it to reconnect.',
@@ -82,7 +82,7 @@ async function downloadFromUrl(connection: Connection, library: Library, profile
           if (action === 'replace') break
           if (typeof action === 'object') pending = action
           else if (action !== 'refresh') return pending
-          result = await verify(connection, pending, 'automatic')
+          result = connection.state() === 'connected' ? await verify(connection, pending, 'automatic') : 'saved'
           continue
         }
         const scope = pending.lesson ? 'Lesson' : pending.course ? 'Course' : 'Classroom'
@@ -98,7 +98,7 @@ async function downloadFromUrl(connection: Connection, library: Library, profile
             ...(result === 'login-required' || result === 'saved'
               ? [{ label: 'Sign in with Chromium', value: 'login' }]
               : []),
-            ...recoveryOptions
+            ...recoveryOptions(connection.state() === 'connected')
           ]
         })
         if (next === 'discard') return

@@ -22,6 +22,14 @@ run((directory, visible, action, options) =>
             body: 'Signed in'
           })
         }
+        if (url.startsWith('https://www.skool.com/partial/classroom')) {
+          const body = url.endsWith('classroom')
+            ? '<div class="CourseCard" style="width:200px;height:80px"></div>'
+            : existsSync(join(homedir(), 'release'))
+              ? '<aside><a href="?md=late">Found</a></aside>'
+              : '<div data-section-id="empty"><h3>Empty</h3></div>'
+          return route.fulfill({ contentType: 'text/html', body })
+        }
         const lesson = 'https://www.skool.com/demo/classroom/abc?md='
         const classroom = 'https://www.skool.com/demo/classroom'
         if (url === classroom || url === classroom + '/abc') {
@@ -38,7 +46,7 @@ run((directory, visible, action, options) =>
                   )
           return route.fulfill({ contentType: 'text/html', body })
         }
-        if (url === classroom + '/collapsed?md=second')
+        if (url === classroom + '/collapsed?md=second' || url === classroom + '/collapsed')
           return route.fulfill({
             contentType: 'text/html',
             body: `<aside><div data-section-id="start"><button aria-expanded="false"

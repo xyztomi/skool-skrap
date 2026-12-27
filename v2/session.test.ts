@@ -1,3 +1,6 @@
+import { chromium } from 'patchright'
+import { firefox } from 'playwright'
+import type { Entry } from './library'
 import { discover } from './discovery'
 import { classroomLayout, layouts } from './browserFixtures'
 import assert from 'node:assert/strict'
@@ -225,3 +228,35 @@ test('classroom discovery waits for loading after scrolling and excludes hidden 
     assert.deepEqual(found.links, ['abc', 'end'])
   })
 })
+
+const orderedLessons: Record<string, string[]> = {
+  'flat.html': ['first', 'example'],
+  'firefox-flat.html': ['first', 'second', 'third', 'fourth', 'fifth', 'example', 'seventh', 'eighth'],
+  'navigation.html': ['example', 'next'],
+  'sections.html': ['example'],
+  'sidebar.html': ['example']
+}
+
+function ids(entries: Entry[]): (string | null)[] {
+  return entries.flatMap(entry => ('children' in entry ? ids(entry.children) : [entry.id]))
+}
+
+for (const engine of [chromium, firefox]) {
+  test(engine.name() + ' task discovery returns shared outlines in classroom order', async t => {
+    const browser = await engine.launch()
+    t.after(() => browser.close())
+    const page = await browser.newPage()
+    const target = { community: 'demo', course: 'abc', lesson: 'example' }
+    let body = ''
+    await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body }))
+    for (const name of layouts) {
+      body = classroomLayout(name)
+      await page.goto('https://www.skool.com/demo/classroom/abc?md=example')
+      const found = await discover(page, target)
+      assert.ok(typeof found === 'object', name)
+      assert.deepEqual(ids(found.outline?.entries ?? []).filter(Boolean), orderedLessons[name], name)
+      await page.goto('https://www.skool.com/demo/classroom/abc?md=absent')
+      assert.equal(await discover(page, { ...target, lesson: 'absent' }, 200), 'lesson-missing', name)
+    }
+  })
+}

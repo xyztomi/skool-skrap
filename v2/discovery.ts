@@ -5,7 +5,7 @@ import { readOutline } from './draft'
 import { destination } from './session'
 import { targetUrl, type Target } from './target'
 
-const inspect: (mode: string) => { page?: SharedPage; heading: string } | null = require('../firefox/popup.js')
+const inspect: (mode: string) => { page?: SharedPage; status?: string } | null = require('../firefox/popup.js')
 
 // Run in the task page. Only expand explicit section disclosures, never
 // follow links, submit forms, start playback or change completion controls.
@@ -54,7 +54,7 @@ function reveal({ url, classroom }: { url: string; classroom: boolean }) {
   return scrolled || (classroom && Array.from(document.querySelectorAll(busy)).some(visible))
 }
 
-export async function discover(page: Page, target: Target, timeout = 5000) {
+export async function discover(page: Pick<Page, 'evaluate' | 'url' | 'isClosed'>, target: Target, timeout = 5000) {
   const url = targetUrl(target)
   const deadline = Date.now() + timeout
   let previous = ''
@@ -75,7 +75,7 @@ export async function discover(page: Page, target: Target, timeout = 5000) {
     }
     const final = destination(page, url)
     if (final !== 'matched') return final
-    if (result?.heading === 'Sign-in required') return 'login-required'
+    if (result?.status === 'login-required') return 'login-required'
     const found = result?.page
     if (
       found &&

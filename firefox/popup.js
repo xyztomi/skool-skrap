@@ -33,7 +33,11 @@ function inspectClassroom(mode = false) {
   const visible = element =>
     element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && element.getClientRects().length > 0
   if (Array.from(document.querySelectorAll('input[type=password]')).some(visible)) {
-    return { heading: 'Sign-in required', detail: 'Sign in through Firefox, then reopen the classroom.' }
+    return {
+      status: 'login-required',
+      heading: 'Sign-in required',
+      detail: 'Sign in through Firefox, then reopen the classroom.'
+    }
   }
   if (course) return inspectCourse()
   function inspectCourse() {

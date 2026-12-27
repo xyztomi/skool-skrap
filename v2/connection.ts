@@ -4,7 +4,7 @@ import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { chromium } from 'patchright'
-import { checkCourse, openLogin, ProfileError, profilePath, withProfile } from './session'
+import { checkCourse, openLogin, ProfileError, profilePath, readiness, withProfile } from './session'
 import { parseTarget, targetUrl, type Target } from './target'
 
 export function connection(profile: string, launch = withProfile, report?: (line: string) => void) {
@@ -77,20 +77,25 @@ export function connection(profile: string, launch = withProfile, report?: (line
           const status = await checkCourse(page, url, undefined, report, true)
           if (cancelled()) return 'cancelled' as const
           if (status !== 'course-visible' && status !== 'classroom-visible') return status
-          return discover(page, target)
+          const found = await discover(page, target)
+          if (typeof found !== 'object') return found
+          const evidence = await readiness(page, url)
+          if (evidence !== 'verified' && evidence !== 'partial') return evidence
+          return { found, evidence }
         },
         { signal }
       )
       if (cancelled()) return 'cancelled'
       if (result === 'login-required' && original && !disconnect()) return 'grant-error'
-      if (typeof result === 'object' && !original) {
+      if (typeof result !== 'object') return result
+      if (!original && result.evidence === 'verified') {
         try {
           writeFileSync(grant, crypto.randomUUID(), { mode: 0o600, flag: 'wx' })
         } catch {
           return 'grant-error'
         }
       }
-      return result
+      return result.found
     } catch (error) {
       if (cancelled()) return 'cancelled'
       if (error instanceof ProfileError) {

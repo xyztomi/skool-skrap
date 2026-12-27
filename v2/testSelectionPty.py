@@ -44,3 +44,15 @@ with terminal(command, timeout=25) as app:
     assert review.index(b'1. Updated') < review.index(b'2. Welcome')
     app.step(b'\r', b'Exit')
     app.exit(exit_menu)
+
+with terminal(command, timeout=25) as app:
+    app.step(b'', b'Exit')
+    app.step(down + b'\r', b'Open and refresh')
+    app.step(down * 2 + b'\r', b'0 selected')
+    app.step(b'\x1b', b'Exit')
+    entries = app.step(down + b'\r', b'Back')
+    assert b'Welcome' in entries
+    lesson = app.step(down * 3 + b'\r', b'Discard URL')
+    assert b'2. Welcome' in lesson and b'1 selected' in lesson
+    app.step(b'\r', b'Exit')
+    app.exit(exit_menu)

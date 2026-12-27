@@ -8,18 +8,24 @@ const back = { label: 'Back', value: 'back' }
 const replace = { label: 'Replace URL', value: 'replace' }
 const discard = { label: 'Discard URL', value: 'discard' }
 const refresh = { label: 'Refresh', value: 'refresh' }
-export const recoveryOptions = [back, replace, refresh, discard]
+export function recoveryOptions(connected: boolean) {
+  return connected ? [back, replace, refresh, discard] : [back, replace, discard]
+}
 const navigation = [refresh, back, replace, discard]
 
 export async function browse(library: Library, profile: string) {
   const { select } = await import('@clack/prompts')
   const entries: { label: string; value: Target }[] = []
   for (const page of library.pages(profile)) {
-    const { community, course, lesson } = page
+    const { community, course } = page
     const label = community + ' · ' + (course ? page.courseTitle || course : 'Classroom')
     entries.push({ label, value: { community, course: course ?? undefined } })
-    if (course && lesson)
-      entries.push({ label: label + ' · ' + (page.lessonTitle || 'Lesson'), value: { community, course, lesson } })
+    if (!course) continue
+    const { labels } = readOutline(page, new Set())
+    for (const { lesson, lessonTitle } of library.savedLessons(profile, community, course)) {
+      const name = labels.get(lesson) || (lessonTitle || 'Lesson') + ' (missing from outline)'
+      entries.push({ label: label + ' · ' + name, value: { community, course, lesson } })
+    }
   }
   const choice = await select<Target | string>({
     message: entries.length
