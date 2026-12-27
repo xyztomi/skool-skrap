@@ -23,7 +23,8 @@ with terminal(command, timeout=25) as app:
     app.step(down * 3 + b'\r', b'1 selected')
     app.step(down * 2 + b'\r', b'0 selected')
     app.step(down + b'\r', b'2 selected')
-    review = app.step(b'\r', b'Discard URL')
+    # Discard URL also appears in the previous menu, which may still be drawing.
+    review = app.step(b'\r', b'Edit selection')
     assert review.index(b'1. Welcome') < review.index(b'2. Finale')
     app.step(b'\r', b'Exit')
     app.step(b'\r', b'Checking Chromium')
@@ -40,7 +41,7 @@ with terminal(command, timeout=25) as app:
     app.step(b'', b'Exit')
     app.step(down + b'\r', b'My Library')
     app.step(down + b'\r', b'2 selected')
-    review = app.step(b'\r', b'Discard URL')
+    review = app.step(b'\r', b'Edit selection')
     assert review.index(b'1. Updated') < review.index(b'2. Welcome')
     marker = Path.home() / 'missing'
     marker.touch()
@@ -50,7 +51,7 @@ with terminal(command, timeout=25) as app:
     app.step(down * 3 + b'\r', b'1 saved lesson missing')
     marker.unlink()
     app.step(down * 4 + b'\r', b'1 selected')
-    app.step(b'\r', b'Discard URL')
+    app.step(b'\r', b'Edit selection')
     app.step(b'\r', b'Exit')
     app.exit(exit_menu)
 
@@ -71,7 +72,7 @@ with terminal(command, timeout=25) as app:
     app.step(b'\r', b'Paste')
     app.paste(base + b'/accordion', b'Discard URL', closes_prompt=True)
     app.step(down + b'\r', b'2 selected')
-    review = app.step(b'\r', b'Discard URL')
+    review = app.step(b'\r', b'Edit selection')
     assert review.index(b'1. First') < review.index(b'2. Last')
     app.step(b'\r', b'Exit')
     app.exit(exit_menu)
