@@ -7,7 +7,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { checkCourse, courseUrl, profilePath, withProfile } from './session'
+import { checkCourse, courseUrl, profilePath, trackDocument, withProfile } from './session'
 
 test('profile paths cannot escape the profile directory', () => {
   for (const name of ['../me', '', '.', '/tmp', 'Me']) {
@@ -99,6 +99,31 @@ test('a lesson check keeps its exact identity and rejects a different lesson', a
     assert.equal(await checkCourse(page, lesson), 'redirected')
   })
 })
+
+for (const change of ['same-URL reload', 'lesson change and return'] as const) {
+  test(`a ready lesson stays invalidated after a ${change}`, async t => {
+    const browser = await chromium.launch()
+    t.after(() => browser.close())
+    const page = await browser.newPage()
+    const target = 'https://www.skool.com/demo/classroom/abc?md=example'
+    const body = '<aside><a href="?md=example">Lesson</a></aside>'
+    await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body }))
+    const { invalidated } = trackDocument(page, target)
+    assert.equal(await checkCourse(page, target), 'course-visible')
+    assert.equal(invalidated(), undefined)
+
+    if (change === 'same-URL reload') {
+      assert.equal((await page.reload())?.status(), 200)
+    } else {
+      await page.evaluate(() => {
+        history.replaceState(null, '', '?md=other')
+        history.replaceState(null, '', '?md=example')
+      })
+    }
+    assert.equal(page.url(), target)
+    assert.equal(invalidated(), 'redirected')
+  })
+}
 
 test('recognize matching sidebar lessons without the legacy title', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'sortable-'))

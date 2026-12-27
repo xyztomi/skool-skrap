@@ -74,7 +74,7 @@ export function connection(profile: string, launch = withProfile, report?: (line
         false,
         async page => {
           report?.('Browser launched for headless check')
-          const { invalidated, denied } = trackDocument(page, url)
+          const { invalidated, denied } = trackDocument(page, url, report)
           const status = await Promise.race([checkCourse(page, url, undefined, report, true), denied])
           if (cancelled()) return 'cancelled' as const
           if (status !== 'course-visible' && status !== 'classroom-visible') return status

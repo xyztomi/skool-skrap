@@ -96,18 +96,29 @@ async function navigate(
   return 'loaded'
 }
 
-// The task owns this page until its context closes. A second main-frame
-// navigation invalidates even an identical URL and identical outline.
-export function trackDocument(page: Page, target: string) {
-  let commits = 0
+// Hydration can emit framenavigated without replacing the document.
+export function trackDocument(page: Page, target: string, report?: (line: string) => void) {
+  let committed = false
+  let replaced = false
+  let changed = false
   type Denial = 'access-denied' | 'login-required'
   let denial: Denial | undefined
   page.on('framenavigated', frame => {
-    if (frame === page.mainFrame()) commits++
+    if (frame !== page.mainFrame()) return
+    // Remember even a temporary mismatch between inspection samples.
+    if (destination(page, target) !== 'matched') {
+      if (!changed) report?.('Target changed during navigation')
+      changed = true
+    }
+    committed = true
   })
   const denied = new Promise<Denial>(resolve => {
     page.on('response', response => {
       if (!response.request().isNavigationRequest() || response.frame() !== page.mainFrame()) return
+      if (committed && !replaced) {
+        replaced = true
+        report?.('Main document replaced')
+      }
       if (response.status() === 403) denial = 'access-denied'
       if (response.status() === 401) denial = 'login-required'
       if (denial) resolve(denial)
@@ -117,7 +128,7 @@ export function trackDocument(page: Page, target: string) {
     if (denial) return denial
     const current = destination(page, target)
     if (current !== 'matched') return current
-    if (commits > 1) return 'redirected' as const
+    if (changed || replaced) return 'redirected' as const
   }
   return { invalidated, denied }
 }

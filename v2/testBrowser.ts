@@ -9,6 +9,8 @@ import { openLibrary } from './library'
 import { run } from './tui'
 import { withProfile } from './session'
 
+const hydration = '<script>history.replaceState({}, "", location.href)</script>'
+
 // Simulate the persisted profile selection. The TUI still performs
 // authorization and all discovery and draft operations for this profile.
 if (process.argv.includes('--work-profile')) {
@@ -87,7 +89,7 @@ run((directory, visible, action, options) =>
                     '<div data-rbd-draggable-id="module-7">',
                     final + '<div data-rbd-draggable-id="module-7">'
                   )
-          return route.fulfill({ contentType: 'text/html', body })
+          return route.fulfill({ contentType: 'text/html', body: body + hydration })
         }
         if (url === classroom + '/collapsed?md=second' || url === classroom + '/collapsed')
           return route.fulfill({
@@ -113,10 +115,11 @@ run((directory, visible, action, options) =>
         if (!signed) return route.fulfill({ status: 401 })
         return route.fulfill({
           contentType: 'text/html',
-          body: classroomLayout('sortable-flat.html').replace(
-            '?md=example',
-            url.endsWith('expired') ? '?md=expired' : '?md=privateLesson'
-          )
+          body:
+            classroomLayout('sortable-flat.html').replace(
+              '?md=example',
+              url.endsWith('expired') ? '?md=expired' : '?md=privateLesson'
+            ) + hydration
         })
       })
       return action(page)
