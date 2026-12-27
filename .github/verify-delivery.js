@@ -25,23 +25,25 @@ function github(...args) {
   return JSON.parse(execFileSync('gh', args, { encoding: 'utf8' }))
 }
 
-const repo = 'xyztomi/skool-skrap'
+const PROJECT_REPO = 'xyztomi/skool-skrap'
 
 function isProjectOrigin(url) {
   const location = url
     .toLowerCase()
     .replace(/\/?$/, '')
     .replace(/\.git$/, '')
-  return ['https://github.com/', 'git@github.com:', 'ssh://git@github.com/'].some(prefix => location === prefix + repo)
+  return ['https://github.com/', 'git@github.com:', 'ssh://git@github.com/'].some(
+    prefix => location === prefix + PROJECT_REPO
+  )
 }
 
 function verify(number, expectedIssue) {
   if (!isProjectOrigin(git('remote', 'get-url', 'origin')))
-    throw new Error(`Expected origin to point to github.com/${repo}`)
+    throw new Error(`Expected origin to point to github.com/${PROJECT_REPO}`)
   const fields = 'state,baseRefName,headRefName,isCrossRepository,mergeCommit,closingIssuesReferences'
-  const pr = github('pr', 'view', number, '--repo', repo, '--json', fields)
+  const pr = github('pr', 'view', number, '--repo', PROJECT_REPO, '--json', fields)
   const refs = pr.closingIssuesReferences
-  if (expectedIssue && !refs.some(ref => ref.url === `https://github.com/${repo}/issues/${expectedIssue}`)) {
+  if (expectedIssue && !refs.some(ref => ref.url === `https://github.com/${PROJECT_REPO}/issues/${expectedIssue}`)) {
     throw new Error(`PR does not close expected issue #${expectedIssue}`)
   }
   const issues = refs.map(ref => github('issue', 'view', ref.url, '--json', 'number,state'))

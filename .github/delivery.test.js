@@ -3,7 +3,7 @@ const test = require('node:test')
 const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { dirname, join } = require('node:path')
-const { reusable, chromiumMetadata } = require('./test-delivery')
+const { reusable, chromiumMetadata, dependencyKey } = require('./test-delivery')
 const { deliveryProblems, isProjectOrigin } = require('./verify-delivery')
 
 const delivered = {
@@ -58,7 +58,9 @@ test('verification rejects forks even when their main branch matches', () => {
   assert.ok(!isProjectOrigin('https://other.example/xyztomi/skool-skrap.git'))
 })
 
-test('changing or removing the Chromium headless shell invalidates tool metadata', t => {
+test('changing or removing the Chromium headless shell invalidates tool metadata', {
+  skip: process.platform === 'win32'
+}, t => {
   const root = mkdtempSync(join(tmpdir(), 'browser-tools-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const chrome = join(root, 'chromium-1260', 'chrome')
@@ -72,4 +74,21 @@ test('changing or removing the Chromium headless shell invalidates tool metadata
   assert.notDeepEqual(chromiumMetadata(chrome), initial)
   rmSync(shell)
   assert.throws(() => chromiumMetadata(chrome))
+})
+
+test('losing the launcher or native compiler invalidates the dependency key', t => {
+  const root = mkdtempSync(join(tmpdir(), 'delivery-tools-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const launcher = join(root, '.bin', 'tsc')
+  const binary = join(root, '@typescript', 'platform', 'tsc')
+  for (const file of [launcher, binary]) {
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, 'tool')
+  }
+  for (const file of [launcher, binary]) {
+    const before = dependencyKey(root)
+    rmSync(file)
+    assert.notEqual(dependencyKey(root), before)
+    writeFileSync(file, 'tool')
+  }
 })

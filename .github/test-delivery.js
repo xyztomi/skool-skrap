@@ -1,7 +1,7 @@
 // Only this local wrapper reuses results. CI and plain npm test always run.
 const { execFileSync, spawnSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
-const { globSync, readFileSync, writeFileSync, rmSync, statSync, realpathSync } = require('node:fs')
+const { globSync, readdirSync, readFileSync, writeFileSync, rmSync, statSync, realpathSync } = require('node:fs')
 const { release } = require('node:os')
 
 function reusable(receipt, key, now) {
@@ -17,6 +17,14 @@ function metadata(file) {
   const path = realpathSync(file)
   const { size, mtimeMs, mode } = statSync(path)
   return [path, size, mtimeMs, mode]
+}
+
+function dependencyKey(directory) {
+  const hash = createHash('sha256')
+  for (const entry of readdirSync(directory, { recursive: true }).sort()) {
+    hash.update(JSON.stringify([entry, ...metadata(`${directory}/${entry}`)]))
+  }
+  return hash.digest('hex')
 }
 
 // Playwright uses a separate executable for default headless launches.
@@ -48,7 +56,15 @@ function fingerprint() {
       .sort()
       .filter(name => !/^(GIT_(PREFIX|DIR|EXEC_PATH|REFLOG_ACTION)|SHLVL|_|OLDPWD)$/.test(name))
       .map(name => [name, process.env[name]])
-    const inputs = [run('git', 'rev-parse', 'HEAD^{tree}'), process.version, process.arch, release(), tools, env]
+    const inputs = [
+      run('git', 'rev-parse', 'HEAD^{tree}'),
+      process.version,
+      process.arch,
+      release(),
+      dependencyKey('node_modules'),
+      tools,
+      env
+    ]
     return createHash('sha256').update(JSON.stringify(inputs)).digest('hex')
   } catch {
     // Missing tool metadata cannot establish a match. Run the suite normally.
@@ -84,4 +100,4 @@ function testDelivery() {
 
 if (require.main === module) testDelivery()
 
-module.exports = { reusable, chromiumMetadata }
+module.exports = { reusable, chromiumMetadata, dependencyKey }

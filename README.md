@@ -189,7 +189,7 @@ or TypeScript and `ruff format <file>` for Python. Rerun the checks after editin
 
 Run `npm run test:delivery` from the reviewed branch. The pre-push hook uses
 the same command. A clean local checkout can reuse a successful run for 30
-minutes when the Git tree, tool metadata, installed dependency lock metadata
+minutes when the Git tree, tool metadata, installed dependency metadata
 and test environment match. The result lives under Git's private directory.
 Reinstalling tools, changing options or editing files can trigger a fresh run.
 Use `npm test` for an unconditional run. GitHub CI always runs it.
