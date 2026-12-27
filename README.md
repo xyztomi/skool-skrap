@@ -10,6 +10,9 @@ npx patchright install chromium
 npm run tui
 ```
 
+`npm start` opens the same menu. The TUI currently stops at selection preview.
+For a standalone video check, see [media tools](#check-one-permitted-video-locally).
+
 Press Enter on **Download from URL**, paste one HTTPS classroom, course or
 lesson link from www.skool.com and press Enter. The input is masked.
 Use the arrow keys to navigate and Esc to go back. Paste one line at a time.
@@ -63,26 +66,6 @@ These lines omit URLs, account and lesson identifiers, titles and cookies.
 A visible row count does not establish the full course size. The normal
 menu still shows your local profile name.
 
-## Original scraper
-
-Automates collecting hidden lesson stream URLs from a Skool classroom page and downloads the associated HLS media.
-
-```
-├── main.js              # CLI entry point (invokes src/index.js)
-├── src/
-│   ├── config.js        # Central configuration for URLs and paths
-│   ├── cookies.js       # Cookie normalization helpers
-│   ├── menu.js          # Logic to expand hidden course menu sections
-│   ├── playback.js      # Utilities to trigger video playback
-│   ├── puppeteer.js     # Puppeteer instance with plugins applied
-│   ├── scrapeCourse.js  # Collects course structure metadata
-│   ├── streams.js       # Captures HLS stream URLs for each lesson
-│   └── utils/
-│       └── delay.js     # Shared delay helper
-├── download-streams.sh  # Downloads HLS streams via yt-dlp
-└── stream-links.json    # Generated output (ignored if absent)
-```
-
 ## Check one permitted video locally
 
 Use Node.js 24 or newer and run `npm ci`. Install yt-dlp and FFmpeg (including
@@ -101,7 +84,7 @@ one on-demand HTTP or HTTPS video URL you have permission to save and press Ente
 For noninteractive use, pipe one URL line to standard input. Keep URLs out of
 command arguments and shell history. No Skool session is needed.
 
-The check requests the best available video and audio, copies compatible streams
+The check omits source metadata and chapters, requests the best available video and audio, copies compatible streams
 into MP4 and falls back to encoding if necessary. It decodes the result before
 saving `video.mp4`. Use a writable local folder that supports hard links and
 has room for both the download and the processed file. Existing files are never
@@ -109,7 +92,7 @@ replaced.
 
 ## V2 session proof of concept
 
-The TypeScript CLI under `v2/` runs separately from the original scraper. Use Node.js 24 or newer for development. From the repository root, run `npm ci` and `npx patchright install chromium` once. Run `npm test` to compile and exercise isolated profiles against simulated responses.
+The session CLI uses a separate Chromium profile directory from the TUI. Use Node.js 24 or newer for development. From the repository root, run `npm ci` and `npx patchright install chromium` once. Run `npm run test:focus -- .build/session.test.js` to exercise isolated profiles against simulated responses.
 
 Choose a private classroom or course you can access. Classroom links end in `/classroom`. Replace the example URL with its classroom link.
 
@@ -123,14 +106,14 @@ npm run session -- check personal "$COURSE"
 Sign in through the dedicated Chromium window, open the course, leave the window open and press Enter in your terminal. The tool closes Chromium and reopens the profile headlessly. Repeat `check` from another terminal session to verify persistence. Use another name for a second profile. Names start with a lowercase letter or digit and may contain lowercase letters, digits, hyphens and underscores (40 characters maximum).
 
 - `classroom-visible` means the classroom showed a link to a course. Empty classrooms may return `unverified`.
-- `course-visible` means the requested page showed a course title. A public course cannot establish that a login persisted.
+- `course-visible` means the requested page showed a course title. A matching lesson link in the course menu also qualifies. A public course cannot establish that a login persisted.
 - `login-required` means the site indicated a sign-in was needed. Run `login` again for the same profile.
 - `access-denied` means the server returned HTTP 403. Check course access.
 - `unverified` means the expected course could not be confirmed. The page layout or redirect may have changed.
 
-Only `course-visible` or `classroom-visible` exits successfully for login and check. The proof of concept uses the existing course title selector. It does not enumerate communities or download videos.
+Only `course-visible` or `classroom-visible` exits successfully for login and check. It does not enumerate communities or download videos.
 
-Treat `~/.skool-skrap/profiles/` as sensitive. Each directory holds browser data that may grant account access. Use it only for this workflow and never share it. Listing profiles shows directories, including incomplete sign-ins. The CLI leaves the original `cookie.json` untouched.
+Treat `~/.skool-skrap/profiles/` as sensitive. Each directory holds browser data that may grant account access. Use it only for this workflow and never share it. Listing profiles shows directories, including incomplete sign-ins.
 
 ## Changed-file checks
 
@@ -143,6 +126,38 @@ Both the repository pre-push hook and pull request workflow run these checks.
 
 To format specific files, use `npx biome format --write <file>` for JavaScript
 or TypeScript and `ruff format <file>` for Python. Rerun the checks after editing.
+
+## Parallel tests
+
+For concurrent work, list each agent’s new, changed and deleted files before
+the second `--`, then the test files to run.
+
+```sh
+npm run test:isolated -- v2/session.ts v2/session.test.ts -- .build/session.test.js
+```
+
+The runner extracts the committed snapshot with Git and tar, overlays the
+listed working files and creates a temporary build and home directory.
+Include any uncommitted dependencies in the list. Unlisted changes, even
+staged ones, stay out of the build. Runs share installed packages and
+browser binaries. Avoid installing dependencies during parallel tests.
+Use `npm run test:focus` on the combined worktree before review.
+
+## Local audit
+
+Run `npm run audit:local` for maintenance. It checks tracked working files
+for unused TypeScript locals and parameters, JavaScript, TypeScript and
+Python lint and formatting, package entry points, script references and
+possibly unused direct dependencies. Stage new files before auditing.
+Check dependency suggestions manually because computed imports and
+complex shell commands can escape static analysis.
+
+The command also checks the lockfile with npm audit. It reports a skip if
+the registry is unreachable. Use `npm run audit:local -- --offline` to
+avoid network access. No audit runs automatically on push.
+
+For a whole-codebase review, see
+[reviewing a snapshot](docs/agents/issue-tracker.md#reviewing-a-snapshot).
 
 ## Local delivery checks
 
@@ -168,59 +183,6 @@ PR and expected issue numbers. For maintenance use just the PR number.
 This read-only check needs GitHub CLI access. It checks the merge, all closing
 issues, removal of the task branch locally and on origin, and a clean
 `main` synchronized with the remote. Unrelated branches may remain.
-
-## Original scraper prerequisites
-
-- Node.js 18 or newer
-- npm (bundled with Node.js)
-- A valid Skool session cookie exported to `cookie.json`
-- `jq` and `yt-dlp` available on the `PATH` for the download step
-
-## Installation
-
-```bash
-npm install
-```
-
-## Prepare Cookies
-
-1. Authenticated in Chrome, export the relevant Skool cookies.
-2. Convert or clean the export as needed and save the result to `cookie.json` in this directory.
-3. Do **not** commit or share the cookie file; it grants access to your Skool account.
-
-## Collect Stream Links
-
-The scraper opens each section, reveals hidden lesson links, and captures stream URLs.
-
-```bash
-node main.js
-```
-
-Outputs:
-
-- `stream-links.json` – list of lesson titles, page URLs, and discovered stream URLs
-
-## Download Videos
-
-Once `stream-links.json` exists, download the video streams with:
-
-```bash
-./download-streams.sh
-```
-
-Downloads are saved under `downloads/<course-name>/` with sanitized filenames.
-
-## Tips
-
-- Remove `downloads/` or individual files to force a fresh download.
-- If Skool updates the DOM, adjust selectors under `src/menu.js` or `src/scrapeCourse.js`.
-- Protect `cookie.json` and `stream-links.json`; both can reveal private course details.
-
-## Troubleshooting
-
-- **No items found**: confirm the cookie is still valid and the course page is accessible.
-- **Puppeteer launch issues**: install a system Chrome/Chromium or allow the bundled browser to download.
-- **yt-dlp errors**: update to the latest `yt-dlp` release.
 
 ## License
 

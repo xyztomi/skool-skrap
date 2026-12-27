@@ -16,8 +16,12 @@ function folder(t: TestContext) {
 async function runMediaCli(directory: string, source: string, env = process.env) {
   const child = spawn(process.execPath, ['.build/media.js', directory], { env })
   let output = ''
-  child.stdout.on('data', chunk => { output += chunk })
-  child.stderr.on('data', chunk => { output += chunk })
+  child.stdout.on('data', chunk => {
+    output += chunk
+  })
+  child.stderr.on('data', chunk => {
+    output += chunk
+  })
   child.stdin.end(source + '\n')
   const [status] = await once(child, 'close')
   return { status, output }
@@ -29,16 +33,54 @@ async function serve(t: TestContext, assets: Map<string, Buffer> = new Map(), na
   return url + '?token=secret'
 }
 
-test('save one MP4 that decodes offline without displaying the source', async t => {
+function taggedVideo(t: TestContext, name: string, options: string[] = []) {
+  const metadata = join(folder(t), 'source.ffmeta')
+  writeFileSync(
+    metadata,
+    ';FFMETADATA1\ncomment=secret-comment\n[CHAPTER]\nTIMEBASE=1/1\nSTART=0\nEND=3\ntitle=secret-chapter\n'
+  )
+  const video = generateVideo(name, [
+    '-f',
+    'ffmetadata',
+    '-i',
+    metadata,
+    '-map_metadata',
+    '1',
+    '-metadata:s:v',
+    'handler_name=secret-handler',
+    ...options
+  ])
+  for (const tag of ['secret-comment', 'secret-handler', 'secret-chapter']) {
+    assert.ok(video.includes(tag), `Missing fixture tag ${tag}`)
+  }
+  return video
+}
+
+test('save one offline MP4 without displaying the source or retaining source metadata', async t => {
   const directory = folder(t)
-  const video = generateVideo()
+  const video = taggedVideo(t, 'fixture.mp4')
   const result = await runMediaCli(directory, await serve(t, new Map([['private.mp4', video]])))
   assert.equal(result.status, 0, result.output)
   assert.match(result.output, /Saved video.mp4/)
   assert.doesNotMatch(result.output, /private|secret|127\.0\.0\.1/)
   assert.deepEqual(readdirSync(directory), ['video.mp4'])
-  execFileSync('ffmpeg', ['-v', 'error', '-xerror', '-f', 'mp4', '-i', join(directory, 'video.mp4'),
-    '-map', '0:v:0', '-abort_on', 'empty_output', '-f', 'null', '-'])
+  assert.ok(!readFileSync(join(directory, 'video.mp4')).includes('secret-'))
+  execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-xerror',
+    '-f',
+    'mp4',
+    '-i',
+    join(directory, 'video.mp4'),
+    '-map',
+    '0:v:0',
+    '-abort_on',
+    'empty_output',
+    '-f',
+    'null',
+    '-'
+  ])
 })
 
 test('explain missing tools before transfer', async t => {
@@ -81,24 +123,52 @@ test('a failed transfer leaves no partial files or private diagnostics', async t
   assert.deepEqual(readdirSync(directory), [])
 })
 
-test('convert video that cannot be copied directly into MP4', async t => {
+test('drop source metadata when video requires conversion to MP4', async t => {
   const directory = folder(t)
-  const video = generateVideo('fixture.mkv', ['-c:v', 'huffyuv'])
+  const video = taggedVideo(t, 'fixture.mkv', ['-c:v', 'huffyuv'])
   const result = await runMediaCli(directory, await serve(t, new Map([['private.mp4', video]])))
   assert.equal(result.status, 0, result.output)
   assert.deepEqual(readdirSync(directory), ['video.mp4'])
+  assert.ok(!readFileSync(join(directory, 'video.mp4')).includes('secret-'))
 })
 
 test('combine separate video and audio tracks from a local DASH source', async t => {
   const directory = folder(t)
   const dash = folder(t)
-  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=160x90:d=1',
-    '-f', 'lavfi', '-i', 'anullsrc=d=1', '-f', 'dash', join(dash, 'private.mpd')])
+  execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=s=160x90:d=1',
+    '-f',
+    'lavfi',
+    '-i',
+    'anullsrc=d=1',
+    '-f',
+    'dash',
+    join(dash, 'private.mpd')
+  ])
   const assets = new Map(readdirSync(dash).map(file => [file, readFileSync(join(dash, file))]))
   const result = await runMediaCli(directory, await serve(t, assets, 'private.mpd'))
   assert.equal(result.status, 0, result.output)
-  execFileSync('ffmpeg', ['-v', 'error', '-xerror', '-i', join(directory, 'video.mp4'),
-    '-map', '0:v:0', '-map', '0:a:0', '-abort_on', 'empty_output_stream', '-f', 'null', '-'])
+  execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-xerror',
+    '-i',
+    join(directory, 'video.mp4'),
+    '-map',
+    '0:v:0',
+    '-map',
+    '0:a:0',
+    '-abort_on',
+    'empty_output_stream',
+    '-f',
+    'null',
+    '-'
+  ])
 })
 
 test('keep signed URLs out of yt-dlp and FFmpeg arguments', async t => {
@@ -113,7 +183,9 @@ test('keep signed URLs out of yt-dlp and FFmpeg arguments', async t => {
   // Keep the wrappers on PATH for nested tool calls. Record only tool names and
   // leak markers so a failure cannot copy the source into test diagnostics.
   for (const tool of ['yt-dlp', 'ffmpeg']) {
-    writeFileSync(join(bin, tool), `#!/bin/sh
+    writeFileSync(
+      join(bin, tool),
+      `#!/bin/sh
 for arg do
   case "$arg" in
     *private.mp4*|*secret*) echo leak >> "$CALL_LOG" ;;
@@ -125,7 +197,9 @@ case " $* " in
 esac
 real=$(PATH="$ORIGINAL_PATH" command -v ${tool}) || exit 1
 exec "$real" "$@"
-`, { mode: 0o755 })
+`,
+      { mode: 0o755 }
+    )
   }
 
   const url = await serve(t, new Map([['private.mp4', generateVideo()]]))

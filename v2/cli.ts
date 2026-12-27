@@ -43,7 +43,9 @@ async function main(args: string[]) {
       await page.goto(target, { waitUntil: 'domcontentloaded' })
       const terminal = createInterface({ input: process.stdin, output: process.stdout })
       try {
-        await terminal.question('Sign in and open the classroom or course. Leave Chromium open and press Enter here to verify. ')
+        await terminal.question(
+          'Sign in and open the classroom or course. Leave Chromium open and press Enter here to verify. '
+        )
       } finally {
         terminal.close()
       }
@@ -56,7 +58,10 @@ async function main(args: string[]) {
 }
 
 main(process.argv.slice(2)).catch((error: NodeJS.ErrnoException) => {
-  console.error(error.code === 'ENOENT' ? 'Missing profile or browser. Run login after installing Chromium.' :
-    'Could not complete the check. Use an interactive terminal for login, close other profile windows and check Chromium installation and network access.')
+  console.error(
+    error.code === 'ENOENT'
+      ? 'Missing profile or browser. Run login after installing Chromium.'
+      : 'Could not complete the check. Use an interactive terminal for login, close other profile windows and check Chromium installation and network access.'
+  )
   process.exitCode = 1
 })

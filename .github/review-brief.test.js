@@ -12,12 +12,15 @@ function fixture(t) {
   const run = (command, ...args) => execFileSync(command, args, { cwd, env, encoding: 'utf8', stdio: 'pipe' }).trim()
   const git = (...args) => run('git', ...args)
   const review = (...args) => run('sh', '.github/review.sh', ...args)
-  const brief = (...args) => {
-    const output = review('--brief', ...args)
+  const readBrief = (...args) => {
+    const output = review(...args)
     assert.doesNotMatch(output, /private/)
     const file = join(cwd, output.match(/^Review brief: (.+)$/m)[1])
     const data = JSON.parse(readFileSync(file, 'utf8'))
-    assert.ok(output.endsWith('Reviewed range: ' + data.range))
+    if (args[0] === '--all') {
+      assert.doesNotMatch(output, /Reviewed range:/)
+      assert.ok(output.endsWith('Review snapshot: ' + data.head))
+    } else assert.ok(output.endsWith('Reviewed range: ' + data.range))
     return { data, file }
   }
   git('init', '-b', 'main')
@@ -51,8 +54,57 @@ esac\n`,
   const base = commit('Initial')
   git('switch', '-c', 'feat/test')
   const head = commit('First')
-  return { git, brief, review, commit, base, head }
+  const brief = (...args) => readBrief('--brief', ...args)
+  const all = () => readBrief('--all')
+  return { git, brief, all, review, commit, base, head }
 }
+
+test('all inventories the complete tracked snapshot offline on a single-commit main', t => {
+  const { git, all, base, review } = fixture(t)
+  git('switch', 'main')
+  git('remote', 'remove', 'origin')
+  const { file, data } = all()
+  assert.equal(data.scope, 'all')
+  assert.equal(data.head, base)
+  assert.equal(data.base, null)
+  assert.equal(data.range, null)
+  assert.equal(data.issue, null)
+  assert.deepEqual(data.commits, [base + ' Initial'])
+  assert.deepEqual(data.files, [
+    '.github/check-review.js',
+    '.github/review-brief.js',
+    '.github/review.sh',
+    'changed file',
+    'gh'
+  ])
+  assert.equal(statSync(file).mode & 0o777, 0o600)
+  assert.equal(git('status', '--porcelain'), '')
+  assert.throws(() => review('--all', '9'), /Use npm/)
+  assert.throws(() => review('--brief', '--all'), /Use npm/)
+  git('mv', 'changed file', 'renamed')
+  assert.throws(() => all(), /Commit or set aside/)
+})
+
+test('all keeps separate notes and tracks forward revisions while refreshing the inventory', t => {
+  const { all, brief, git, head } = fixture(t)
+  const { file, data } = all()
+  data.findings.push('private finding')
+  data.verification.push('private verification')
+  writeFileSync(file, JSON.stringify(data))
+  assert.notEqual(brief().file, file)
+  assert.deepEqual(all().data, data)
+  git('mv', 'changed file', 'renamed')
+  git('commit', '-m', 'Rename')
+  const revised = all().data
+  assert.equal(revised.incrementalRange, head + '..' + git('rev-parse', 'HEAD'))
+  assert.ok(revised.files.includes('renamed'))
+  assert.ok(!revised.files.includes('changed file'))
+  assert.deepEqual(revised.findings, [])
+  assert.deepEqual(revised.verification, [])
+  assert.deepEqual(revised.history, [{ base: null, head, findings: data.findings, verification: data.verification }])
+  git('commit', '--amend', '-m', 'Rewrite')
+  assert.equal(all().data.incrementalRange, null)
+})
 
 test('brief pins scope and keeps issue requirements private and separate from maintenance', t => {
   const { base, head, brief, review, git } = fixture(t)

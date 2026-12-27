@@ -13,6 +13,17 @@ export function recoveryOptions(connected: boolean) {
 }
 const navigation = [refresh, back, replace, discard]
 
+function duplicateLabels(labels: (string | undefined)[]) {
+  const seen = new Set<string>()
+  const duplicates = new Set<string>()
+  for (const label of labels) {
+    if (!label) continue
+    if (seen.has(label)) duplicates.add(label)
+    seen.add(label)
+  }
+  return duplicates
+}
+
 export function libraryEntries(library: Pick<Library, 'pages' | 'savedLessons'>, profile: string) {
   const entries: { label: string; value: Target }[] = []
   for (const page of library.pages(profile)) {
@@ -26,11 +37,10 @@ export function libraryEntries(library: Pick<Library, 'pages' | 'savedLessons'>,
       entries.push({ label: label + ' · ' + name, value: { community, course, lesson } })
     }
   }
-  const labels = entries.map(entry => entry.label)
+  const duplicates = duplicateLabels(entries.map(entry => entry.label))
   for (const entry of entries) {
     const { course, lesson } = entry.value
-    if (course && labels.indexOf(entry.label) !== labels.lastIndexOf(entry.label))
-      entry.label += ' · ' + course + (lesson ? ' · ' + lesson : '')
+    if (course && duplicates.has(entry.label)) entry.label += ' · ' + course + (lesson ? ' · ' + lesson : '')
   }
   return entries
 }
@@ -59,12 +69,13 @@ export async function preview(library: Library, profile: string, page: Discovere
         ? ' · Incomplete · Refresh to retry'
         : ' · Visible courses only'
     const names = links.map(id => (Object.hasOwn(page.courseTitles ?? {}, id) ? page.courseTitles?.[id] : undefined))
+    const duplicates = duplicateLabels(names)
     return select<Target | string>({
       message: community + ' · ' + links.length + ' confirmed courses' + estimate,
       options: [
         ...links.map((id, index) => {
           const name = names[index]
-          const label = name && names.indexOf(name) === names.lastIndexOf(name) ? name : (name || 'Course') + ' · ' + id
+          const label = name && !duplicates.has(name) ? name : (name || 'Course') + ' · ' + id
           return { label, value: { community, course: id } }
         }),
         ...navigation

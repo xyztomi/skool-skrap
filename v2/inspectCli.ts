@@ -44,28 +44,30 @@ export function compareRendered({ target, ids }: { target: Target; ids: string[]
   let collapsed = 0
   let sections = 0
   if (target.course) {
+    // Flat outlines can mix marked rows and unmarked links. A trailing
+    // next-lesson link outside the outline has no marked row after it.
+    const marked =
+      '[data-lesson-id], [data-rbd-draggable-id^="module-"], [data-rbd-draggable-id^="setModule-"], [aria-roledescription="sortable"]:has(> a)'
+    const closed = new Set<Element>()
     for (const node of document.querySelectorAll(section)) {
       if (!visible(node)) continue
       sections++
       if (
         node.matches('[aria-expanded=false]') ||
-        node.querySelector('[aria-expanded=false]') ||
-        !Array.from(node.querySelectorAll(rows)).some(visible)
+        Array.from(node.querySelectorAll('[aria-expanded=false]')).some(
+          control => visible(control) && control.closest(section) === node && !control.closest(marked)
+        )
       )
-        collapsed++
+        closed.add(node)
+      if (closed.has(node) || !Array.from(node.querySelectorAll(rows)).some(visible)) collapsed++
     }
-    // Flat outlines can mix marked rows and unmarked links. A trailing
-    // next-lesson link outside the outline has no marked row after it.
-    const marked =
-      '[data-lesson-id], [data-rbd-draggable-id^="module-"], [data-rbd-draggable-id^="setModule-"], ' +
-      sortable +
-      ':has(> a)'
     function hasRow(node: Element, direction: 'previousElementSibling' | 'nextElementSibling') {
       for (let other = node[direction]; other; other = other[direction]) {
         if (other.matches(marked) && visible(other)) return true
       }
       return false
     }
+    const candidates = new Map<Element, Set<string | null>>()
     for (const node of document.querySelectorAll<HTMLElement>(rows)) {
       if (!visible(node)) continue
       const menu = node.closest(
@@ -73,11 +75,25 @@ export function compareRendered({ target, ids }: { target: Target; ids: string[]
           section
       )
       if (!menu && !(hasRow(node, 'previousElementSibling') && hasRow(node, 'nextElementSibling'))) continue
+      if (Array.from(closed).some(group => group.contains(node))) continue
+      const row = node.closest(marked) ?? node
+      const values = candidates.get(row) ?? new Set<string | null>()
+      candidates.set(row, values)
+      if (node.dataset.lessonId) values.add(node.dataset.lessonId)
       if (node instanceof HTMLAnchorElement) {
-        if (node.origin !== location.origin || node.pathname.replace(/\/$/, '') !== path + target.course) continue
-        const values = new URLSearchParams(node.search).getAll('md')
-        if (values.length === 1) rendered.add(values[0])
-      } else if (node.dataset.lessonId) rendered.add(node.dataset.lessonId)
+        const query = new URLSearchParams(node.search).getAll('md')
+        if (!query.length) continue
+        const matches =
+          node.origin === location.origin &&
+          !node.username &&
+          !node.password &&
+          node.pathname.replace(/\/$/, '') === path + target.course
+        values.add(matches && query.length === 1 ? query[0] : null)
+      }
+    }
+    for (const values of candidates.values()) {
+      const [id] = values
+      if (values.size === 1 && id && /^[\w-]{1,128}$/.test(id)) rendered.add(id)
     }
   } else {
     const script = document.querySelector('script#__NEXT_DATA__[type="application/json"]')

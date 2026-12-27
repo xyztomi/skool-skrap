@@ -1,13 +1,17 @@
 import { chromium } from 'patchright'
 import type { Entry } from './library'
 import { discover } from './discovery'
+import { compareRendered } from './inspectCli'
+import { targetUrl } from './target'
+import { connection } from './connection'
+import { temporaryHome } from './testTerminal'
 import { classroomLayout, layouts } from './browserFixtures'
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { checkCourse, courseUrl, profilePath, trackDocument, withProfile } from './session'
+import { checkCourse, courseUrl, profilePath, readiness, trackDocument, withProfile } from './session'
 
 test('profile paths cannot escape the profile directory', () => {
   for (const name of ['../me', '', '.', '/tmp', 'Me']) {
@@ -90,6 +94,7 @@ test('a lesson check keeps its exact identity and rejects a different lesson', a
       })
     )
     assert.equal(await checkCourse(page, lesson), 'course-visible')
+    assert.equal(await readiness(page, lesson), 'partial')
     await page.route('**/*', route =>
       route.fulfill({
         contentType: 'text/html',
@@ -181,6 +186,45 @@ for (const change of ['same-URL reload', 'lesson change and return'] as const) {
     assert.equal(invalidated(), 'redirected')
   })
 }
+
+test('a lesson between marked rows verifies the profile and counts in diagnostics', async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body: classroomLayout('mixed.html') }))
+  const course = 'https://www.skool.com/demo/classroom/abc'
+  const target = course + '?md=two'
+  const lines: string[] = []
+  const previous = process.env.HOME
+  const home = temporaryHome(t)
+  process.env.HOME = home
+  t.after(() => {
+    if (previous === undefined) delete process.env.HOME
+    else process.env.HOME = previous
+  })
+  assert.equal(homedir(), home)
+  await mkdir(join(home, '.skool-skrap'))
+  const profile = connection(
+    'mixed',
+    async (_directory, _visible, run) => run(page),
+    line => lines.push(line)
+  )
+  const result = await profile.check(
+    { community: 'demo', course: 'abc', lesson: 'two' },
+    new AbortController().signal,
+    'saved'
+  )
+  assert.ok(typeof result === 'object')
+  assert.equal(result.lesson, 'two')
+  assert.equal(profile.state(), 'connected')
+  assert.ok(lines.includes('Lesson rows 3'))
+  const outside = course + '?md=outside'
+  await page.goto(outside)
+  assert.equal(await readiness(page, outside), 'partial')
+  await page.goto(target)
+  await page.locator('[data-lesson-id="three"]').evaluate(node => node.setAttribute('hidden', ''))
+  assert.equal(await readiness(page, target), 'partial')
+})
 
 test('recognize matching sidebar lessons without the legacy title', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'sortable-'))
@@ -318,15 +362,24 @@ const orderedLessons: Record<string, string[]> = {
   'mixed.html': ['example', 'two', 'three'],
   'sortable-flat.html': ['first', 'second', 'third', 'fourth', 'fifth', 'example', 'seventh', 'eighth'],
   'navigation.html': ['example', 'next'],
+  'plain-section.html': ['example', 'extra'],
   'sections.html': ['example'],
   'sidebar.html': ['example']
+}
+
+const rejectedLessons: Record<string, string[]> = {
+  'flat.html': ['wrong'],
+  'mixed.html': ['wrong', 'outside'],
+  'plain-section.html': ['a', 'b'],
+  'sections.html': ['1', '2'],
+  'sidebar.html': ['wrong', 'x', 'y', 'z', 'w', 'closed']
 }
 
 function ids(entries: Entry[]): (string | null)[] {
   return entries.flatMap(entry => ('children' in entry ? ids(entry.children) : [entry.id]))
 }
 
-test('Chromium task discovery returns shared outlines in classroom order', async t => {
+test('discovery, readiness and rendered inspection agree on lesson identity and order across layouts', async t => {
   const browser = await chromium.launch()
   t.after(() => browser.close())
   const page = await browser.newPage()
@@ -342,12 +395,32 @@ test('Chromium task discovery returns shared outlines in classroom order', async
   assert.equal(await discover(page, target, { timeout: 200 }), 'lesson-missing')
   for (const name of layouts) {
     body = classroomLayout(name)
-    await page.goto('https://www.skool.com/demo/classroom/abc?md=example')
+    await page.goto(targetUrl(target))
     const found = await discover(page, target)
     assert.ok(typeof found === 'object', name)
-    assert.deepEqual(ids(found.outline?.entries ?? []).filter(Boolean), orderedLessons[name], name)
-    await page.goto('https://www.skool.com/demo/classroom/abc?md=absent')
-    assert.equal(await discover(page, { ...target, lesson: 'absent' }, { timeout: 200 }), 'lesson-missing', name)
+    const discovered = ids(found.outline?.entries ?? []).filter(id => id !== null)
+    const expected = orderedLessons[name]
+    assert.deepEqual(discovered, expected, name)
+    for (const lesson of [...expected, ...(rejectedLessons[name] ?? []), 'absent']) {
+      const requested = { ...target, lesson }
+      const url = targetUrl(requested)
+      await page.goto(url)
+      const label = name + ' ' + lesson
+      const valid = expected.includes(lesson)
+      assert.equal(await readiness(page, url), valid ? 'verified' : 'partial', label)
+      const rendered = await page.evaluate(compareRendered, { target: requested, ids: discovered })
+      assert.equal(rendered.requestedVisible, valid, label)
+      assert.equal(rendered.rendered, expected.length, label)
+      assert.equal(rendered.visibleOrder, 'match', label)
+      assert.equal(rendered.exact, true, label)
+      if (!valid) {
+        assert.equal(await discover(page, requested, { timeout: 200 }), 'lesson-missing', label)
+        await page.evaluate(() => {
+          document.body.insertAdjacentHTML('afterbegin', '<h1 class="CourseMenuTopTitleText">Course</h1>')
+        })
+        assert.equal(await readiness(page, url), 'partial', label)
+      }
+    }
   }
 })
 

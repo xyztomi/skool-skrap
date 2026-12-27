@@ -13,7 +13,7 @@ type Journey = {
 }
 
 function registerJourney(driver?: Journey) {
-  const reason = 'Waiting for selection and media discovery (#30, #31)'
+  const reason = 'Waiting for media discovery and the offline playback journey (#31, #8)'
   test('paste one lesson into an empty library, confirm once and play offline', { timeout: 30000 }, async t => {
     if (!driver && process.env.REQUIRE_LESSON_JOURNEY !== '1') return t.todo(reason)
     assert.ok(driver, reason)

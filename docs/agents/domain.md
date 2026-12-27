@@ -1,6 +1,6 @@
 # Domain docs
 
-The scraper and downloader share a single context. Before exploring the code,
+Before exploring the terminal menu and media tools,
 read the root `GLOSSARY.md` and relevant architecture decision records in `docs/adr/`.
 Skip missing files silently. Let `domain-modeling` create them as terms and decisions
 are settled.

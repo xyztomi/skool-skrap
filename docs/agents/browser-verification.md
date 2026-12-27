@@ -44,7 +44,9 @@ add a minimal HTML file to `v2/fixtures/`. Replace all content and IDs with
 synthetic values. Keep only necessary structure and visibility attributes.
 The shared loader in `v2/browserFixtures.ts` enumerates these layouts.
 Use course `/demo/classroom/abc` and lesson `example` for positive cases.
-Include a negative assertion for a missing lesson. Add narrow denial,
+List the expected lesson IDs in classroom order and any rejected IDs in
+`v2/session.test.ts`. The shared test checks discovery, profile readiness
+and rendered inspection together for each layout, including absent IDs. Add narrow denial,
 redirect and timing cases in `v2/session.test.ts`. Keep a terminal regression
 for failures spanning sign-in and page checks.
 
@@ -58,13 +60,3 @@ fixtures in CI.
 Keep private links, account data, raw HTML and transcripts out of reports.
 A count is evidence of rendered rows only. Verify discovery order and
 completeness separately.
-
-## Legacy Puppeteer
-
-Node.js 18+ runs the original scraper. Check edited scripts with
-`node --check` or `bash -n`. For an authorized manual scrape, verify
-`TARGET_URL` and a root-level `cookie.json`. Running `npm start` or
-`npm run scrape` replaces `stream-links.json` on success. Compare counts
-and titles with the menu and confirm a known video has nonempty streams.
-The separate `bash download-streams.sh` requires jq and yt-dlp and writes
-under `downloads/`.

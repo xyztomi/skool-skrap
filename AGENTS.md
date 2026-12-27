@@ -8,13 +8,9 @@ Trace Chromium discovery through `v2/discovery.ts` and the self-contained serial
 
 For site-facing changes, follow [browser verification](docs/agents/browser-verification.md). Always inspect the live page and its rendered HTML headlessly before editing and verify the same workflow again after the change. Trace the existing workflow before replacing it.
 
-## Historical tools
-
-- **Puppeteer scraper** — `main.js` starts `src/index.js`. Keep browser configuration in `src/puppeteer.js` and paths in `src/config.js`. Trace expansion, navigation, playback and responses in `src/menu.js`, `src/scrapeCourse.js`, `src/playback.js` and `src/streams.js`. See [manual checks](docs/agents/browser-verification.md#legacy-puppeteer).
-
 ## Development and delivery
 
-For work that needs extensive context, delegate focused tasks to subagents with fresh context. Give each the relevant files, constraints and a clear question or deliverable.
+For work that needs extensive context, delegate focused tasks to subagents with fresh context. Assign disjoint files and use [isolated tests](README.md#parallel-tests) for concurrent builds.
 
 Use Node.js 24+ for v2. Follow the surrounding module style, CommonJS for plain JS, two spaces, single quotes, camelCase names, uppercase snake case for configuration constants and no trailing semicolons.
 

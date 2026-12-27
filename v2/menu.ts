@@ -1,5 +1,5 @@
 import { browse, recoveryOptions, preview, type Library } from './selection'
-import type { Target } from './target'
+import { targetUrl, type Target } from './target'
 import { promptTarget } from './promptTarget'
 
 import type { Connection } from './connection'
@@ -62,8 +62,18 @@ const recovery = {
   'login-required': 'Chromium needs sign-in.'
 }
 
-async function downloadFromUrl(connection: Connection, library: Library, profile: string, pending?: Target) {
+async function downloadFromUrl(
+  connection: Connection,
+  library: Library,
+  profile: string,
+  pending?: Target,
+  returnTo?: Target
+) {
   const { select } = await import('@clack/prompts')
+  // A library visit can temporarily cover the URL the learner wants to retry.
+  function discard(current: Target) {
+    return returnTo && targetUrl(returnTo) !== targetUrl(current) ? returnTo : undefined
+  }
   while (true) {
     if (pending) {
       const state = connection.state()
@@ -78,10 +88,10 @@ async function downloadFromUrl(connection: Connection, library: Library, profile
       while (true) {
         if (typeof result === 'object') {
           const action = await preview(library, profile, result)
-          if (action === 'discard') return
+          if (action === 'discard') return discard(pending)
           if (action === 'replace') break
           if (typeof action === 'object') pending = action
-          else if (action !== 'refresh') return pending
+          else if (action !== 'refresh') return returnTo ?? pending
           result = connection.state() === 'connected' ? await verify(connection, pending, 'automatic') : 'saved'
           continue
         }
@@ -101,19 +111,21 @@ async function downloadFromUrl(connection: Connection, library: Library, profile
             ...recoveryOptions(connection.state() === 'connected')
           ]
         })
-        if (next === 'discard') return
+        if (next === 'discard') return discard(pending)
         if (next === 'replace') break
         if (next === 'refresh') {
           result = await verify(connection, pending, 'automatic')
           continue
         }
-        if (next !== 'login' && next !== 'saved') return pending
+        if (next !== 'login' && next !== 'saved') return returnTo ?? pending
         result = await verify(connection, pending, next)
       }
     }
     const target = await promptTarget()
-    if (target) pending = target
-    else if (!pending) return
+    if (target) {
+      pending = target
+      returnTo = undefined
+    } else if (!pending) return
   }
 }
 
@@ -139,7 +151,7 @@ export async function runMenu(profile: string, library: Library, connection: Con
       pending = await downloadFromUrl(connection, library, profile, pending)
     } else if (action === 'My Library') {
       const target = await browse(library, profile)
-      if (target) pending = await downloadFromUrl(connection, library, profile, target)
+      if (target) pending = await downloadFromUrl(connection, library, profile, target, pending)
     } else {
       const next = await select({
         message:

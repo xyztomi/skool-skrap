@@ -217,7 +217,7 @@ export async function readiness(page: Page, target: string) {
     if (result && 'status' in result) return result.status
     return result?.page.links?.length ? 'verified' : 'partial'
   }
-  const state = await page.evaluate(detectPage, { target, classroom })
+  const state = await page.evaluate(detectPage, { target, classroom, verify: true })
   const final = destination(page, target)
   if (final !== 'matched') return final
   if (state === 'login-required') return state
@@ -229,11 +229,13 @@ function detectPage({
   target,
   classroom,
   sample,
+  verify,
   discovery
 }: {
   target: string
   classroom: boolean
   sample?: boolean
+  verify?: boolean
   discovery?: boolean
 }) {
   const requested = new URL(target)
@@ -258,11 +260,54 @@ function detectPage({
     Array.from(document.querySelectorAll('[class*="CourseMenuTopTitleText" i]')).some(
       node => visible(node) && node.textContent?.trim()
     )
-  if (heading && !sample) return 'visible'
-  const rows = '[aria-roledescription="sortable"], [data-rbd-draggable-id], [data-lesson-id]'
+  // A heading can start discovery, but cannot confirm a specific lesson.
+  if (heading && !sample && !(verify && requested.searchParams.has('md'))) return 'visible'
+  const section =
+    '[data-section-id], [data-rbd-draggable-id^="set-"], div:has(> [role=button][aria-roledescription=sortable]:first-child > div > [title])'
+  const rows = '[aria-roledescription="sortable"], [data-rbd-draggable-id], [data-lesson-id], ' + section
   const menu =
     rows +
     ', aside, [class*="CourseMenuWrapper"], :is(nav, [role="navigation"]):is([aria-label="Course lessons" i], [aria-label="Course outline" i])'
+  // A flat outline can also contain unmarked links between visible lesson
+  // rows. Require both boundaries so next/previous navigation stays out.
+  const marked =
+    '[data-lesson-id], [data-rbd-draggable-id^="module-"], [data-rbd-draggable-id^="setModule-"], [aria-roledescription="sortable"]:has(> a)'
+  function hasRow(link: Element, direction: 'previousElementSibling' | 'nextElementSibling') {
+    for (let node = link[direction]; node; node = node[direction]) {
+      if (node.matches(marked) && visible(node)) return true
+    }
+    return false
+  }
+  // Only accept a link if the whole visible row identifies one lesson.
+  function consistent(link: HTMLAnchorElement, id: string) {
+    for (let group = link.closest(section); group; group = group.parentElement?.closest(section) ?? null) {
+      if (
+        group.matches('[aria-expanded=false]') ||
+        Array.from(group.querySelectorAll('[aria-expanded=false]')).some(
+          control => visible(control) && control.closest(section) === group && !control.closest(marked)
+        )
+      )
+        return false
+    }
+    const row = link.closest<HTMLElement>(marked)
+    if (!row) return true
+    if (row.dataset.lessonId && row.dataset.lessonId !== id) return false
+    for (const other of row.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+      if (other === link || !visible(other)) continue
+      const values = new URLSearchParams(other.search).getAll('md')
+      if (!values.length) continue
+      if (
+        other.origin !== requested.origin ||
+        other.username ||
+        other.password ||
+        other.pathname.replace(/\/$/, '') !== requested.pathname ||
+        values.length !== 1 ||
+        values[0] !== id
+      )
+        return false
+    }
+    return true
+  }
   const lessons = new Set<string>()
   for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     if (link.origin !== requested.origin || link.username || link.password || !visible(link)) continue
@@ -270,10 +315,13 @@ function detectPage({
     if (classroom && !sample) {
       const prefix = requested.pathname + '/'
       if (path.startsWith(prefix) && /^[\w-]{1,128}$/.test(path.slice(prefix.length))) return 'visible'
-    } else if (path === requested.pathname && link.closest(menu) && link.textContent.trim()) {
+    } else if (path === requested.pathname && link.textContent.trim()) {
+      if (!link.closest(menu) && !(hasRow(link, 'previousElementSibling') && hasRow(link, 'nextElementSibling')))
+        continue
       const ids = new URLSearchParams(link.search).getAll('md')
       const lesson = requested.searchParams.get('md')
       if (ids.length !== 1 || !/^[\w-]{1,128}$/.test(ids[0])) continue
+      if (!consistent(link, ids[0])) continue
       if (sample) lessons.add(ids[0])
       else if (discovery || !lesson || lesson === ids[0]) return 'visible'
     }

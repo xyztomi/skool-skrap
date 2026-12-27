@@ -6,7 +6,7 @@ fail() {
   exit 1
 }
 
-usage='Use npm run review [-- PR_NUMBER] or npm run review -- --brief [ISSUE_NUMBER]'
+usage='Use npm run review [-- PR_NUMBER] or npm run review -- --brief [ISSUE_NUMBER] or npm run review -- --all'
 brief=false
 if [ "${1-}" = '--brief' ]; then
   brief=true
@@ -15,11 +15,18 @@ fi
 [ "$#" -le 1 ] || fail "$usage"
 if [ "$#" -eq 1 ]; then
   case "$1" in
+    --all) [ "$brief" = false ] || fail "$usage" ;;
     ''|*[!0-9]*) fail "$usage" ;;
   esac
 fi
 changes=$(git status --porcelain)
 [ -z "$changes" ] || fail 'Commit or set aside local changes before reviewing.'
+if [ "${1-}" = '--all' ]; then
+  head=$(git rev-parse HEAD)
+  node .github/review-brief.js --all "$head"
+  echo "Review snapshot: $head"
+  exit 0
+fi
 git fetch origin main
 base=$(git rev-parse origin/main)
 head=$(git rev-parse HEAD)
