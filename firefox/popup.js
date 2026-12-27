@@ -153,7 +153,9 @@ function inspectClassroom() {
         const id = validId(link.pathname.split('/')[3])
         if (id) {
           links.add(id)
-          linkedNodes.push(link.closest(cardSelector) || link)
+          // A CourseCardTitle can sit beside the cover inside the same card.
+          const card = link.closest('[data-course-id], [data-testid="course-card" i], .CourseCard, [class*="CourseCardWrapper" i]')
+          linkedNodes.push(card || link.closest(cardSelector) || link)
         }
       }
     }

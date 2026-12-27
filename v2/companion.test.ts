@@ -268,3 +268,13 @@ test('mixed classrooms estimate only cards outside confirmed links', async t => 
   assert.deepEqual(result.links, ['abc', 'def'])
   assert.equal(result.cards, 1)
 })
+
+test('a linked title and sibling cover represent one course', async t => {
+  const result = await shareClassroom(t, nav + `
+    <div class="CourseCard">
+      <img width="300" height="180">
+      <a class="CourseCardTitle" href="/demo/classroom/abc">First</a>
+    </div>`)
+  assert.deepEqual(result.links, ['abc'])
+  assert.equal(result.cards, undefined)
+})
