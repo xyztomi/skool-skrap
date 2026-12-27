@@ -100,12 +100,14 @@ run((directory, visible, action, options) =>
           const body =
             url === classroom
               ? '<a href="/demo/classroom/abc">Course</a><div class="CourseCard" style="width:200px;height:80px"></div>'
-              : existsSync(join(homedir(), 'changed'))
-                ? '<aside><a href="?md=end">Updated</a><a href="?md=example">Welcome</a></aside>'
-                : classroomLayout('sections.html').replace(
-                    '<div data-rbd-draggable-id="module-7">',
-                    final + '<div data-rbd-draggable-id="module-7">'
-                  )
+              : existsSync(join(homedir(), 'missing'))
+                ? '<aside><a href="?md=new">New</a></aside>'
+                : existsSync(join(homedir(), 'changed'))
+                  ? '<aside><a href="?md=end">Updated</a><a href="?md=example">Welcome</a></aside>'
+                  : classroomLayout('sections.html').replace(
+                      '<div data-rbd-draggable-id="module-7">',
+                      final + '<div data-rbd-draggable-id="module-7">'
+                    )
           const resume = url === classroom ? '' : '<script>history.replaceState({}, "", "?md=example")</script>'
           return route.fulfill({ contentType: 'text/html', body: body + resume + hydration })
         }

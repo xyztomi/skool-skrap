@@ -83,7 +83,10 @@ export async function preview(library: Library, profile: string, page: Discovere
     const selected = [...lessons].filter(id => chosen.has(id))
     const absent = missing.filter(id => chosen.has(id))
     const warnings = [...gaps]
-    if (absent.length) warnings.push(absent.length + ' saved lessons missing from current outline')
+    if (absent.length)
+      warnings.push(
+        absent.length + (absent.length === 1 ? ' saved lesson' : ' saved lessons') + ' missing from current outline'
+      )
     const status = warnings.length
       ? 'Incomplete · ' + warnings.join(', ') + ' · Refresh to retry'
       : 'Discovered lessons only'
@@ -91,6 +94,7 @@ export async function preview(library: Library, profile: string, page: Discovere
     if (review) {
       console.log((lesson ? 'Lesson ready' : 'Review selection') + ' · ' + summary)
       for (const id of selected) console.log(labels.get(id))
+      for (const id of absent) console.log('Missing from outline · ' + id)
       const next = await select({
         message: 'Preview only · No download started',
         options: [back, ...(lesson ? [] : [{ label: 'Edit selection', value: 'edit' }]), refresh, replace, discard]
@@ -110,7 +114,7 @@ export async function preview(library: Library, profile: string, page: Discovere
           value: ids,
           disabled: !ids.length
         })),
-        ...(absent.length ? [{ label: 'Remove missing lessons', value: absent }] : []),
+        ...absent.map(id => ({ label: 'Remove missing lesson · ' + id, value: [id] })),
         ...navigation
       ]
     })

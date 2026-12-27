@@ -319,7 +319,10 @@ export function inspectClassroom(courseOnly = false): { page: DiscoveredPage } |
     for (const tile of document.querySelectorAll<HTMLElement>('[role=button][aria-roledescription=sortable]')) {
       if (!visible(tile) || tile.closest('[aria-hidden=true],nav,header,footer,aside') || tile.querySelector('a[href]'))
         continue
-      const cover = tile.querySelector('img')?.getAttribute('src')
+      const images = Array.from(tile.querySelectorAll('img')).filter(
+        image => visible(image) && !image.closest('[aria-hidden=true]')
+      )
+      const cover = images.length === 1 ? images[0].getAttribute('src') : null
       const title = tile.innerText.trim().split('\n')[0].trim()
       if (!cover || !title) continue
       tiles.add(tile)

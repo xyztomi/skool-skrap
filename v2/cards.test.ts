@@ -34,7 +34,8 @@ test('classroom buttons confirm only visible accessible group courses in rendere
   const data = { props: { pageProps: { currentGroup: group, allCourses } } }
   const body = `<nav>Classroom Community</nav>
     <div style="height:110px;overflow:auto" onscroll="this.append(document.querySelector('template').content)">
-      ${[b, locked, other].map(classroomTile).join('')}
+      ${classroomTile(b).replace('<img', '<img hidden src="' + a.metadata.coverImage + '"><img')}
+      ${[locked, other].map(classroomTile).join('')}
     </div><template>${classroomTile(a)}</template>
     <script id="__NEXT_DATA__" type="application/json">${JSON.stringify(data)}</script>`
   await page.route('**/*', route =>

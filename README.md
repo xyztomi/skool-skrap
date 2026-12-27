@@ -141,6 +141,8 @@ or TypeScript and `ruff format <file>` for Python. Rerun the checks after editin
 
 ## Local delivery checks
 
+Enable the repository pre-push hook with `git config --local core.hooksPath .githooks`.
+
 Run `npm run test:delivery` from the reviewed branch. The pre-push hook uses
 the same command. A clean local checkout can reuse a successful run for 30
 minutes when the Git tree, tool metadata, installed dependencies, compiled

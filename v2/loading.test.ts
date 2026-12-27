@@ -169,3 +169,14 @@ test('a busy expanded section can load its requested lesson on scroll', async t 
   )
   assert.equal(found.lessonTitle, 'Last')
 })
+
+test('an estimated card can scroll a nested classroom panel to confirmed links', async t => {
+  const found = await inspectFixture(
+    t,
+    `<div style="height:50px;overflow:auto" onscroll="this.innerHTML='<a href=/demo/classroom/abc>Basics</a>'">
+       <div data-testid="course-card" style="width:200px;height:100px"></div>
+     </div>`,
+    { community: 'demo' }
+  )
+  assert.deepEqual(found.links, ['abc'])
+})

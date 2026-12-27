@@ -42,6 +42,15 @@ with terminal(command, timeout=25) as app:
     app.step(down + b'\r', b'2 selected')
     review = app.step(b'\r', b'Discard URL')
     assert review.index(b'1. Updated') < review.index(b'2. Welcome')
+    marker = Path.home() / 'missing'
+    marker.touch()
+    app.step(down * 2 + b'\r', b'Checking Chromium')
+    changed = app.step(b'', b'Discard URL')
+    assert b'Remove missing lesson' in changed and b'example' in changed and b'end' in changed
+    app.step(down * 3 + b'\r', b'1 saved lesson missing')
+    marker.unlink()
+    app.step(down * 4 + b'\r', b'1 selected')
+    app.step(b'\r', b'Discard URL')
     app.step(b'\r', b'Exit')
     app.exit(exit_menu)
 
