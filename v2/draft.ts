@@ -6,6 +6,7 @@ export function readOutline(page: DiscoveredPage) {
   let sectionCount = 0
   const items: { label: string; ids: string[] }[] = []
   const gaps = new Set<string>()
+  if (page.outline?.incompleteSection) gaps.add('incomplete section')
   if (page.outline?.loading) gaps.add('loading')
 
   function visit(entries: Entry[], indent: string): string[] {

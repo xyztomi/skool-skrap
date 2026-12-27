@@ -15,7 +15,7 @@ export type DiscoveredPage = {
   lesson: string | null
   courseTitle: string | null
   lessonTitle: string | null
-  outline?: { loading: boolean; entries: Entry[] }
+  outline?: { loading: boolean; incompleteSection?: boolean; entries: Entry[] }
   cards?: number
   links?: string[]
   courseTitles?: Record<string, string>

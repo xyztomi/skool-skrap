@@ -1,4 +1,4 @@
-import { classroomLayout } from './browserFixtures'
+import { classroomLayout, classroomTile } from './browserFixtures'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -87,9 +87,7 @@ run((directory, visible, action, options) =>
           const data = JSON.stringify({ props: { pageProps: { currentGroup, allCourses } } })
           const body =
             url === tiles
-              ? `<div role="button" aria-roledescription="sortable" style="width:200px;height:100px">
-                  <img src="${metadata.coverImage}"><div>${metadata.title}</div><div>2 lessons</div>
-                </div><script id="__NEXT_DATA__" type="application/json">${data}</script>`
+              ? `${classroomTile({ metadata })}<script id="__NEXT_DATA__" type="application/json">${data}</script>`
               : `<script>history.replaceState({}, "", "?md=first")</script>
                 <aside><a href="?md=first">Introduction</a><a href="?md=last">Conclusion</a></aside>`
           return route.fulfill({ contentType: 'text/html', body })

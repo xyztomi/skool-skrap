@@ -12,3 +12,11 @@ export function classroomLayout(name: string) {
   // flat.html is a fragment of bare links. The real page scopes these to its menu.
   return name === 'flat.html' ? '<aside>' + html + '</aside>' : html
 }
+
+export function classroomTile({ metadata }: { metadata: { title: string; coverImage: string } }) {
+  return readFileSync(join(FIXTURES, 'fragments', 'tile.html'), 'utf8')
+    .replace('{{title}}', metadata.title)
+    .replace('{{cover}}', metadata.coverImage)
+}
+
+export const sortableSection = readFileSync(join(FIXTURES, 'fragments', 'section.html'), 'utf8')

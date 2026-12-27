@@ -37,7 +37,7 @@ function reveal({ url, classroom }: { url: string; classroom: boolean }) {
   }
   // A layout can scroll the whole document or a nested, unlabelled menu.
   const anchors = classroom
-    ? 'a[href*="/classroom/"], [data-course-id], [class*="CourseCard" i]'
+    ? 'a[href*="/classroom/"], [data-course-id], [class*="CourseCard" i], [role=button][aria-roledescription=sortable]'
     : [rows, sections, '[aria-roledescription=sortable]', 'a[href*="md="]'].join(', ')
   const containers = new Set<Element>()
   for (const row of document.querySelectorAll(anchors)) {

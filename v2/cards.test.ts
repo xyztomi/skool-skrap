@@ -1,3 +1,4 @@
+import { classroomTile, sortableSection } from './browserFixtures'
 import { readOutline } from './draft'
 import assert from 'node:assert/strict'
 import { chromium } from 'patchright'
@@ -18,11 +19,6 @@ function record(name: string, title: string, hasAccess = 1) {
     metadata: { title, hasAccess, coverImage: '/cover/' + name, desc: 'private detail' }
   }
 }
-function tile(course: ReturnType<typeof record>) {
-  return `<div role="button" aria-roledescription="sortable" style="width:200px;height:100px">
-    <img src="${course.metadata.coverImage}" style="width:180px;height:72px"><div>${course.metadata.title}</div>
-  </div>`
-}
 
 test('classroom buttons confirm only visible accessible group courses in rendered order', async t => {
   const browser = await chromium.launch()
@@ -36,7 +32,9 @@ test('classroom buttons confirm only visible accessible group courses in rendere
   const allCourses = [a, locked, other, hidden, b]
   const data = { props: { pageProps: { currentGroup: group, allCourses } } }
   const body = `<nav>Classroom Community</nav>
-    ${[b, locked, other, a].map(tile).join('')}
+    <div style="height:110px;overflow:auto" onscroll="this.append(document.querySelector('template').content)">
+      ${[b, locked, other].map(classroomTile).join('')}
+    </div><template>${classroomTile(a)}</template>
     <script id="__NEXT_DATA__" type="application/json">${JSON.stringify(data)}</script>`
   await page.route('**/*', route =>
     route.request().isNavigationRequest() ? route.fulfill({ contentType: 'text/html', body }) : route.abort()
@@ -68,9 +66,7 @@ test('a matching sortable section uses its authorized lesson rows without toggli
     route.fulfill({
       contentType: 'text/html',
       body: `
-  <div><div role="button" aria-roledescription="sortable" aria-disabled="true" onclick="console.log('toggle')">
-    <div><div title="Section">Section</div></div><div><div><svg></svg></div></div>
-  </div><div></div></div>
+  ${sortableSection}
   <script type="application/json" id="__NEXT_DATA__">${JSON.stringify({ props: { pageProps: props } })}</script>`
     })
   )
@@ -80,6 +76,13 @@ test('a matching sortable section uses its authorized lesson rows without toggli
   assert.ok(typeof found === 'object')
   assert.deepEqual([...readOutline(found).lessons], [row.id, second.id])
   assert.equal(toggled, false)
+  await page.locator('#rows').evaluate((rows, id) => {
+    rows.innerHTML = '<a href="?md=' + id + '">Example</a>'
+  }, row.id)
+  const truncated = await discover(page, scope)
+  assert.ok(typeof truncated === 'object')
+  assert.deepEqual([...readOutline(truncated).lessons], [row.id])
+  assert.ok(readOutline(truncated).gaps.has('incomplete section'))
   second.metadata = { ...row.metadata, hasAccess: 0 }
   await page.reload()
   const partial = await discover(page, scope)

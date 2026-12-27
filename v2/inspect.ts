@@ -233,7 +233,6 @@ export function inspectClassroom(courseOnly = false): { page: DiscoveredPage } |
       for (const [node, entry] of sections) {
         const set = sets[index++]
         if (
-          entry.children.length ||
           !node?.querySelector(':scope > ' + sortableHeader) ||
           !entry.title ||
           !accessible(set?.course, 'set', root.id) ||
@@ -241,11 +240,21 @@ export function inspectClassroom(courseOnly = false): { page: DiscoveredPage } |
           !Array.isArray(set.children)
         )
           continue
+        // Preserve rendered order when a section is partially populated.
+        // A missing row in either source means we cannot claim completeness.
+        if (entry.children.length) {
+          if (
+            entry.children.length !== set.children.length ||
+            set.children.some((child, i) => child?.course?.id !== entry.children[i].id)
+          )
+            outline.incompleteSection = true
+          continue
+        }
         entry.id = set.course.id
         for (const child of set.children) {
           const unit = child?.course
           if (!accessible(unit, 'module', root.id) || typeof unit.metadata?.title !== 'string') {
-            entry.collapsed = true
+            outline.incompleteSection = true
             continue
           }
           entry.children.push({ id: unit.id, title: displayTitle(unit.metadata.title, 180), selected: false })
