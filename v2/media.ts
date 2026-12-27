@@ -71,10 +71,11 @@ async function prepareVideo(stage: string, signal: AbortSignal) {
   return ffmpeg(['-xerror', '-i', 'ready.mp4', ...tracks, '-abort_on', 'empty_output_stream', '-f', 'null', '-'])
 }
 
-function transfer(stage: string, source: string, signal: AbortSignal) {
-  // Disable URL handoffs by pointing yt-dlp at the empty staging directory.
+function transfer(stage: string, source: string, signal: AbortSignal, publicSkoolReferrer: boolean) {
+  // Disable URL handoffs by pointing yt-dlp at a staging directory without media tools.
   const args = [
     '--ignore-config',
+    ...(publicSkoolReferrer ? ['--config-locations', 'referrer.conf'] : []),
     '--no-playlist',
     '--playlist-items',
     '1',
@@ -126,7 +127,7 @@ async function main() {
   return 'Transfer failed. Check the source and try again.'
 }
 
-export async function saveVideo(directory: string, source: string, signal: AbortSignal) {
+export async function saveVideo(directory: string, source: string, signal: AbortSignal, publicSkoolReferrer = false) {
   const url = videoUrl(source)
   if (!url) return 'restricted'
   const target = join(directory, 'video.mp4')
@@ -145,7 +146,11 @@ export async function saveVideo(directory: string, source: string, signal: Abort
     rmSync(linked)
     rmSync(probe)
 
-    const result = await transfer(stage, url.href, signal)
+    // Keep even the public origin out of argv. The signed source still travels only on stdin.
+    const config = join(stage, 'referrer.conf')
+    if (publicSkoolReferrer) writeFileSync(config, '--referer https://www.skool.com/\n', { flag: 'wx', mode: 0o600 })
+    const result = await transfer(stage, url.href, signal, publicSkoolReferrer)
+    if (publicSkoolReferrer) rmSync(config)
     if (result !== 'ok') return result === 'failed' ? 'transfer-failed' : result
     const prepared = await prepareVideo(stage, signal)
     if (signal.aborted) return 'cancelled'

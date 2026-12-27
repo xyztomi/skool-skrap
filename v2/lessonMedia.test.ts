@@ -269,9 +269,10 @@ test('a permitted browser playlist can still refuse a separate download without 
   let visits = 0
   const { home, profile, save } = await fixture(t, () => {
     visits++
+    const policy = visits === 1 ? 'no-referrer' : 'unsafe-url'
     return `<main data-lesson-id="example">
       <video preload="none" src="${url}?token=private"></video>
-      <script>fetch('${url}?token=private',{mode:'no-cors'})</script>
+      <script>fetch('${url}?token=private',{mode:'no-cors',referrerPolicy:'${policy}'})</script>
     </main>`
   })
   assert.equal(await save(), 'download-denied')
@@ -281,4 +282,28 @@ test('a permitted browser playlist can still refuse a separate download without 
   assert.equal(credentials, false)
   assert.equal(profile.state(), 'connected')
   assert.equal(existsSync(join(home, 'video.mp4')), false)
+})
+
+test('preserve the public Skool referrer only when present on the matched lesson request', async t => {
+  const { server, url } = await serveMedia(generateHls(), 'stream.m3u8')
+  t.after(() => server.close())
+  const observed: boolean[] = []
+  let privateHeaders = false
+  server.on('request', request => {
+    observed.push(request.headers.referer === 'https://www.skool.com/')
+    privateHeaders ||= Boolean(request.headers.authorization || request.headers.cookie)
+  })
+  const { save } = await fixture(
+    t,
+    () => `
+    <main data-lesson-id="example"><video preload="none" src="${url}?token=private"></video></main>
+    <script>
+      fetch('${url}?token=private',{mode:'no-cors',referrerPolicy:'origin'})
+      fetch('/other.m3u8',{referrerPolicy:'no-referrer'})
+    </script>`
+  )
+  assert.equal(await save(), 'saved')
+  assert.ok(observed.length > 1)
+  assert.ok(observed.every(Boolean))
+  assert.equal(privateHeaders, false)
 })

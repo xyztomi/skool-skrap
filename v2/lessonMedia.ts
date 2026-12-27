@@ -42,7 +42,7 @@ type Failure =
   | 'expired'
   | 'login-required'
   | 'access-denied'
-export type MediaLookup = { lesson: string; result?: Failure | { source: string } }
+export type MediaLookup = { lesson: string; result?: Failure | { source: string; publicSkoolReferrer: boolean } }
 
 // Serialized into Chromium. Require an explicit lesson owner for generic
 // players. Skool replaces the thumbnail within its existing parent.
@@ -162,7 +162,11 @@ export async function observeLesson(page: Page, lesson: string) {
           if (status === 401) return 'login-required'
           if (status === 403) return 'access-denied'
           if (status === 410) return 'expired'
-          if (status >= 200 && status < 300) return { source }
+          if (status >= 200 && status < 300) {
+            // Only preserve the public origin. Never copy a lesson path or session headers.
+            const publicSkoolReferrer = requests.get(source)?.headers().referer === 'https://www.skool.com/'
+            return { source, publicSkoolReferrer }
+          }
         }
         await delay(100)
       }

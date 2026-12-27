@@ -154,7 +154,9 @@ export function connection(profile: string, launch = withProfile, report?: (line
           if (typeof result === 'string') return result
           if (active.aborted || revoked()) return 'cancelled'
           const outcome =
-            typeof media.result === 'object' ? await saveVideo(destination, media.result.source, active) : media.result
+            typeof media.result === 'object'
+              ? await saveVideo(destination, media.result.source, active, media.result.publicSkoolReferrer)
+              : media.result
           if (outcome !== 'expired') return outcome ?? 'lookup-timeout'
         }
         return 'expired'
