@@ -28,8 +28,22 @@ async function fixture(t: TestContext, content: () => string) {
     assert.equal(directory, join(home, '.skool-skrap', 'chromium', 'demo'))
     assert.equal(visible, false)
     const page = await browser.newPage()
-    await page.route('**/*', route =>
-      route.request().isNavigationRequest()
+    let count = 0
+    let release: () => void = () => {}
+    const denied = new Promise<void>(resolve => {
+      release = resolve
+    })
+    await page.route('**/*', async route => {
+      if (route.request().url().endsWith('/overlap.m3u8')) {
+        if (++count === 1) {
+          await denied
+          return route.fulfill({ status: 200, body: '#EXTM3U' })
+        }
+        await route.fulfill({ status: 403 })
+        release()
+        return
+      }
+      return route.request().isNavigationRequest()
         ? route.fulfill({
             contentType: 'text/html',
             body: '<aside><a data-lesson-id="example" href="?md=example">Lesson</a></aside>' + content()
@@ -43,7 +57,7 @@ async function fixture(t: TestContext, content: () => string) {
             contentType: 'application/vnd.apple.mpegurl',
             body: '#EXTM3U'
           })
-    )
+    })
     try {
       return await run(page)
     } finally {
@@ -113,7 +127,7 @@ test('initialize only the visible attachment and honor the matching player denia
   const { save } = await fixture(
     t,
     () => `
-    <button class="skool-mux-attachment" onclick="initialize()">Video</button>
+    <article><button class="skool-mux-attachment" onclick="initialize()">Video</button></article>
     <script>
       function initialize(){
         document.querySelector('button').outerHTML = '<mux-player playback-id="lesson123" custom-domain="example.org">Lesson</mux-player>'
@@ -129,7 +143,7 @@ test('ignore stale preloads from before player initialization and never play the
   const { save } = await fixture(
     t,
     () => `
-    <button class="skool-mux-attachment" onclick="initialize()">Video</button>
+    <article><button class="skool-mux-attachment" onclick="initialize()">Video</button></article>
     <script>
       fetch('https://stream.mux.com/lesson123.m3u8?old',{mode:'no-cors'})
       function initialize(){
@@ -196,4 +210,48 @@ test('download the DASH manifest and ignore individual MP4 fragments', async t =
   )
   assert.equal(await save(), 'saved')
   await verifyOffline(server, join(home, 'video.mp4'))
+})
+
+test('a late response cannot overwrite a newer refusal for the same playlist', async t => {
+  const { save } = await fixture(
+    t,
+    () => `
+    <main data-lesson-id="example"><video preload="none" src="/overlap.m3u8"></video></main>
+    <script>fetch('/overlap.m3u8',{cache:'no-store'});fetch('/overlap.m3u8',{cache:'no-store'})</script>`
+  )
+  assert.equal(await save(), 'access-denied')
+})
+
+test('reject a Mux player outside the initialized lesson container', async t => {
+  const { save } = await fixture(
+    t,
+    () => `
+    <article><button class="skool-mux-attachment" onclick="initialize()">Video</button></article>
+    <script>
+      function initialize(){
+        document.querySelector('button').remove()
+        document.body.insertAdjacentHTML('beforeend','<mux-player playback-id="other">Other</mux-player>')
+        fetch('https://stream.mux.com/other.m3u8?denied',{mode:'no-cors'})
+      }
+    </script>`
+  )
+  assert.equal(await save(), 'ambiguous')
+})
+
+test('suppress native autoplay inside a closed player shadow root', async t => {
+  const { save } = await fixture(
+    t,
+    () => `
+    <main data-lesson-id="example"><mux-player playback-id="lesson123">Lesson</mux-player></main>
+    <script>
+      const root=document.querySelector("mux-player").attachShadow({mode:"closed"})
+      const video=document.createElement('video')
+      video.autoplay=true
+      root.append(video)
+      setTimeout(()=>{
+        if(!video.autoplay && video.paused) fetch('https://stream.mux.com/lesson123.m3u8?denied',{mode:'no-cors'})
+      },100)
+    </script>`
+  )
+  assert.equal(await save(), 'access-denied')
 })

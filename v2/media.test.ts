@@ -216,7 +216,9 @@ test('only explicit expiry permits rediscovery after a refused transfer', async 
   const { signal } = new AbortController()
   assert.equal(await saveVideo(directory, url, signal), 'expired')
   status = 403
-  assert.equal(await saveVideo(directory, url, signal), 'restricted')
+  assert.equal(await saveVideo(directory, url, signal), 'access-denied')
+  status = 401
+  assert.equal(await saveVideo(directory, url, signal), 'login-required')
   assert.deepEqual(readdirSync(directory), [])
 })
 
