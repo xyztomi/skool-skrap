@@ -130,7 +130,11 @@ run((directory, visible, action, options) =>
             body: '<script>history.replaceState(null, "", "?md=other")</script><h1 class="CourseMenuTopTitleText">Course</h1>'
           })
         if (url.startsWith('https://stream.fixture.invalid/'))
-          return route.fulfill({ contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U' })
+          return route.fulfill({
+            status: process.env.FIXTURE_LESSON === 'lookup-failed' && url.includes('privatePlayback') ? 500 : 200,
+            contentType: 'application/vnd.apple.mpegurl',
+            body: '#EXTM3U'
+          })
         if (url === lesson + 'privateVideo') {
           if ((await route.request().headerValue('cookie')) !== 'fixture=yes') return route.fulfill({ status: 401 })
           const outline = classroomLayout('sortable-flat.html').replace('?md=example', '?md=privateVideo')

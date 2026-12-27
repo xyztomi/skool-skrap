@@ -69,6 +69,7 @@ const downloadRecovery = {
   'player-denied': 'The browser player received HTTP 403. Check video access with the course owner.',
   cancelled: 'Download cancelled.',
   'no-video': 'This lesson has no video.',
+  'lookup-failed': 'Media lookup failed. The video provider returned an error. Try again later.',
   'lookup-timeout': 'No matching media request was confirmed. Refresh the lesson.',
   ambiguous: 'Multiple players or sources matched. Check the lesson.',
   unsupported: 'The player uses an unsupported format. Ask the owner for an MP4 copy.',

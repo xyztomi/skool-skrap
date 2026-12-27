@@ -45,6 +45,7 @@ with terminal(command, timeout=35, read_size=32) as app:
         messages = {
             'download-denied': b'HTTP 403',
             'transfer-failed': b'Transfer failed',
+            'lookup-failed': b'Media lookup failed',
             'missing-source': b'No matching media request',
             'wrong-id': b'different page',
             'access-denied': b'Check your course access',

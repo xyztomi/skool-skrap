@@ -46,6 +46,7 @@ type Failure =
   | 'restricted'
   | 'no-video'
   | 'lookup-timeout'
+  | 'lookup-failed'
   | 'expired'
   | 'player-auth-required'
   | 'player-denied'
@@ -168,11 +169,10 @@ export function observeLesson(page: Page, lesson: string) {
           if (status === 401) return 'player-auth-required'
           if (status === 403) return 'player-denied'
           if (status === 410) return 'expired'
-          if (status >= 200 && status < 300) {
-            // Only preserve the public origin. Never copy a lesson path or session headers.
-            const publicSkoolReferrer = requests.get(source)?.headers().referer === 'https://www.skool.com/'
-            return { source, publicSkoolReferrer }
-          }
+          if (status < 200 || status >= 300) return 'lookup-failed'
+          // Only preserve the public origin. Never copy a lesson path or session headers.
+          const publicSkoolReferrer = requests.get(source)?.headers().referer === 'https://www.skool.com/'
+          return { source, publicSkoolReferrer }
         }
         await delay(100)
       }

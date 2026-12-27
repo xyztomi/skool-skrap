@@ -12,6 +12,7 @@ const failures = [
   'download-denied',
   'transfer-failed',
   'missing-source',
+  'lookup-failed',
   'wrong-id',
   'access-denied',
   'no-video',
