@@ -4,15 +4,21 @@ import { chromium } from 'patchright'
 import { discover } from './discovery'
 import { readOutline } from './draft'
 
-async function outline(t: TestContext, body: string) {
+import { targetUrl, type Target } from './target'
+
+async function inspectFixture(t: TestContext, body: string, target: Target) {
   const browser = await chromium.launch()
   t.after(() => browser.close())
   const page = await browser.newPage()
   await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body }))
-  await page.goto('https://www.skool.com/demo/classroom/abc')
-  const found = await discover(page, { community: 'demo', course: 'abc' })
+  await page.goto(targetUrl(target))
+  const found = await discover(page, target)
   assert.ok(typeof found === 'object')
-  return readOutline(found)
+  return found
+}
+
+async function outline(t: TestContext, body: string) {
+  return readOutline(await inspectFixture(t, body, { community: 'demo', course: 'abc' }))
 }
 
 test('a busy accordion finishes loading before the next section opens', async t => {
@@ -75,14 +81,23 @@ test('a section that loses lessons while scrolling signals incomplete discovery'
 })
 
 test('a classroom that loses confirmed courses while scrolling signals incomplete discovery', async t => {
-  const browser = await chromium.launch()
-  t.after(() => browser.close())
-  const page = await browser.newPage()
-  const body = virtualMenu('classroom')
-  await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body }))
-  await page.goto('https://www.skool.com/demo/classroom')
-  const found = await discover(page, { community: 'demo' })
-  assert.ok(typeof found === 'object')
+  const found = await inspectFixture(t, virtualMenu('classroom'), { community: 'demo' })
   assert.deepEqual(found.links, ['middle', 'last'])
   assert.equal(found.estimated, true)
+})
+
+test('a scrolling section menu loads plain links without a sidebar landmark', async t => {
+  const result = await outline(
+    t,
+    `<!doctype html>
+    <h1 class="CourseMenuTopTitleText">Course</h1>
+    <div style="overflow:auto;height:50px">
+      <div data-section-id="unit" style="height:100px"><a href="?md=example">First</a></div>
+    </div>
+    <script>
+      document.querySelector('div').onscroll = () => document.querySelector('[data-section-id]')
+        .insertAdjacentHTML('beforeend','<a href="?md=last">Last</a>')
+    </script>`
+  )
+  assert.deepEqual([...result.lessons], ['example', 'last'])
 })

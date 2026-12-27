@@ -20,7 +20,7 @@ Include a negative assertion for a missing lesson. Add narrow denial,
 redirect and timing cases in `v2/session.test.ts`. Keep a terminal regression
 for failures spanning sign-in and page checks.
 
-Run `npm run test:focus -- .build/session.test.js .build/tui.test.js`.
+Run `npm run test:focus -- .build/session.test.js .build/loading.test.js .build/tui.test.js`.
 Exercise changed layouts in isolated Patchright Chromium. When the existing
 fixture lacks the failing structure, ask for the **Diagnostic** lines from
 `npm run tui -- --diagnostic`. Ask for the observable difference if needed.
