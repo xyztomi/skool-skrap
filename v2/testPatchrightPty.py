@@ -5,7 +5,7 @@ from pathlib import Path
 from terminalPty import terminal
 
 command = [sys.argv[1], '.build/testBrowser.js']
-url = b'https://www.skool.com/demo/classroom/course?md=privateLesson'
+url = b'https://www.skool.com/demo/classroom/abc?md=privateLesson'
 down = b'\x1b[B'
 exit_menu = b'\x1b[A\r'
 
@@ -42,12 +42,16 @@ with terminal(command, timeout=25) as app:
     app.step(b'\x1b', b'Exit')
     app.exit(exit_menu)
 
-with terminal(command, timeout=25) as app:
+with terminal([*command, '--diagnostic'], timeout=25) as app:
     app.step(b'', b'Chromium disconnected')
     app.step(b'\r', b'Paste')
     app.paste(url, b'Check saved profile', closes_prompt=True)
     app.step(b'\r', b'Lesson ready')
     assert b'Continue' not in app.output
+    assert b'Browser launched' in app.output and b'Target matched' in app.output
+    assert b'Course heading absent' in app.output and b'Lesson rows 8' in app.output
+    for value in [b'Sample course', b'Lesson 6', b'privateLesson', b'www.skool.com', b'fixture=yes']:
+        assert value not in app.output
     app.step(b'\r', b'Exit')
     app.exit(exit_menu)
     assert b'privateLesson' not in app.output
@@ -57,6 +61,7 @@ with terminal(command, timeout=25) as app:
     app.step(b'\r', b'Paste')
     app.paste(url, b'Lesson ready', closes_prompt=True)
     assert b'Continue' not in app.output and b'privateLesson' not in app.output
+    assert b'Lesson rows' not in app.output
     app.step(b'\r', b'Exit')
     app.step(b'\r', b'Checking Chromium')
     app.step(b'\x1b', b'Check cancelled')

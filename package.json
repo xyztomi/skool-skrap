@@ -13,7 +13,7 @@
     "media": "npm run build --silent && node .build/media.js",
     "test:share": "npm run build --silent && node --test .build/share.test.js",
     "test:companion": "npm run build --silent && node --test .build/companion.test.js",
-    "build": "tsc -p v2",
+    "build": "tsc -p v2 && node .github/clean-build.js",
     "test:focus": "npm run build --silent && node --test",
     "share": "npm run build --silent && node .build/share.js",
     "session": "npm run build --silent && node .build/cli.js",

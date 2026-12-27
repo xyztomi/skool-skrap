@@ -5,7 +5,7 @@ import { chromium } from 'patchright'
 import { checkCourse, openLogin, ProfileError, profilePath, withProfile } from './session'
 import { parseTarget, type Target } from './target'
 
-export function connection(profile: string, launch = withProfile) {
+export function connection(profile: string, launch = withProfile, report?: (line: string) => void) {
   const root = join(homedir(), '.skool-skrap')
   const directory = profilePath(join(root, 'chromium'), profile)
   const grant = join(root, 'chromium-' + profile)
@@ -57,6 +57,7 @@ export function connection(profile: string, launch = withProfile) {
           directory,
           true,
           async page => {
+            report?.('Browser launched for sign-in')
             const status = await openLogin(page)
             if (status !== 'loaded') return status
             return !signal.aborted && (await authorizationStep())
@@ -67,7 +68,20 @@ export function connection(profile: string, launch = withProfile) {
         if (completed !== true) return completed
       }
       if (cancelled()) return 'cancelled'
-      const result = await launch(directory, false, page => checkCourse(page, url), { signal })
+      const result = await launch(
+        directory,
+        false,
+        async page => {
+          report?.('Browser launched for headless check')
+          const status = await checkCourse(page, url, undefined, report)
+          if (report) {
+            const session = original ? 'Automatic' : authorizationStep === 'saved' ? 'Saved' : 'Interactive'
+            report(session + ' profile check · ' + status)
+          }
+          return status
+        },
+        { signal }
+      )
       if (cancelled()) return 'cancelled'
       if (result === 'login-required' && original && !disconnect()) return 'grant-error'
       if (result === 'course-visible' || result === 'classroom-visible') {

@@ -1,5 +1,6 @@
+import { classroomLayout, layouts } from './browserFixtures'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -99,13 +100,17 @@ test('a lesson check keeps its exact identity and rejects a different lesson', a
 test('recognize matching sidebar lessons without the legacy title', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'sortable-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
-  const body = await readFile('v2/fixtures/firefox-flat.html', 'utf8')
+  assert.ok(layouts.includes('firefox-flat.html'))
+  let body = ''
   await withProfile(directory, false, async page => {
     const course = 'https://www.skool.com/demo/classroom/abc'
     await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body }))
-    assert.equal(await checkCourse(page, course + '?md=example', 1500), 'course-visible')
-    assert.equal(await checkCourse(page, course, 1500), 'course-visible')
-    assert.equal(await checkCourse(page, course + '?md=absent', 350), 'unverified')
+    for (const name of layouts) {
+      body = classroomLayout(name)
+      assert.equal(await checkCourse(page, course + '?md=example', 1500), 'course-visible', name)
+      assert.equal(await checkCourse(page, course, 1500), 'course-visible', name)
+      assert.equal(await checkCourse(page, course + '?md=absent', 350), 'unverified', name)
+    }
     await page.route('**/*', route =>
       route.fulfill({
         contentType: 'text/html',
@@ -114,7 +119,14 @@ test('recognize matching sidebar lessons without the legacy title', async t => {
           '<a href="/demo/classroom/other?md=example">Wrong course</a></aside><a href="?md=example">Outside menu</a>'
       })
     )
-    assert.equal(await checkCourse(page, course + '?md=example', 350), 'unverified')
+    const lines: string[] = []
+    assert.equal(await checkCourse(page, course + '?md=example', 350, line => lines.push(line)), 'unverified')
+    assert.deepEqual(lines, [
+      'Target matched on initial load',
+      'Course heading absent',
+      'Sidebar detected',
+      'Lesson rows 0'
+    ])
   })
 })
 
