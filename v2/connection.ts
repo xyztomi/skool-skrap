@@ -4,7 +4,7 @@ import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { chromium } from 'patchright'
-import { checkCourse, openLogin, ProfileError, profilePath, readiness, withProfile } from './session'
+import { checkCourse, openLogin, ProfileError, profilePath, readiness, trackDocument, withProfile } from './session'
 import { parseTarget, targetUrl, type Target } from './target'
 
 export function connection(profile: string, launch = withProfile, report?: (line: string) => void) {
@@ -74,12 +74,15 @@ export function connection(profile: string, launch = withProfile, report?: (line
         false,
         async page => {
           report?.('Browser launched for headless check')
+          const invalidated = trackDocument(page, url)
           const status = await checkCourse(page, url, undefined, report, true)
           if (cancelled()) return 'cancelled' as const
           if (status !== 'course-visible' && status !== 'classroom-visible') return status
-          const found = await discover(page, target)
+          const found = await discover(page, target, { invalidated })
           if (typeof found !== 'object') return found
-          const evidence = await readiness(page, url)
+          const evidence = await readiness(page, url).catch(() => 'unverified' as const)
+          const failure = invalidated()
+          if (failure) return failure
           if (evidence !== 'verified' && evidence !== 'partial') return evidence
           return { found, evidence }
         },

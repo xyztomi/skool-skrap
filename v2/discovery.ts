@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { Page } from 'patchright'
 import type { SharedPage } from './library'
 import { readOutline } from './draft'
-import { destination } from './session'
+import { destination, type trackDocument } from './session'
 import { targetUrl, type Target } from './target'
 
 const inspect: (mode: string) => { page?: SharedPage; status?: string } | null = require('../firefox/popup.js')
@@ -43,7 +43,8 @@ function reveal({ url, classroom }: { url: string; classroom: boolean }) {
       scrolled = true
     }
   }
-  if (classroom && document.scrollingElement) {
+  const flat = document.querySelector('[aria-roledescription=sortable] a[href*="md="]')
+  if ((classroom || flat) && document.scrollingElement) {
     const root = document.scrollingElement
     if (root.scrollHeight > root.clientHeight + root.scrollTop + 1) {
       root.scrollTop = root.scrollHeight
@@ -54,14 +55,24 @@ function reveal({ url, classroom }: { url: string; classroom: boolean }) {
   return scrolled || (classroom && Array.from(document.querySelectorAll(busy)).some(visible))
 }
 
-export async function discover(page: Pick<Page, 'evaluate' | 'url' | 'isClosed'>, target: Target, timeout = 5000) {
+export async function discover(
+  page: Pick<Page, 'evaluate' | 'url' | 'isClosed'>,
+  target: Target,
+  { timeout = 5000, invalidated }: { timeout?: number; invalidated?: ReturnType<typeof trackDocument> } = {}
+) {
   const url = targetUrl(target)
+  const failure =
+    invalidated ??
+    (() => {
+      const current = destination(page, url)
+      if (current !== 'matched') return current
+    })
   const deadline = Date.now() + timeout
   let previous = ''
   let changed = Date.now()
   while (true) {
-    const initial = destination(page, url)
-    if (initial !== 'matched') return initial
+    const initial = failure()
+    if (initial) return initial
     let loading: boolean
     let result: ReturnType<typeof inspect>
     try {
@@ -70,11 +81,10 @@ export async function discover(page: Pick<Page, 'evaluate' | 'url' | 'isClosed'>
     } catch (error) {
       if (page.isClosed()) throw error
       // A full navigation can destroy the execution context between samples.
-      const current = destination(page, url)
-      return current === 'matched' ? 'unverified' : current
+      return failure() ?? 'unverified'
     }
-    const final = destination(page, url)
-    if (final !== 'matched') return final
+    const final = failure()
+    if (final) return final
     if (result?.status === 'login-required') return 'login-required'
     const found = result?.page
     if (

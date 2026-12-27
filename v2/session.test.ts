@@ -200,7 +200,10 @@ test('a course heading and a next link outside the menu cannot confirm a lesson'
       })
     )
     assert.equal(await checkCourse(page, url), 'course-visible')
-    assert.equal(await discover(page, { community: 'demo', course: 'abc', lesson: 'example' }, 650), 'unverified')
+    assert.equal(
+      await discover(page, { community: 'demo', course: 'abc', lesson: 'example' }, { timeout: 650 }),
+      'unverified'
+    )
   })
 })
 
@@ -256,7 +259,52 @@ for (const engine of [chromium, firefox]) {
       assert.ok(typeof found === 'object', name)
       assert.deepEqual(ids(found.outline?.entries ?? []).filter(Boolean), orderedLessons[name], name)
       await page.goto('https://www.skool.com/demo/classroom/abc?md=absent')
-      assert.equal(await discover(page, { ...target, lesson: 'absent' }, 200), 'lesson-missing', name)
+      assert.equal(await discover(page, { ...target, lesson: 'absent' }, { timeout: 200 }), 'lesson-missing', name)
     }
   })
 }
+
+test('flat sortable menus load later lessons on document scroll', async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.route('**/*', route =>
+    route.fulfill({
+      contentType: 'text/html',
+      body:
+        '<!doctype html>' +
+        classroomLayout('firefox-flat.html') +
+        `
+    <div style="height:2500px"></div>
+    <script>
+      window.onscroll = () => {
+        document.querySelector('.menu').insertAdjacentHTML('beforeend',
+          '<div aria-roledescription="sortable"><a href="?md=last">Last</a></div>')
+      }
+    </script>`
+    })
+  )
+  await page.goto('https://www.skool.com/demo/classroom/abc')
+  const found = await discover(page, { community: 'demo', course: 'abc' })
+  assert.ok(typeof found === 'object')
+  assert.deepEqual(ids(found.outline?.entries ?? []), [...orderedLessons['firefox-flat.html'], 'last'])
+})
+
+test('classroom cover tiles without explicit cards give estimates only', async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.route('**/*', route =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<nav>Classroom Community</nav><div style="width:200px;height:90px;background-image:url(data:,cover)"></div>'
+    })
+  )
+  const url = 'https://www.skool.com/demo/classroom'
+  assert.equal(await checkCourse(page, url, 700, undefined, true), 'classroom-visible')
+  const found = await discover(page, { community: 'demo' })
+  assert.ok(typeof found === 'object')
+  assert.equal(found.cards, 1)
+  assert.equal(found.estimated, true)
+  assert.equal(found.links, undefined)
+})

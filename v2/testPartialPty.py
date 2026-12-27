@@ -25,3 +25,11 @@ for target in (base, base + b'/empty', base + b'/empty?md=late'):
             assert b'Incomplete' in result
             assert b'Chromium disconnected' in app.step(b'\x1b', b'Exit')
         app.exit(exit_menu)
+
+with terminal(command, timeout=20) as app:
+    app.step(b'', b'Chromium connected')
+    app.step(b'\r', b'Paste')
+    app.paste(base + b'/reload', b'Discard URL', closes_prompt=True)
+    assert b'Check your course access' in app.output and b'Stale' not in app.output
+    app.step(b'\x1b', b'Exit')
+    app.exit(exit_menu)

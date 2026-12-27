@@ -13,6 +13,7 @@ run((directory, visible, action, options) =>
     directory,
     visible,
     async page => {
+      let reload = false
       await page.route('**/*', async route => {
         const url = route.request().url()
         if (url === 'https://www.skool.com/login' && visible) {
@@ -20,6 +21,19 @@ run((directory, visible, action, options) =>
           return route.fulfill({
             headers: { 'Set-Cookie': `fixture=${value}; Max-Age=600; Secure; HttpOnly; Path=/` },
             body: 'Signed in'
+          })
+        }
+        if (url.endsWith('/classroom/reload')) {
+          if (reload)
+            return route.fulfill({
+              status: 403,
+              contentType: 'text/html',
+              body: '<aside><a href="?md=stale">Stale</a></aside>'
+            })
+          reload = true
+          return route.fulfill({
+            contentType: 'text/html',
+            body: '<aside><a href="?md=stale">Stale</a></aside><script>setTimeout(()=>location.reload(),200)</script>'
           })
         }
         if (url.startsWith('https://www.skool.com/partial/classroom')) {

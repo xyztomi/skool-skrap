@@ -96,6 +96,27 @@ async function navigate(
   return 'loaded'
 }
 
+// The task owns this page until its context closes. A second main-frame
+// navigation invalidates even an identical URL and identical outline.
+export function trackDocument(page: Page, target: string) {
+  let commits = 0
+  let denial: 'access-denied' | 'login-required' | undefined
+  page.on('framenavigated', frame => {
+    if (frame === page.mainFrame()) commits++
+  })
+  page.on('response', response => {
+    if (!response.request().isNavigationRequest() || response.frame() !== page.mainFrame()) return
+    if (response.status() === 403) denial = 'access-denied'
+    if (response.status() === 401) denial = 'login-required'
+  })
+  return () => {
+    if (denial) return denial
+    const current = destination(page, target)
+    if (current !== 'matched') return current
+    if (commits > 1) return 'redirected' as const
+  }
+}
+
 export async function openLogin(page: Page) {
   return navigate(page, 'https://www.skool.com/login')
 }
@@ -194,6 +215,9 @@ function detectPage({
   // These are inspection candidates only. The task still needs to find
   // the requested outline row before returning a lesson.
   if (discovery) {
+    // The inspector can also estimate plain image and background tiles
+    // once the classroom navigation is present.
+    if (classroom && document.body.textContent.includes('Classroom')) return 'candidate'
     const candidates = classroom
       ? '[data-course-id], [class*="CourseCard" i], [data-testid*="course-card" i]'
       : '[data-section-id], [data-lesson-id], [data-rbd-draggable-id], [aria-roledescription="sortable"]'
