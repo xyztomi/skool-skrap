@@ -30,16 +30,24 @@ Disconnect Chromium** revokes automatic reuse. It preserves the library and
 the Chromium session on disk. Keep `~/.skool-skrap/chromium/` private.
 The development session CLI uses a separate directory.
 
-For a live check, paste a private course link you can access. After **Course
-ready for discovery**, exit and run `npm run tui` again. Paste the same link
-and verify readiness without a visible window or sign-in. Report only the
-outcome. A public page cannot prove that sign-in persisted.
+A lesson opens directly in review. For a classroom, choose a confirmed
+course. Chromium checks links and matches tiles by title and cover against
+accessible courses in the same classroom. Unconfirmed cards stay estimates.
+When the page includes authorized lessons for a matching collapsed section,
+the preview includes them without opening the section. Use the arrows and
+Enter to toggle the whole course, a section or one lesson. Choose
+**Review selection** to check the count and order. Missing IDs and collapsed
+or loading sections can leave gaps. Choose **Refresh** to check again.
 
-The current preview checks the page address and visible classroom or course
-markers, including matching sidebar links. A redirect or unfamiliar layout
-leaves the link available for retry.
-Lesson selection and video downloads remain follow-up work in the
-[v2 workflow](https://github.com/xyztomi/skool-skrap/issues/1).
+**My Library** reopens saved items through Chromium. Course choices are saved
+per profile as you edit them. A pasted lesson leaves that course draft intact.
+Keep the library and terminal output private. This preview stops before
+[video downloads](https://github.com/xyztomi/skool-skrap/issues/8).
+
+For a live check, paste an authorized private course link and compare the
+section order and lesson rows with the visible outline in Skool. Restart
+`npm run tui` and reopen the course from **My Library** to check profile
+reuse. Report only the outcome.
 
 ### Diagnose a page check
 
@@ -86,7 +94,7 @@ for the automated media checks.
 Run `npm run media -- "/path/to/existing folder"`. At the hidden prompt, paste
 one on-demand HTTP or HTTPS video URL you have permission to save and press Enter.
 For noninteractive use, pipe one URL line to standard input. Keep URLs out of
-command arguments and shell history. No Firefox pairing or Skool session is needed.
+command arguments and shell history. No Skool session is needed.
 
 The check requests the best available video and audio, copies compatible streams
 into MP4 and falls back to encoding if necessary. It decodes the result before
@@ -94,100 +102,9 @@ saving `video.mp4`. Use a writable local folder that supports hard links and
 has room for both the download and the processed file. Existing files are never
 replaced.
 
-## Historical Firefox companion preview
-
-In Firefox 142 or newer, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and select `firefox/manifest.json` from this repository or the ZIP built by `npm run package:firefox`. Firefox removes the temporary add-on on restart.
-
-Open a classroom in your signed-in Firefox profile. From the extensions menu, choose **Skool Classroom Companion**. The popup checks the active page on demand and counts distinct visible course links for that community. The popup uses classroom navigation and visible covers to estimate additional cards without recognizable links. Open a course to check its title. Use **Check again** after loading finishes.
-
-The count may include locked courses or omit content that has not loaded yet. Detection confirms page structure only. It cannot establish sign-in or download permission.
-
-### Share a diagnostic sample
-
-If a course outline looks wrong, open the companion on the course and choose **Copy diagnostic sample**.
-If clipboard access fails, copy the selected text in the popup. Inspect the sample before sharing it.
-Keep raw page HTML, pairing codes and terminal output private.
-
-The button builds a local HTML sample from the sidebar. It keeps the order, grouping and supported accessibility states.
-It replaces text and identifiers with synthetic values and rewrites lesson links to relative paths such as `?md=lesson-1`.
-Scripts, media, styles and original URLs are omitted. The sample can reveal the structure and size of the course.
-Copying requires no pairing and sends nothing to the terminal.
-
-### Test the companion locally
-
-Use Node.js 24 or newer. Run `npm ci` and `npx playwright install chromium firefox` once.
-Run `npm run test:companion` for popup checks, `npm run test:share` for the
-sharing terminal or `npm test` for the full suite. The terminal tests need
-loopback access. On macOS and Linux, install Python 3 for the pseudo-terminal
-checks for menu navigation and scrollback clearing. Windows skips both checks.
-Each popup test runs in Chromium and Firefox with separate popup and classroom documents. Popup tests
-that send outlines to the terminal also need loopback access.
-
-For a focused run, pass a test name pattern followed by one or more compiled
-test files. This command builds once before running both files. Allow isolated
-Chromium, Firefox and loopback access for these fixtures. No Skool account is needed.
-
-```sh
-npm run test:focus -- --test-name-pattern="mixed classrooms" .build/companion.test.js .build/share.test.js
-```
-
-The reduced `v2/fixtures/firefox-flat.html` follows a Firefox classroom menu.
-Other fixtures simulate edge cases. Keep only the necessary menu structure
-when adding samples. Replace titles, IDs and paths consistently. Omit media,
-inline styles with URLs, scripts and private data.
-
-To enable the pre-push hook in a clone without custom hooks, run
-`git config --local core.hooksPath .githooks`. It runs [local delivery checks](#local-delivery-checks) for
-branch pushes touching application code, fixtures, dependencies or automation.
-It tests the current checkout. Push the checked-out branch from a clean tree.
-
-### Compare the outline with an authorized classroom
-
-1. Open a course you can access in Firefox. Select a lesson and open the companion. Compare the visible lessons and section headings with the sidebar in order. For a flat course, expect a single list.
-2. Compare the highlighted lesson ID with the address bar’s `md` value. If titles repeat, check that distinct IDs remain separate. Rows without a reliable ID should say **Unresolved**.
-3. Collapse a section and reopen the popup. Check for a collapsed or empty section warning. Expand it in the classroom, wait for loading to finish, then reopen the popup or choose **Check again**. Verify the newly visible lessons and check for duplicates.
-
-The companion includes the displayed outline when you send a course. A selected lesson, classroom card count or visible list cannot confirm that every lesson has loaded. Record discrepancies without private URLs, titles or IDs.
-
-### Share a page with the terminal
-
-Use Node.js 24 or newer and run `npm ci` once. To check pairing manually with an authorized lesson, follow these steps.
-
-1. Run `npm run share -- personal` and copy the entire code beginning with `personal:`. Use your own lowercase profile name as needed. This name identifies the receiving terminal. Firefox still manages sign-in, so check that you opened the intended Firefox profile.
-2. Open a lesson in Firefox and open the companion. Paste the code. Verify the community, course, lesson, source identifiers and **Send to personal** button. Choose **Cancel** and check that nothing appeared in the terminal.
-3. Paste the code again and choose **Send to personal**. Compare the terminal summary with the active lesson. Titles inferred from page layout are estimates. Missing titles remain unconfirmed. A classroom alone has no selected course or lesson.
-4. Type `r` and press Enter for a fresh code. The previous code should fail. Type `q` and press Enter to cancel and disconnect. If the popup is missing, reload the temporary add-on as described above. If delivery fails, check the terminal, restart it if necessary and paste a fresh code.
-
-The receiver listens on a random IPv4 loopback port. The code contains the profile, port and a random one-use key. Keep it private and only paste codes from your own terminal. The popup sends a JSON POST to `127.0.0.1` only after Send and a fresh page check. The receiver checks the Firefox extension origin format, key, profile and Skool page fields. The key authorizes the exchange. An extension origin alone cannot identify this add-on.
-
-Only the profile, Skool origin, community slug, course and lesson IDs, detected titles, estimate flag, course outline (IDs, titles, selected lesson, collapsed sections and loading state) and classroom discovery (visible course IDs and any estimated card count) go in the body. The popup omits credentials and never forwards the full URL, cookies, passwords or Skool session tokens. The terminal stores these page records, download selections, profile names and the last selected profile in `~/.skool-skrap/library.sqlite`. Keep this file and terminal output private. Firefox manages sign-in. Pairing codes stay out of SQLite. Automated tests use local fixtures and simulated Firefox APIs.
-
-Run `npm run share` to reopen the last selected profile (initially `personal`). Supplying a name selects or creates that profile. The terminal shows its saved pages on startup and after switching. Enter one command per line.
-
-- `browse` lists the selected profile’s library. Use `browse demo` for one community and `browse demo abc` for course ID `abc`. Sharing again refreshes the classroom list or the course’s latest outline. Separately shared courses remain available when a classroom only shows visual cards.
-- Paste `https://www.skool.com/demo/classroom`, append `/abc` for a course or `/abc?md=xyz` for a lesson. Remove other query parameters and fragments. Lookup stays local and does not save the pasted URL. A confirmed link identifies a course. Access remains unverified. For missing details, open or refresh the target in Firefox and share it using a fresh code.
-- `create work` creates and selects a profile. Use up to 40 lowercase letters, digits, underscores or hyphens, starting with a letter or digit.
-- `list` marks the selected profile with `*`. Use `switch personal` to return to it. Creating or switching cancels the previous code.
-- `d` disconnects without deleting records or videos. Use `r` to reconnect and paste the new code into the companion in the intended Firefox profile. Switching in the terminal leaves Firefox unchanged.
-- `q` cancels the code and exits.
-
-
-### Review and save a download selection
-
-Share a course or open a saved one with `browse demo abc`. Enter `review` to see its outline in classroom order. A checkmark (`[x]`) means you selected the lesson for download. Opening a lesson in Firefox does not select it for download.
-
-- `select lesson xyz` adds the lesson with ID `xyz`. Use the ID in brackets to distinguish repeated titles.
-- `select section 1` adds the visible lessons under the first numbered section, including nested sections. Check section numbers again after refreshing.
-- `select course` adds all visible lessons with IDs, including lessons outside sections. Overlapping choices count once.
-- Replace `select` with `deselect` to remove those lessons. `deselect course` clears the entire draft, including missing lessons.
-
-Edits save immediately for this profile and course. No media transfer starts. After restarting, open the course with `browse demo abc` and enter `review` again.
-
-Firefox cannot confirm completeness. For gaps, expand sections, wait for loading to finish, enter `r` and send the course again. Missing choices stay marked until they reappear or you remove them. Review the refreshed outline and select newly visible lessons explicitly.
-
 ## V2 session proof of concept
 
-The TypeScript CLI under `v2/` runs separately from the original scraper. Use Node.js 24 or newer for development. From the repository root, run `npm ci`, `npx patchright install chromium` and `npx playwright install chromium firefox` once. Run `npm test` to compile and exercise isolated profiles against simulated responses.
+The TypeScript CLI under `v2/` runs separately from the original scraper. Use Node.js 24 or newer for development. From the repository root, run `npm ci` and `npx patchright install chromium` once. Run `npm test` to compile and exercise isolated profiles against simulated responses.
 
 Choose a private classroom or course you can access. Classroom links end in `/classroom`. Replace the example URL with its classroom link.
 
@@ -224,6 +141,8 @@ or TypeScript and `ruff format <file>` for Python. Rerun the checks after editin
 
 ## Local delivery checks
 
+Enable the repository pre-push hook with `git config --local core.hooksPath .githooks`.
+
 Run `npm run test:delivery` from the reviewed branch. The pre-push hook uses
 the same command. A clean local checkout can reuse a successful run for 30
 minutes when the Git tree, tool metadata, installed dependencies, compiled
@@ -256,7 +175,7 @@ npm install
 
 ## Prepare Cookies
 
-1. Authenticated in your browser, export the relevant Skool cookies (Chrome, Firefox, etc.).
+1. Authenticated in Chrome, export the relevant Skool cookies.
 2. Convert or clean the export as needed and save the result to `cookie.json` in this directory.
 3. Do **not** commit or share the cookie file; it grants access to your Skool account.
 

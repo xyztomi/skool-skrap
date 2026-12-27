@@ -17,7 +17,7 @@ export async function run(launch = withProfile) {
     library.select(profile)
     await runMenu(
       profile,
-      library.pages(profile).length,
+      library,
       connection(
         profile,
         launch,

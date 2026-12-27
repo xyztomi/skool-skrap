@@ -1,18 +1,30 @@
-import { classroomLayout } from './browserFixtures'
+import { classroomLayout, classroomTile } from './browserFixtures'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 // Only the fixture replaces the visible login window with an isolated
 // Chromium instance. The server sets a persistent, synthetic sign-in cookie.
+import { openLibrary } from './library'
 import { run } from './tui'
 import { withProfile } from './session'
+
+const hydration = '<script>history.replaceState({}, "", location.href)</script>'
+
+// Simulate the persisted profile selection. The TUI still performs
+// authorization and all discovery and draft operations for this profile.
+if (process.argv.includes('--work-profile')) {
+  const library = openLibrary()
+  library.select('work')
+  library.close()
+}
 
 run((directory, visible, action, options) =>
   withProfile(
     directory,
     visible,
     async page => {
+      let reload = false
       await page.route('**/*', async route => {
         const url = route.request().url()
         if (url === 'https://www.skool.com/login' && visible) {
@@ -22,7 +34,91 @@ run((directory, visible, action, options) =>
             body: 'Signed in'
           })
         }
+        if (url.endsWith('/classroom/accordion'))
+          return route.fulfill({
+            contentType: 'text/html',
+            body: `<aside><div data-section-id="a"><button aria-expanded="true">Start</button><a href="?md=first">First</a></div>
+          <div data-section-id="b"><button aria-expanded="false">End</button><a href="?md=last">Last</a></div></aside>
+          <script>
+            const buttons = document.querySelectorAll('button')
+            buttons.forEach(button => button.onclick = () => {
+              buttons.forEach(item => item.ariaExpanded = String(item === button))
+            })
+          </script>`
+          })
+        if (url.endsWith('/classroom/shell')) {
+          if (reload) return route.fulfill({ status: 401, contentType: 'text/html', body: 'Expired' })
+          reload = true
+          return route.fulfill({
+            contentType: 'text/html',
+            body: '<script>setTimeout(()=>location.reload(),200)</script>'
+          })
+        }
+        if (url.endsWith('/classroom/reload')) {
+          if (reload)
+            return route.fulfill({
+              status: 403,
+              contentType: 'text/html',
+              body: '<aside><a href="?md=stale">Stale</a></aside>'
+            })
+          reload = true
+          return route.fulfill({
+            contentType: 'text/html',
+            body: '<aside><a href="?md=stale">Stale</a></aside><script>setTimeout(()=>location.reload(),200)</script>'
+          })
+        }
+        if (url.startsWith('https://www.skool.com/partial/classroom')) {
+          const body = url.endsWith('classroom')
+            ? '<div class="CourseCard" style="width:200px;height:80px"></div>'
+            : existsSync(join(homedir(), 'release'))
+              ? '<aside><a href="?md=late">Found</a></aside>'
+              : '<div data-section-id="empty"><h3>Empty</h3></div>'
+          return route.fulfill({ contentType: 'text/html', body })
+        }
+        const tiles = 'https://www.skool.com/tiles/classroom'
+        if (url === tiles || url === tiles + '/abcd1234') {
+          if (!(await route.request().headerValue('cookie'))) return route.fulfill({ status: 401 })
+          const currentGroup = { id: 'a'.repeat(32), name: 'tiles' }
+          const id = 'b'.repeat(32)
+          const metadata = { hasAccess: 1, title: 'Synthetic basics', coverImage: 'https://assets.invalid/cover.png' }
+          const allCourses = [
+            { id, rootId: id, name: 'abcd1234', groupId: currentGroup.id, unitType: 'course', metadata }
+          ]
+          const data = JSON.stringify({ props: { pageProps: { currentGroup, allCourses } } })
+          const body =
+            url === tiles
+              ? `${classroomTile({ metadata })}<script id="__NEXT_DATA__" type="application/json">${data}</script>`
+              : `<script>history.replaceState({}, "", "?md=first")</script>
+                <aside><a href="?md=first">Introduction</a><a href="?md=last">Conclusion</a></aside>`
+          return route.fulfill({ contentType: 'text/html', body })
+        }
         const lesson = 'https://www.skool.com/demo/classroom/abc?md='
+        const classroom = 'https://www.skool.com/demo/classroom'
+        if (url === classroom || url === classroom + '/abc') {
+          if (!(await route.request().headerValue('cookie'))) return route.fulfill({ status: 401 })
+          const final = '<div data-lesson-id="end">Finale</div>'
+          const body =
+            url === classroom
+              ? '<a href="/demo/classroom/abc">Course</a><div class="CourseCard" style="width:200px;height:80px"></div>'
+              : existsSync(join(homedir(), 'missing'))
+                ? '<aside><a href="?md=new">New</a></aside>'
+                : existsSync(join(homedir(), 'changed'))
+                  ? '<aside><a href="?md=end">Updated</a><a href="?md=example">Welcome</a></aside>'
+                  : classroomLayout('sections.html').replace(
+                      '<div data-rbd-draggable-id="module-7">',
+                      final + '<div data-rbd-draggable-id="module-7">'
+                    )
+          const resume = url === classroom ? '' : '<script>history.replaceState({}, "", "?md=example")</script>'
+          return route.fulfill({ contentType: 'text/html', body: body + resume + hydration })
+        }
+        if (url === classroom + '/collapsed?md=second' || url === classroom + '/collapsed')
+          return route.fulfill({
+            contentType: 'text/html',
+            body: `<aside><div data-section-id="start"><button aria-expanded="false"
+            onclick="this.ariaExpanded='true'; this.nextElementSibling.hidden=false">Basics</button>
+            <div hidden><a href="?md=first">Welcome</a><a href="?md=second">Welcome</a></div>
+          </div></aside>`
+          })
         if (url === lesson + 'held') {
           console.log('Fixture waiting')
           while (!existsSync(join(homedir(), 'release'))) await delay(50)
@@ -39,10 +135,11 @@ run((directory, visible, action, options) =>
         if (!signed) return route.fulfill({ status: 401 })
         return route.fulfill({
           contentType: 'text/html',
-          body: classroomLayout('firefox-flat.html').replace(
-            '?md=example',
-            url.endsWith('expired') ? '?md=expired' : '?md=privateLesson'
-          )
+          body:
+            classroomLayout('sortable-flat.html').replace(
+              '?md=example',
+              url.endsWith('expired') ? '?md=expired' : '?md=privateLesson'
+            ) + hydration
         })
       })
       return action(page)

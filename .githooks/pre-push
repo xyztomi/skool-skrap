@@ -16,7 +16,7 @@ do
     *) base=$(git merge-base origin/main "$tip" 2>/dev/null || true) ;;
   esac
   npm run lint:changed -- "$base" </dev/null
-  if [ -n "$base" ] && git diff --quiet "$base" "$tip" -- .github firefox v2 src main.js package.json package-lock.json .githooks
+  if [ -n "$base" ] && git diff --quiet "$base" "$tip" -- .github v2 src main.js package.json package-lock.json .githooks
   then
     continue
   fi

@@ -1,4 +1,6 @@
+import { inspectClassroom } from './inspect'
 import { validProfile } from './profile'
+import { parseTarget, targetUrl } from './target'
 import { mkdir, lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium, type Page, type Response } from 'patchright'
@@ -63,7 +65,7 @@ export async function withProfile<T>(
   signal?.addEventListener('abort', stop)
   try {
     signal?.throwIfAborted()
-    return await run(context.pages()[0] ?? (await context.newPage()))
+    return await run(await context.newPage())
   } finally {
     signal?.removeEventListener('abort', stop)
     await context.close()
@@ -96,15 +98,72 @@ async function navigate(
   return 'loaded'
 }
 
+// Hydration can emit framenavigated without replacing the document.
+export function trackDocument(page: Page, target: string, report?: (line: string) => void) {
+  let committed = false
+  let replaced = false
+  let changed = false
+  type Denial = 'access-denied' | 'login-required'
+  let denial: Denial | undefined
+  page.on('framenavigated', frame => {
+    if (frame !== page.mainFrame()) return
+    // Remember even a temporary mismatch between inspection samples.
+    if (destination(page, target) !== 'matched') {
+      if (!changed) report?.('Target changed during navigation')
+      changed = true
+    }
+    committed = true
+  })
+  const denied = new Promise<Denial>(resolve => {
+    page.on('response', response => {
+      if (!response.request().isNavigationRequest() || response.frame() !== page.mainFrame()) return
+      if (committed && !replaced) {
+        replaced = true
+        report?.('Main document replaced')
+      }
+      if (response.status() === 403) denial = 'access-denied'
+      if (response.status() === 401) denial = 'login-required'
+      if (denial) resolve(denial)
+    })
+  })
+  function invalidated() {
+    if (denial) return denial
+    const current = destination(page, target)
+    if (current !== 'matched') return current
+    if (changed || replaced) return 'redirected' as const
+  }
+  return { invalidated, denied }
+}
+
 export async function openLogin(page: Page) {
   return navigate(page, 'https://www.skool.com/login')
+}
+
+export function destination(page: Pick<Page, 'url'>, target: string) {
+  const current = new URL(page.url())
+  if (current.origin === new URL(target).origin && /^\/(login|signup)(\/|$)/.test(current.pathname))
+    return 'login-required'
+  // A course can resume one lesson on hydration. Only an unqualified
+  // course request can match the parent of a valid lesson URL.
+  const resumed = parseTarget(current.href)
+  if (resumed?.lesson && targetUrl({ community: resumed.community, course: resumed.course }) === target)
+    return 'matched'
+  if (
+    current.origin + current.pathname.replace(/\/$/, '') + current.search !== target ||
+    current.hash ||
+    current.username ||
+    current.password
+  )
+    return 'redirected'
+  return 'matched'
 }
 
 export async function checkCourse(
   page: Page,
   target: string,
   timeout = 15000,
-  report?: (line: string) => void
+  report?: (line: string) => void,
+  discovery = false
 ): Promise<
   | 'unverified'
   | 'http-error'
@@ -118,19 +177,6 @@ export async function checkCourse(
   const result = await navigate(page, target)
   if (result !== 'loaded') return result
   const classroom = /^\/[\w-]+\/classroom$/.test(new URL(target).pathname)
-  function destination() {
-    const current = new URL(page.url())
-    if (current.origin === new URL(target).origin && /^\/(login|signup)(\/|$)/.test(current.pathname))
-      return 'login-required'
-    if (
-      current.origin + current.pathname.replace(/\/$/, '') + current.search !== target ||
-      current.hash ||
-      current.username ||
-      current.password
-    )
-      return 'redirected'
-    return 'matched'
-  }
   async function describeLayout() {
     if (!report) return
     const sample = await page.evaluate(detectPage, { target, classroom, sample: true }).catch(() => false)
@@ -139,14 +185,14 @@ export async function checkCourse(
     report(sample.sidebar ? 'Sidebar detected' : 'Sidebar absent')
     if (Number.isSafeInteger(sample.count)) report('Lesson rows ' + sample.count)
   }
-  const initial = destination()
+  const initial = destination(page, target)
   if (initial !== 'matched') return initial
   report?.('Target matched on initial load')
   try {
-    const state = await page.waitForFunction(detectPage, { target, classroom }, { timeout, polling: 150 })
+    const state = await page.waitForFunction(detectPage, { target, classroom, discovery }, { timeout, polling: 150 })
     if ((await state.jsonValue()) === 'login-required') return 'login-required'
   } catch (error) {
-    const final = destination()
+    const final = destination(page, target)
     if (final !== 'matched') return final
     if (error instanceof Error && error.name === 'TimeoutError') {
       await describeLayout()
@@ -155,19 +201,58 @@ export async function checkCourse(
     throw error
   }
   await describeLayout()
-  const final = destination()
+  const final = destination(page, target)
   if (final !== 'matched') return final
   return classroom ? 'classroom-visible' : 'course-visible'
 }
 
+// Recheck visible evidence after discovery. Estimated cards alone cannot
+// authorize profile reuse.
+export async function readiness(page: Page, target: string) {
+  const classroom = /^\/[\w-]+\/classroom$/.test(new URL(target).pathname)
+  if (classroom) {
+    const result = await page.evaluate(inspectClassroom, false)
+    const final = destination(page, target)
+    if (final !== 'matched') return final
+    if (result && 'status' in result) return result.status
+    return result?.page.links?.length ? 'verified' : 'partial'
+  }
+  const state = await page.evaluate(detectPage, { target, classroom })
+  const final = destination(page, target)
+  if (final !== 'matched') return final
+  if (state === 'login-required') return state
+  return state === 'visible' ? 'verified' : 'partial'
+}
+
 // Serialized into the page. Return only status, booleans and counts.
-function detectPage({ target, classroom, sample }: { target: string; classroom: boolean; sample?: boolean }) {
+function detectPage({
+  target,
+  classroom,
+  sample,
+  discovery
+}: {
+  target: string
+  classroom: boolean
+  sample?: boolean
+  discovery?: boolean
+}) {
   const requested = new URL(target)
   const visible = (node: Element) =>
     !node.closest('[aria-hidden="true"]') &&
     node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
     node.getClientRects().length > 0
   if (Array.from(document.querySelectorAll('input[type=password]')).some(visible)) return 'login-required'
+  // These are inspection candidates only. The task still needs to find
+  // the requested outline row before returning a lesson.
+  if (discovery) {
+    // The inspector can also estimate plain image and background tiles
+    // once the classroom navigation is present.
+    if (classroom && document.body.textContent.includes('Classroom')) return 'candidate'
+    const candidates = classroom
+      ? '[data-course-id], [class*="CourseCard" i], [data-testid*="course-card" i], [role=button][aria-roledescription=sortable]'
+      : '[data-section-id], [data-lesson-id], [data-rbd-draggable-id], [aria-roledescription="sortable"]'
+    if (Array.from(document.querySelectorAll(candidates)).some(visible)) return 'candidate'
+  }
   const heading =
     !classroom &&
     Array.from(document.querySelectorAll('[class*="CourseMenuTopTitleText" i]')).some(
@@ -175,7 +260,9 @@ function detectPage({ target, classroom, sample }: { target: string; classroom: 
     )
   if (heading && !sample) return 'visible'
   const rows = '[aria-roledescription="sortable"], [data-rbd-draggable-id], [data-lesson-id]'
-  const menu = rows + ', aside, [class*="CourseMenuWrapper"]'
+  const menu =
+    rows +
+    ', aside, [class*="CourseMenuWrapper"], :is(nav, [role="navigation"]):is([aria-label="Course lessons" i], [aria-label="Course outline" i])'
   const lessons = new Set<string>()
   for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     if (link.origin !== requested.origin || link.username || link.password || !visible(link)) continue
@@ -188,7 +275,7 @@ function detectPage({ target, classroom, sample }: { target: string; classroom: 
       const lesson = requested.searchParams.get('md')
       if (ids.length !== 1 || !/^[\w-]{1,128}$/.test(ids[0])) continue
       if (sample) lessons.add(ids[0])
-      else if (!lesson || lesson === ids[0]) return 'visible'
+      else if (discovery || !lesson || lesson === ids[0]) return 'visible'
     }
   }
   if (sample) {
