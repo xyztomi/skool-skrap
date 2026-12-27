@@ -391,3 +391,13 @@ test('diagnostics preserve repeated IDs, expanded content and determinate progre
   assert.doesNotMatch(await outline.innerText(), /Loading/)
   assert.deepEqual(await outline.locator('ol ol code').allTextContents(), ['lesson-1', 'lesson-2'])
 })
+
+test('mixed menus keep explicit anchors and plain links in order', async t => {
+  const { inspect, manualCopy, rows } = await popup(t)
+  await inspect(lessonUrl, '<a data-lesson-id="example">First</a><a href="?md=two">Second</a>' +
+    '<div data-lesson-id="three"><a href="?md=three">Third</a></div>')
+  const { html } = await manualCopy()
+  assert.equal(html.match(/href=/g)?.length, 2)
+  await inspect(classroom + '/abc?md=lesson-1', html)
+  assert.deepEqual(await rows.locator('code').allTextContents(), ['lesson-1', 'lesson-2', 'lesson-3'])
+})

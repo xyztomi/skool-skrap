@@ -48,7 +48,8 @@ function inspectClassroom(diagnostic = false) {
 
     // Prefer the sidebar over next/previous links in the lesson body.
     const menuSelector = 'aside, nav, [role="navigation"], [class*="CourseMenuWrapper"]'
-    const explicit = candidates(document, sectionSelector + ', ' + rowSelector)
+    const entrySelector = sectionSelector + ', ' + rowSelector
+    const explicit = candidates(document, entrySelector)
     function findMenu() {
       if (!explicit.length) {
         return candidates(document, menuSelector).find(node => candidates(node, 'a[href]').some(lessonLink)) ||
@@ -59,6 +60,7 @@ function inspectClassroom(diagnostic = false) {
       return root.closest(menuSelector) || root
     }
     const menu = findMenu()
+    const menuNodes = candidates(menu, entrySelector + ', a[href]')
     // Build an inert tree from fixed names and generated values. Never clone page markup.
     function diagnosticSample() {
       const allowed = new Set(['aside', 'nav', 'section', 'div', 'ol', 'ul', 'li', 'button', 'span',
@@ -80,10 +82,13 @@ function inspectClassroom(diagnostic = false) {
         if (!(node instanceof HTMLElement) || node.matches(
           'script, style, link, meta, template, noscript, iframe, embed, object, picture, img, canvas, audio, video, source, track, input, textarea, select'
         )) return
-        const tag = allowed.has(node.localName) ? node.localName : 'div'
+        let tag = allowed.has(node.localName) ? node.localName : 'div'
+        if (tag === 'a' && !lessonLink(node)) {
+          if (!node.matches(entrySelector)) return
+          tag = 'div'
+        }
         const clean = document.createElement(tag)
         if (tag === 'a') {
-          if (!lessonLink(node)) return
           clean.setAttribute('href', '?md=' + lesson(linkLessonId(node)))
         }
         if (node.hidden) clean.hidden = true
@@ -127,8 +132,8 @@ function inspectClassroom(diagnostic = false) {
 
       if (menu !== document.body) return copy(menu)?.outerHTML
       // Flat layouts may have no sidebar landmark. Keep only course rows and their ancestors.
-      const rows = explicit.length ? explicit.filter(node => !node.parentElement.closest(sectionSelector + ', ' + rowSelector)) :
-        candidates(menu, 'a[href]').filter(link => lessonLink(link) && !link.closest('main, article'))
+      const rows = menuNodes.filter(node => !node.parentElement.closest(entrySelector) &&
+        (node.matches(entrySelector) || (lessonLink(node) && !node.closest('main, article'))))
       const root = document.createElement('aside')
       const branches = new Map([[menu, root]])
       function branch(node) {
@@ -176,7 +181,7 @@ function inspectClassroom(diagnostic = false) {
       return { id, title: displayTitle(label.innerText, 180), selected: Boolean(id && id === lessonId) }
     }
 
-    for (const node of candidates(menu, sectionSelector + ', ' + rowSelector + ', a[href]')) {
+    for (const node of menuNodes) {
       if (node.parentElement.closest(rowSelector)) continue
       const container = node.parentElement.closest(sectionSelector)
       if (explicit.length && !container && node.matches('a') && !node.matches(rowSelector) &&
