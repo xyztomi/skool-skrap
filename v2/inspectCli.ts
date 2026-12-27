@@ -47,9 +47,7 @@ export function compareRendered({ target, ids }: { target: Target; ids: string[]
     // Flat outlines can mix marked rows and unmarked links. A trailing
     // next-lesson link outside the outline has no marked row after it.
     const marked =
-      '[data-lesson-id], [data-rbd-draggable-id^="module-"], [data-rbd-draggable-id^="setModule-"], ' +
-      sortable +
-      ':has(> a)'
+      '[data-lesson-id], [data-rbd-draggable-id^="module-"], [data-rbd-draggable-id^="setModule-"], [aria-roledescription="sortable"]:has(> a)'
     const closed = new Set<Element>()
     for (const node of document.querySelectorAll(section)) {
       if (!visible(node)) continue

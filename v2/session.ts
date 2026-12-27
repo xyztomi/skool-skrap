@@ -262,7 +262,9 @@ function detectPage({
     )
   // A heading can start discovery, but cannot confirm a specific lesson.
   if (heading && !sample && !(verify && requested.searchParams.has('md'))) return 'visible'
-  const rows = '[aria-roledescription="sortable"], [data-rbd-draggable-id], [data-lesson-id], [data-section-id]'
+  const section =
+    '[data-section-id], [data-rbd-draggable-id^="set-"], div:has(> [role=button][aria-roledescription=sortable]:first-child > div > [title])'
+  const rows = '[aria-roledescription="sortable"], [data-rbd-draggable-id], [data-lesson-id], ' + section
   const menu =
     rows +
     ', aside, [class*="CourseMenuWrapper"], :is(nav, [role="navigation"]):is([aria-label="Course lessons" i], [aria-label="Course outline" i])'
@@ -277,8 +279,6 @@ function detectPage({
     return false
   }
   // Only accept a link if the whole visible row identifies one lesson.
-  const section =
-    '[data-section-id], [data-rbd-draggable-id^="set-"], div:has(> [role=button][aria-roledescription=sortable]:first-child > div > [title])'
   function consistent(link: HTMLAnchorElement, id: string) {
     for (let group = link.closest(section); group; group = group.parentElement?.closest(section) ?? null) {
       if (

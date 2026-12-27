@@ -362,7 +362,7 @@ const orderedLessons: Record<string, string[]> = {
   'mixed.html': ['example', 'two', 'three'],
   'sortable-flat.html': ['first', 'second', 'third', 'fourth', 'fifth', 'example', 'seventh', 'eighth'],
   'navigation.html': ['example', 'next'],
-  'plain-section.html': ['example'],
+  'plain-section.html': ['example', 'extra'],
   'sections.html': ['example'],
   'sidebar.html': ['example']
 }
@@ -370,6 +370,7 @@ const orderedLessons: Record<string, string[]> = {
 const rejectedLessons: Record<string, string[]> = {
   'flat.html': ['wrong'],
   'mixed.html': ['wrong', 'outside'],
+  'plain-section.html': ['a', 'b'],
   'sections.html': ['1', '2'],
   'sidebar.html': ['wrong', 'x', 'y', 'z', 'w', 'closed']
 }
