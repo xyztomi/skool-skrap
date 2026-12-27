@@ -143,15 +143,18 @@ function inspectClassroom() {
     if (hasLesson) return detected('Lesson URL detected', 'Could not confirm the course title. Check again after the lesson loads.', outline)
     if (outline.loading) return { heading: 'Course loading', detail: community, outline }
   } else {
-    const paths = new Set()
+    const links = new Set()
     for (const link of document.links) {
-      if (link.origin === location.origin && link.pathname.startsWith('/' + community + '/classroom/') &&
+      if (!link.username && !link.password && link.origin === location.origin &&
+          link.pathname.startsWith('/' + community + '/classroom/') &&
           /^\/[\w-]+\/classroom\/[\w-]+\/?$/.test(link.pathname) && visible(link)) {
-        paths.add(link.pathname.replace(/\/$/, ''))
+        const id = validId(link.pathname.split('/')[3])
+        if (id) links.add(id)
       }
     }
-    if (paths.size) return detected('Classroom detected', community + ' · ' + paths.size +
-      (paths.size === 1 ? ' visible course link' : ' visible course links'))
+    if (links.size) page.links = [...links]
+    if (links.size) return detected('Classroom detected', community + ' · ' + links.size +
+      (links.size === 1 ? ' visible course link' : ' visible course links'))
 
     // Some classrooms navigate from clickable tiles without exposing a course URL.
     // Keep these separate from confirmed links and never click a tile to test it.
@@ -181,6 +184,10 @@ function inspectClassroom() {
       for (let parent = card.parentElement; parent; parent = parent.parentElement) {
         cards.delete(parent)
       }
+    }
+    if (cards.size) {
+      page.cards = cards.size
+      page.estimated = true
     }
     if (cards.size) return detected('Classroom detected', community + ' · ' + cards.size +
       (cards.size === 1 ? ' possible course card' : ' possible course cards') +
