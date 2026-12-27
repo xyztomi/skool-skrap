@@ -11,22 +11,24 @@ exit_menu = b'\x1b[A\r'
 
 # The normal entry point must recover when Chromium is not installed.
 os.environ['PLAYWRIGHT_BROWSERS_PATH'] = str(Path.home() / 'empty-cache')
-with terminal([sys.argv[1], '.build/tui.js']) as app:
+with terminal([sys.argv[1], '.build/tui.js', '--diagnostic']) as app:
     app.step(b'', b'Exit')
     app.step(b'\r', b'Paste')
     grant = Path.home() / '.skool-skrap' / 'chromium-personal'
     grant.mkdir()
     app.paste(url, b'authorization file', closes_prompt=True)
+    assert b'Profile state' in app.output and b'grant-error' in app.output
     grant.rmdir()
     app.step(b'\r', b'Exit')
     app.step(b'\r', b'Sign in with Chromium')
     parent = Path.home() / '.skool-skrap' / 'chromium'
     parent.touch()
     app.step(b'\r', b'Restore owner-only')
+    assert b'Interactive profile check' in app.output and b'permissions' in app.output
     parent.unlink()
     app.step(b'\r', b'Exit')
     app.step(b'\r', b'Sign in with Chromium')
-    app.step(b'\r', b'npx patchright install chromium')
+    assert b'missing' in app.step(b'\r', b'npx patchright install chromium')
     app.step(b'\r', b'Exit')
     app.step(b'\r', b'Sign in with Chromium')
     app.step(b'\x1b', b'Exit')
@@ -48,6 +50,7 @@ with terminal([*command, '--diagnostic'], timeout=25) as app:
     app.paste(url, b'Check saved profile', closes_prompt=True)
     app.step(b'\r', b'Lesson ready')
     assert b'Continue' not in app.output
+    assert 'Saved profile check · ready'.encode() in app.output
     assert b'Browser launched' in app.output and b'Target matched' in app.output
     assert b'Course heading absent' in app.output and b'Lesson rows 8' in app.output
     for value in [b'Sample course', b'Lesson 6', b'privateLesson', b'www.skool.com', b'fixture=yes']:
@@ -70,7 +73,7 @@ with terminal(command, timeout=25) as app:
     app.step(b'\r', b'Continue')
     app.step(b'\r', b'Lesson ready')
     app.step(b'\r', b'Exit')
-    with terminal(command) as peer:
+    with terminal([*command, '--diagnostic']) as peer:
         peer.step(b'', b'Chromium connected')
         peer.step(b'\r', b'Paste')
         peer.paste(url.replace(b'privateLesson', b'held'), b'Fixture waiting', closes_prompt=True)
@@ -78,7 +81,8 @@ with terminal(command, timeout=25) as app:
         app.step(down + b'\r', b'Chromium disconnected')
         (Path.home() / 'release').touch()
         peer.step(b'', b'Check cancelled')
-        assert b'Lesson ready' not in peer.output
+        assert 'Automatic profile check · cancelled'.encode() in peer.output
+        assert b'Lesson ready' not in peer.output and b'course-visible' not in peer.output
         peer.step(b'\r', b'Exit')
         peer.exit(exit_menu)
     app.step(b'\r', b'Sign in with Chromium')

@@ -73,12 +73,7 @@ export function connection(profile: string, launch = withProfile, report?: (line
         false,
         async page => {
           report?.('Browser launched for headless check')
-          const status = await checkCourse(page, url, undefined, report)
-          if (report) {
-            const session = original ? 'Automatic' : authorizationStep === 'saved' ? 'Saved' : 'Interactive'
-            report(session + ' profile check · ' + status)
-          }
-          return status
+          return checkCourse(page, url, undefined, report)
         },
         { signal }
       )
@@ -111,11 +106,19 @@ export function connection(profile: string, launch = withProfile, report?: (line
     saved: () => existsSync(join(directory, 'Local State')),
     state() {
       const id = authorization()
-      if (id === null) return 'grant-error'
+      if (id === null) {
+        report?.('Profile state · grant-error')
+        return 'grant-error'
+      }
       return id ? 'connected' : 'disconnected'
     },
     disconnect,
-    check
+    async check(...args: Parameters<typeof check>) {
+      const result = await check(...args)
+      const checkMode = !args[2] ? 'Automatic' : args[2] === 'saved' ? 'Saved' : 'Interactive'
+      report?.(checkMode + ' profile check · ' + result)
+      return result
+    }
   }
 }
 
