@@ -46,7 +46,7 @@ function selection(body: string, profile: string): SharedPage | null {
   return { origin, community, course, lesson, courseTitle, lessonTitle, estimated, links, cards, outline }
 }
 
-function summary(profile: string, page: SharedPage, linked = false, listing = false) {
+function summary(profile: string, page: SharedPage, { linked = false, listing = false } = {}) {
   const { community, course, lesson, courseTitle, lessonTitle, estimated } = page
   const location = 'Profile ' + profile + ' · Community ' + community
   if (!course) {
@@ -95,7 +95,8 @@ function listen(requested?: string) {
     }
     const length = Number(request.headers['content-length'])
     if (request.method !== 'POST' || request.headers['content-type'] !== 'application/json' ||
-        !(length > 0 && length <= 262144) || !key || authorization !== 'Bearer ' + key) return reject()
+        !(length > 0) || !key || authorization !== 'Bearer ' + key) return reject()
+    if (length > 4 * 1024 * 1024) return response.writeHead(413).end()
     try {
       let body = ''
       for await (const chunk of request.setEncoding('utf8')) body += chunk
@@ -121,7 +122,7 @@ function listen(requested?: string) {
     active = undefined
     const pages = library.pages(profile).filter(page => !community || page.community === community)
     if (!pages.length && browsing) console.log('Open or refresh the classroom in Firefox and share it.')
-    for (const page of pages) console.log(summary(profile, page, false, true))
+    for (const page of pages) console.log(summary(profile, page, { listing: true }))
   }
 
   function openCourse(community: string, course: string, lesson: string | null) {
@@ -134,7 +135,7 @@ function listen(requested?: string) {
       origin: 'https://www.skool.com', community, course, lesson, lessonTitle, outline: saved?.outline,
       courseTitle: saved?.courseTitle ?? null, estimated: saved?.estimated ?? false
     }
-    console.log(summary(profile, target, linked))
+    console.log(summary(profile, target, { linked }))
   }
 
   function pair() {
@@ -162,9 +163,9 @@ function listen(requested?: string) {
       if (command === 'r') return pair()
       if (command === 'q') return input.close()
       const [action, name, ...rest] = command.split(/\s+/)
-      if (['review', 'select', 'deselect'].includes(action)) {
+      if (action === 'review' || action === 'select' || action === 'deselect') {
         if (!active?.outline) return console.log('Share a course outline in Firefox or enter browse COMMUNITY COURSE.')
-        const result = editDraft(active, library.draft(profile, active), command)
+        const result = editDraft(active, library.draft(profile, active), action, name, rest)
         if (result.ids) library.saveDraft(profile, active, result.ids)
         console.log(result.message)
         return

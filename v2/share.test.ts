@@ -340,3 +340,36 @@ test('section edits overlap once and partial refresh keeps missing choices visib
   assert.match(await nextLine(), /\[x\] Welcome \[two\]/)
   assert.match(await nextLine(), /Profiles/)
 })
+
+test('large outlines preserve classroom order after refresh and restart', { timeout: 5000 }, async t => {
+  const home = temporaryHome(t)
+  const { terminal, nextLine, port, key } = await startTerminal(t, home)
+  await nextLine()
+  await nextLine()
+  const send = sharePage(port)
+  const entries = Array.from({ length: 1000 }, (_, index) => ({
+    id: 'lesson-' + index, title: '授業'.repeat(40), selected: false
+  }))
+  const fields = { lesson: null, lessonTitle: null, outline: { loading: false, entries } }
+  assert.equal((await send(key, 'personal', fields)).status, 204)
+  await nextLine()
+  terminal.stdin.write('select course\nr\n')
+  assert.match(await nextLine(), /1000 selected/)
+  const fresh = (await nextLine()).split(':')[2]
+  await nextLine()
+  await nextLine()
+  entries.reverse()
+  assert.equal((await send(fresh, 'personal', fields)).status, 204)
+  const closed = once(terminal, 'exit')
+  terminal.stdin.write('q\n')
+  await closed
+  const restarted = await startTerminal(t, home)
+  await restarted.nextLine()
+  await restarted.nextLine()
+  await restarted.nextLine()
+  restarted.terminal.stdin.write('browse demo abc\nreview\nq\n')
+  await restarted.nextLine()
+  assert.match(await restarted.nextLine(), /1000 selected/)
+  assert.match(await restarted.nextLine(), /\[x\].*\[lesson-999\]/)
+  assert.match(await restarted.nextLine(), /\[x\].*\[lesson-998\]/)
+})

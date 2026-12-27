@@ -15,7 +15,7 @@ function inspectClassroom() {
     courseTitle: null, lessonTitle: null, estimated: false
   }
   function detected(heading, detail, outline) {
-    return { heading, detail, page: { ...page, outline }, outline }
+    return { heading, detail, page: { ...page, outline } }
   }
   const visible = element => element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
     element.getClientRects().length > 0
@@ -291,7 +291,7 @@ async function check() {
   document.querySelector('h1').textContent = message.heading
   document.querySelector('p').textContent = message.detail
   preview = message.page
-  renderOutline(message.outline)
+  renderOutline(preview?.outline ?? message.outline)
   document.querySelector('#source').textContent = preview ?
     [preview.community, 'classroom', preview.course].filter(Boolean).join('/') +
       (preview.lesson ? '?md=' + preview.lesson : '') : ''
@@ -316,6 +316,10 @@ send.addEventListener('click', async () => {
       headers: { authorization: 'Bearer ' + pair.key, 'content-type': 'application/json' },
       body: JSON.stringify({ profile: pair.profile, ...preview })
     })
+    if (response.status === 413) {
+      statusText.textContent = 'Outline exceeds 4 MiB. Collapse some sections and share a partial outline.'
+      return
+    }
     if (response.status !== 204) throw Error()
     statusText.textContent = 'Sent to ' + pair.profile
   } catch {

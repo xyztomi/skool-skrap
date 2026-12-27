@@ -42,12 +42,13 @@ function readOutline(page: SharedPage, chosen: Set<string>) {
   return { lessons, sections, rows, gaps }
 }
 
-export function editDraft(page: SharedPage, saved: string[], command: string) {
-  const chosen = new Set(saved)
+export function editDraft(
+  page: SharedPage, chosen: Set<string>, action: 'review' | 'select' | 'deselect', scope: string, args: string[]
+) {
+  if ((action === 'review' && scope) || args.length > 1) return { message: HELP }
+  const [id] = args
   const { lessons, sections, rows, gaps } = readOutline(page, chosen)
-  if (command !== 'review') {
-    const [action, scope, id, ...extra] = command.split(/\s+/)
-    if (action === 'review' || extra.length) return { message: HELP }
+  if (action !== 'review') {
     const selecting = action === 'select'
     let targets: Iterable<string>
     if (scope === 'course' && !id) targets = selecting ? lessons : chosen
@@ -61,16 +62,15 @@ export function editDraft(page: SharedPage, saved: string[], command: string) {
   }
 
   const missing = [...chosen].filter(id => !lessons.has(id))
-  if (missing.length) gaps.add(missing.length + ' missing from draft view')
+  if (missing.length) gaps.add(missing.length + ' missing from current outline')
   const summary = [
     page.community + ' / ' + page.course, chosen.size + ' selected',
     gaps.size ? 'Incomplete · ' + [...gaps].join(', ') : 'Visible only, completeness unverified',
     REFRESH
   ].join(' · ')
-  if (command === 'review') {
+  if (action === 'review') {
     for (const id of missing) rows.push('[x] [' + id + '] · Missing from current outline')
     return { message: [summary + ' · ' + HELP, ...rows].join('\n') }
   }
-  const ids = [...lessons].filter(id => chosen.has(id)).concat(missing)
-  return { message: summary, ids }
+  return { message: summary, ids: chosen }
 }

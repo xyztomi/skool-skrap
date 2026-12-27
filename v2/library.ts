@@ -82,14 +82,16 @@ export function openLibrary() {
         estimated: Boolean(row.estimated)
       }) as SharedPage)
     },
-    draft(profile: string, page: SharedPage): string[] {
+    // The saved outline defines classroom order. Drafts store only membership,
+    // so a refreshed outline immediately reorders the selection.
+    draft(profile: string, page: SharedPage): Set<string> {
       const row = db.prepare('SELECT lessons FROM drafts WHERE profile = ? AND community = ? AND course = ?')
         .get(profile, page.community, page.course)
-      return JSON.parse(String(row?.lessons ?? '[]'))
+      return new Set(JSON.parse(String(row?.lessons ?? '[]')))
     },
-    saveDraft(profile: string, page: SharedPage, ids: string[]) {
+    saveDraft(profile: string, page: SharedPage, ids: Set<string>) {
       db.prepare('INSERT OR REPLACE INTO drafts VALUES (?, ?, ?, ?)')
-        .run(profile, page.community, page.course, JSON.stringify(ids))
+        .run(profile, page.community, page.course, JSON.stringify([...ids]))
     },
     close: () => db.close()
   }
