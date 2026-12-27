@@ -19,23 +19,6 @@ function reveal({ url, classroom, waiting }: { url: string; classroom: boolean; 
   const sections =
     '[data-section-id], [data-rbd-draggable-id^="set-"], div:has(> [role=button][aria-roledescription=sortable]:first-child > div > [title])'
   const rows = '[data-lesson-id], [data-rbd-draggable-id^="module-"], [data-rbd-draggable-id^="setModule-"]'
-  for (const button of document.querySelectorAll<HTMLElement>(
-    'button[aria-expanded=false], [role=button][aria-expanded=false]'
-  )) {
-    if (
-      classroom ||
-      waiting ||
-      button.querySelector('a, input') ||
-      !visible(button) ||
-      button.closest('a, form, [disabled], [aria-disabled=true], ' + rows)
-    )
-      continue
-    if (!button.parentElement?.matches(sections) && !button.matches(sections)) continue
-    if (button.dataset.skoolExpanded) continue
-    button.dataset.skoolExpanded = 'true'
-    button.click()
-    return 'expanded' as const
-  }
   // A layout can scroll the whole document or a nested, unlabelled menu.
   const anchors = classroom
     ? 'a[href*="/classroom/"], [data-course-id], [class*="CourseCard" i], [data-testid*="course-card" i], [role=button][aria-roledescription=sortable]'
@@ -60,6 +43,24 @@ function reveal({ url, classroom, waiting }: { url: string; classroom: boolean; 
   }
   const busy = '[aria-busy=true], [role=progressbar]:not([aria-valuenow])'
   if (scrolled) return 'scrolled' as const
+  // A single-open accordion can hide the current rows on the next click.
+  for (const button of document.querySelectorAll<HTMLElement>(
+    'button[aria-expanded=false], [role=button][aria-expanded=false]'
+  )) {
+    if (
+      classroom ||
+      waiting ||
+      button.querySelector('a, input') ||
+      !visible(button) ||
+      button.closest('a, form, [disabled], [aria-disabled=true], ' + rows)
+    )
+      continue
+    if (!button.parentElement?.matches(sections) && !button.matches(sections)) continue
+    if (button.dataset.skoolExpanded) continue
+    button.dataset.skoolExpanded = 'true'
+    button.click()
+    return 'expanded' as const
+  }
   return classroom && Array.from(document.querySelectorAll(busy)).some(visible)
 }
 

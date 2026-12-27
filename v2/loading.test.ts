@@ -180,3 +180,30 @@ test('an estimated card can scroll a nested classroom panel to confirmed links',
   )
   assert.deepEqual(found.links, ['abc'])
 })
+
+test('an accordion scrolls the open section before another section can hide it', async t => {
+  const target = { community: 'demo', course: 'abc', lesson: 'example' }
+  const page = await openFixture(
+    t,
+    `<aside>
+      <div data-section-id="one"><button aria-expanded="false">Start</button>
+        <div hidden style="height:50px;overflow:auto"><div style="height:100px"><a href="?md=first">First</a></div></div>
+      </div>
+      <div data-section-id="two"><button aria-expanded="false">Next</button></div>
+    </aside>
+    <script>
+      const [first, second] = document.querySelectorAll('button')
+      const rows = first.nextElementSibling
+      first.onclick = () => { first.ariaExpanded = 'true'; rows.hidden = false }
+      rows.onscroll = () => {
+        rows.insertAdjacentHTML('beforeend','<a href="?md=example">Last</a>')
+        rows.onscroll = null
+      }
+      second.onclick = () => { second.ariaExpanded = 'true'; first.ariaExpanded = 'false'; rows.hidden = true }
+    </script>`,
+    target
+  )
+  const found = await discover(page, target, { timeout: 2000 })
+  assert.ok(typeof found === 'object')
+  assert.equal(found.lessonTitle, 'Last')
+})
