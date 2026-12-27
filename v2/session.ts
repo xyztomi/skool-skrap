@@ -116,7 +116,7 @@ export async function checkCourse(
 > {
   const result = await navigate(page, target)
   if (result !== 'loaded') return result
-  const classroom = target.endsWith('/classroom')
+  const classroom = /^\/[\w-]+\/classroom$/.test(new URL(target).pathname)
   function destination() {
     const current = new URL(page.url())
     if (current.origin === new URL(target).origin && /^\/(login|signup)(\/|$)/.test(current.pathname))
@@ -133,7 +133,7 @@ export async function checkCourse(
   const initial = destination()
   if (initial !== 'matched') return initial
   try {
-    const state = await page.waitForFunction(detectPage, target, { timeout, polling: 150 })
+    const state = await page.waitForFunction(detectPage, { target, classroom }, { timeout, polling: 150 })
     if ((await state.jsonValue()) === 'login-required') return 'login-required'
   } catch (error) {
     const final = destination()
@@ -147,14 +147,13 @@ export async function checkCourse(
 }
 
 // Serialized into the page. Only a status crosses the browser boundary.
-function detectPage(target: string) {
+function detectPage({ target, classroom }: { target: string; classroom: boolean }) {
   const requested = new URL(target)
   const visible = (node: Element) =>
     !node.closest('[aria-hidden="true"]') &&
     node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
     node.getClientRects().length > 0
   if (Array.from(document.querySelectorAll('input[type=password]')).some(visible)) return 'login-required'
-  const classroom = requested.pathname.endsWith('/classroom')
   if (
     !classroom &&
     Array.from(document.querySelectorAll('[class*="CourseMenuTopTitleText" i]')).some(

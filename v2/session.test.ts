@@ -117,3 +117,17 @@ test('recognize matching sidebar lessons without the legacy title', async t => {
     assert.equal(await checkCourse(page, course + '?md=example', 350), 'unverified')
   })
 })
+
+test('a course named classroom still requires a course marker', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'scope-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  await withProfile(directory, false, async page => {
+    const course = 'https://www.skool.com/demo/classroom/classroom'
+    let body = '<aside><a href="?md=example">Lesson</a></aside>'
+    await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body }))
+    assert.equal(await checkCourse(page, course + '?md=example', 600), 'course-visible')
+    assert.equal(await checkCourse(page, course, 600), 'course-visible')
+    body = '<a href="/demo/classroom/classroom/other">Other</a>'
+    assert.equal(await checkCourse(page, course, 350), 'unverified')
+  })
+})

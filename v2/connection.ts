@@ -10,10 +10,19 @@ export function connection(profile: string, launch = withProfile) {
   const directory = profilePath(join(root, 'chromium'), profile)
   const grant = join(root, 'chromium-' + profile)
   function authorization() {
-    return existsSync(grant) ? readFileSync(grant, 'utf8') : undefined
+    try {
+      return readFileSync(grant, 'utf8') || null
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === 'ENOENT' ? undefined : null
+    }
   }
   function disconnect() {
-    if (authorization()) unlinkSync(grant)
+    try {
+      unlinkSync(grant)
+      return true
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === 'ENOENT'
+    }
   }
 
   async function check(
@@ -21,6 +30,7 @@ export function connection(profile: string, launch = withProfile) {
     signal: AbortSignal,
     authorizationStep?: 'saved' | (() => Promise<boolean>)
   ): Promise<
+    | 'grant-error'
     | 'redirected'
     | 'http-error'
     | 'network'
@@ -38,6 +48,7 @@ export function connection(profile: string, launch = withProfile) {
     if (target.lesson) url += '?md=' + target.lesson
     if (!parseTarget(url)) return 'unverified'
     const original = authorization()
+    if (original === null) return 'grant-error'
     const cancelled = () => signal.aborted || authorization() !== original
     if (!original && !authorizationStep) return 'login-required'
     try {
@@ -58,9 +69,15 @@ export function connection(profile: string, launch = withProfile) {
       if (cancelled()) return 'cancelled'
       const result = await launch(directory, false, page => checkCourse(page, url), { signal })
       if (cancelled()) return 'cancelled'
-      if (result === 'login-required') disconnect()
+      if (result === 'login-required' && original && !disconnect()) return 'grant-error'
       if (result === 'course-visible' || result === 'classroom-visible') {
-        if (!original) writeFileSync(grant, crypto.randomUUID(), { mode: 0o600, flag: 'wx' })
+        if (!original) {
+          try {
+            writeFileSync(grant, crypto.randomUUID(), { mode: 0o600, flag: 'wx' })
+          } catch {
+            return 'grant-error'
+          }
+        }
         return 'ready'
       }
       return result
@@ -68,8 +85,7 @@ export function connection(profile: string, launch = withProfile) {
       if (cancelled()) return 'cancelled'
       if (error instanceof ProfileError) {
         if (original && error.code === 'ENOENT') {
-          disconnect()
-          return 'login-required'
+          return disconnect() ? 'login-required' : 'grant-error'
         }
         return 'permissions'
       }
@@ -79,7 +95,11 @@ export function connection(profile: string, launch = withProfile) {
 
   return {
     saved: () => existsSync(join(directory, 'Local State')),
-    connected: () => !!authorization(),
+    state() {
+      const id = authorization()
+      if (id === null) return 'grant-error'
+      return id ? 'connected' : 'disconnected'
+    },
     disconnect,
     check
   }

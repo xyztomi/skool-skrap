@@ -14,7 +14,12 @@ os.environ['PLAYWRIGHT_BROWSERS_PATH'] = str(Path.home() / 'empty-cache')
 with terminal([sys.argv[1], '.build/tui.js']) as app:
     app.step(b'', b'Exit')
     app.step(b'\r', b'Paste')
-    app.paste(url, b'Sign in with Chromium', closes_prompt=True)
+    grant = Path.home() / '.skool-skrap' / 'chromium-personal'
+    grant.mkdir()
+    app.paste(url, b'authorization file', closes_prompt=True)
+    grant.rmdir()
+    app.step(b'\r', b'Exit')
+    app.step(b'\r', b'Sign in with Chromium')
     parent = Path.home() / '.skool-skrap' / 'chromium'
     parent.touch()
     app.step(b'\r', b'Restore owner-only')

@@ -46,6 +46,7 @@ async function verify(connection: Connection, target: Target, mode: 'automatic' 
 }
 
 const recovery = {
+  'grant-error': 'Restore access to the Chromium authorization file in ~/.skool-skrap/ and retry.',
   network: 'Check your network connection and retry.',
   permissions: 'Restore owner-only write access to ~/.skool-skrap/chromium/ and your profile, then retry.',
   missing: 'Run npx patchright install chromium, then retry.',
@@ -64,11 +65,15 @@ async function downloadFromUrl(connection: Connection, pending?: Target) {
   while (true) {
     if (pending) {
       const scope = pending.lesson ? 'Lesson' : pending.course ? 'Course' : 'Classroom'
-      let result = connection.connected()
-        ? await verify(connection, pending, 'automatic')
-        : connection.saved()
-          ? ('saved' as const)
-          : ('login-required' as const)
+      const state = connection.state()
+      let result =
+        state === 'connected'
+          ? await verify(connection, pending, 'automatic')
+          : state === 'grant-error'
+            ? state
+            : connection.saved()
+              ? ('saved' as const)
+              : ('login-required' as const)
       while (true) {
         const next = await select({
           message:
@@ -76,7 +81,10 @@ async function downloadFromUrl(connection: Connection, pending?: Target) {
               ? `${scope} ready for discovery. Chromium connected.`
               : `${scope} link kept. ${recovery[result]}`,
           options: [
-            ...(!connection.connected() && connection.saved() && result !== 'login-required' && result !== 'cancelled'
+            ...(connection.state() === 'disconnected' &&
+            connection.saved() &&
+            result !== 'login-required' &&
+            result !== 'cancelled'
               ? [{ label: 'Check saved profile', value: 'saved' }]
               : []),
             ...(result === 'login-required' || result === 'saved'
@@ -111,8 +119,11 @@ export async function runMenu(profile: string, pages: number, connection: Connec
   }
   let pending: Target | undefined
   while (true) {
+    const state = connection.state()
+    const connected = state === 'connected'
+    const status = state === 'grant-error' ? recovery[state] : 'Chromium ' + state
     const action = await select({
-      message: `Skool Skrap · ${profile} · Chromium ${connection.connected() ? 'connected' : 'disconnected'}`,
+      message: `Skool Skrap · ${profile} · ${status}`,
       options: ['Download from URL', ...Object.keys(screens), 'Exit'].map(label => ({ label, value: label }))
     })
     if (isCancel(action) || action === 'Exit') break
@@ -122,16 +133,14 @@ export async function runMenu(profile: string, pages: number, connection: Connec
       const next = await select({
         message:
           action === 'Profiles'
-            ? `Active profile: ${profile}. ${connection.connected() ? 'Chromium connected.' : 'Sign in from Download from URL.'}`
+            ? `Active profile: ${profile}. ${connected ? 'Chromium connected.' : 'Sign in from Download from URL.'}`
             : screens[action as keyof typeof screens],
         options: [
           { label: 'Back', value: 'back' },
-          ...(action === 'Profiles' && connection.connected()
-            ? [{ label: 'Disconnect Chromium', value: 'disconnect' }]
-            : [])
+          ...(action === 'Profiles' && connected ? [{ label: 'Disconnect Chromium', value: 'disconnect' }] : [])
         ]
       })
-      if (next === 'disconnect') connection.disconnect()
+      if (next === 'disconnect' && !connection.disconnect()) console.log(recovery['grant-error'])
     }
   }
   outro('Goodbye')
