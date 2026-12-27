@@ -3,6 +3,10 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
+export type Entry = { id: string | null, title: string | null } & (
+  { selected: boolean } | { collapsed: boolean, children: Entry[] }
+)
+
 export type SharedPage = {
   origin: string
   community: string
@@ -10,6 +14,7 @@ export type SharedPage = {
   lesson: string | null
   courseTitle: string | null
   lessonTitle: string | null
+  outline?: { loading: boolean, entries: Entry[] }
   cards?: number
   links?: string[]
   estimated: boolean
@@ -31,6 +36,13 @@ export function openLibrary() {
       courseTitle TEXT,
       lessonTitle TEXT,
       estimated INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS drafts (
+      profile TEXT NOT NULL REFERENCES profiles(name),
+      community TEXT NOT NULL,
+      course TEXT NOT NULL,
+      lessons TEXT NOT NULL,
+      PRIMARY KEY (profile, community, course)
     );
     CREATE TABLE IF NOT EXISTS selection (
       id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -56,7 +68,7 @@ export function openLibrary() {
           ?, ?, ?, ?, ?, ?, ?, ?, ?
         )
       `).run(profile, page.community, page.course, profile, page.origin, page.community, page.course, page.lesson,
-        page.courseTitle, page.lessonTitle, Number(page.estimated), JSON.stringify({ links: page.links, cards: page.cards }))
+        page.courseTitle, page.lessonTitle, Number(page.estimated), JSON.stringify({ links: page.links, cards: page.cards, outline: page.outline }))
     },
     pages(profile: string) {
       return db.prepare(`
@@ -69,6 +81,15 @@ export function openLibrary() {
         ...JSON.parse(String(discovery ?? '{}')),
         estimated: Boolean(row.estimated)
       }) as SharedPage)
+    },
+    draft(profile: string, page: SharedPage): string[] {
+      const row = db.prepare('SELECT lessons FROM drafts WHERE profile = ? AND community = ? AND course = ?')
+        .get(profile, page.community, page.course)
+      return JSON.parse(String(row?.lessons ?? '[]'))
+    },
+    saveDraft(profile: string, page: SharedPage, ids: string[]) {
+      db.prepare('INSERT OR REPLACE INTO drafts VALUES (?, ?, ?, ?)')
+        .run(profile, page.community, page.course, JSON.stringify(ids))
     },
     close: () => db.close()
   }

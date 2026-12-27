@@ -184,13 +184,18 @@ test('cancel and changed selection prevent delivery', async t => {
   assert.equal(await input.inputValue(), '')
   assert.deepEqual(requests, [])
   await input.fill(code)
+  await tab.locator('a[href="?md=first"]').evaluate(link => { link.textContent = 'Updated' })
+  await send.click()
+  await page.getByText(/Page changed/).waitFor({ timeout: 1500 })
+  assert.deepEqual(requests, [])
+  await input.fill(code)
   await tab.evaluate(() => history.replaceState(null, '', '?md=changed'))
   await send.click()
   await page.getByText(/Page changed/).waitFor({ timeout: 1500 })
   assert.deepEqual(requests, [])
 })
 
-test('delivery sends only the confirmed lesson to the terminal', { timeout: 15000 }, async t => {
+test('delivery sends the reviewed outline and confirmed lesson to the terminal', { timeout: 15000 }, async t => {
   const { code, port, key, nextLine } = await startTerminal(t)
   const endpoint = 'http://127.0.0.1:' + port + '/share'
   // Simulate Firefox's extension origin while delivering the actual popup request.
@@ -228,7 +233,8 @@ test('delivery sends only the confirmed lesson to the terminal', { timeout: 1500
   assert.doesNotMatch(requests.join(''), /private|secret|password|session/)
   assert.deepEqual(JSON.parse(request.body), {
     profile: 'personal', origin: 'https://www.skool.com', community: 'demo',
-    course: 'abc', lesson: 'example', courseTitle: 'Intro', lessonTitle: 'First lesson', estimated: false
+    course: 'abc', lesson: 'example', courseTitle: 'Intro', lessonTitle: 'First lesson', estimated: false,
+    outline: { loading: false, entries: [{ id: 'example', title: 'First lesson', selected: true }] }
   })
 })
 

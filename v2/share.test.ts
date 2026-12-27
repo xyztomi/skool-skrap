@@ -264,3 +264,79 @@ test('mixed classrooms keep confirmed links separate from estimated cards', asyn
   assert.match(received, /Confirmed links: abc.*2 estimated cards.*Firefox/)
   assert.equal(await nextLine(), received)
 })
+
+const flat = [
+  { id: 'xyz', title: 'Welcome', selected: true },
+  { id: 'two', title: 'Welcome', selected: false }
+]
+
+test('flat course draft follows classroom order across edits, profiles and restart', { timeout: 5000 }, async t => {
+  const home = temporaryHome(t)
+  const { terminal, nextLine, port, key } = await startTerminal(t, home)
+  await nextLine()
+  await nextLine()
+  const send = sharePage(port)
+  assert.equal((await send(key, 'personal', { outline: { loading: false, entries: flat } })).status, 204)
+  assert.match(await nextLine(), /review/)
+  terminal.stdin.write('select lesson two\nselect course\ndeselect lesson xyz\nselect lesson xyz\nreview\n')
+  for (const count of [1, 2, 1, 2]) assert.match(await nextLine(), new RegExp(count + ' selected'))
+  assert.match(await nextLine(), /abc.*2 selected.*visible only/i)
+  assert.match(await nextLine(), /\[x\] Welcome \[xyz\]/)
+  assert.match(await nextLine(), /\[x\] Welcome \[two\]/)
+  const closed = once(terminal, 'exit')
+  terminal.stdin.write('create work\nreview\nswitch personal\nq\n')
+  assert.match(await nextLine(), /Selected work/)
+  assert.match(await nextLine(), /browse/)
+  await closed
+  const restarted = await startTerminal(t, home)
+  await restarted.nextLine()
+  await restarted.nextLine()
+  await restarted.nextLine()
+  restarted.terminal.stdin.write('browse demo abc\nreview\ndeselect course\n')
+  assert.match(await restarted.nextLine(), /abc/)
+  assert.match(await restarted.nextLine(), /2 selected/)
+  assert.match(await restarted.nextLine(), /\[x\] Welcome \[xyz\]/)
+  assert.match(await restarted.nextLine(), /\[x\] Welcome \[two\]/)
+  assert.match(await restarted.nextLine(), /0 selected/)
+})
+
+test('section edits overlap once and partial refresh keeps missing choices visible', { timeout: 5000 }, async t => {
+  const { terminal, nextLine, port, key } = await startTerminal(t)
+  await nextLine()
+  await nextLine()
+  const send = sharePage(port)
+  const section = { id: 'start', title: 'Basics', collapsed: false, children: flat }
+  const outline = { loading: false, entries: [section, ...flat] }
+  for (const invalid of [{ cookie: 'private' }, { title: '\x1b[2J' }, { id: '../bad' }]) {
+    const entries = [{ ...section, children: [{ ...flat[0], ...invalid }] }]
+    assert.equal((await send(key, 'personal', { outline: { loading: false, entries } })).status, 403)
+  }
+  assert.equal((await send(key, 'personal', { outline })).status, 204)
+  await nextLine()
+  terminal.stdin.write('select section 1\nselect lesson two\ndeselect section 1\nselect course\nr\n')
+  for (const count of [2, 2, 0, 2]) assert.match(await nextLine(), new RegExp(count + ' selected'))
+  const fresh = (await nextLine()).split(':')[2]
+  await nextLine()
+  await nextLine()
+  const entries = [{ ...section, collapsed: true, children: [] }, flat[0], { id: null, title: 'Practice', selected: false }]
+  assert.equal((await send(fresh, 'personal', { outline: { loading: true, entries } })).status, 204)
+  await nextLine()
+  terminal.stdin.write('select course\nreview\nr\n')
+  assert.match(await nextLine(), /incomplete.*loading.*Firefox/i)
+  assert.match(await nextLine(), /incomplete/i)
+  assert.match(await nextLine(), /section 1.*Basics.*collapsed/i)
+  assert.match(await nextLine(), /\[x\] Welcome \[xyz\]/)
+  assert.match(await nextLine(), /Practice.*unresolved/i)
+  assert.match(await nextLine(), /two.*missing/i)
+  const refreshed = (await nextLine()).split(':')[2]
+  await nextLine()
+  await nextLine()
+  assert.equal((await send(refreshed, 'personal', { outline })).status, 204)
+  await nextLine()
+  terminal.stdin.write('review\nlist\n')
+  assert.match(await nextLine(), /2 selected/)
+  assert.match(await nextLine(), /Basics/)
+  assert.match(await nextLine(), /\[x\] Welcome \[xyz\]/)
+  assert.match(await nextLine(), /\[x\] Welcome \[two\]/)
+  assert.match(await nextLine(), /Profiles/)
+})

@@ -15,7 +15,7 @@ function inspectClassroom() {
     courseTitle: null, lessonTitle: null, estimated: false
   }
   function detected(heading, detail, outline) {
-    return { heading, detail, page, outline }
+    return { heading, detail, page: { ...page, outline }, outline }
   }
   const visible = element => element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
     element.getClientRects().length > 0
