@@ -2,7 +2,7 @@
 
 ## Project Structure
 
-For v2, read [ADR-0005](docs/adr/0005-firefox-companion.md). The Firefox companion in `firefox/` handles classroom detection. The Playwright session CLI in `v2/` is experimental.
+For v2, read [ADR-0007](docs/adr/0007-terminal-url-workflow.md) and [ADR-0005](docs/adr/0005-firefox-companion.md). The Firefox companion in `firefox/` handles classroom detection. The Playwright session CLI in `v2/` is experimental.
 
 For classroom detection and sharing, see `firefox/popup.js`, `v2/companion.test.ts` and [ADR-0006](docs/adr/0006-local-pairing.md). Firefox serializes the injected inspection function, so keep it self-contained.
 
