@@ -65,6 +65,8 @@ const recovery = {
 
 const downloadRecovery = {
   ...recovery,
+  'player-auth-required': 'The browser player received HTTP 401. Check whether this video plays in Skool.',
+  'player-denied': 'The browser player received HTTP 403. Check video access with the course owner.',
   'no-video': 'This lesson has no video.',
   'lookup-timeout': 'No matching media request was confirmed. Refresh the lesson.',
   ambiguous: 'Multiple players or sources matched. Check the lesson.',

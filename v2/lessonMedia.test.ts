@@ -51,9 +51,11 @@ async function fixture(t: TestContext, content: () => string) {
         : route.fulfill({
             status: route.request().url().includes('expired.mp4')
               ? 410
-              : route.request().url().includes('denied')
-                ? 403
-                : 200,
+              : route.request().url().includes('unauthorized')
+                ? 401
+                : route.request().url().includes('denied')
+                  ? 403
+                  : 200,
             contentType: 'application/vnd.apple.mpegurl',
             body: '#EXTM3U'
           })
@@ -119,8 +121,10 @@ test('reject unsupported formats, ambiguous players and restricted playback with
   assert.equal(await save(), 'ambiguous')
   body = '<video data-drm src="/movie.mpd"></video>'
   assert.equal(await save(), 'restricted')
+  body = '<video src="/unauthorized.mp4"></video>'
+  assert.equal(await save(), 'player-auth-required')
   body = '<video src="/denied.mpd?secret"></video><script>fetch("/denied.mpd?secret")</script>'
-  assert.equal(await save(), 'access-denied')
+  assert.equal(await save(), 'player-denied')
   body = '<div data-lesson-id="example" data-video-status="none">Text only</div>'
   assert.equal(await save(), 'no-video')
 })
@@ -138,7 +142,7 @@ test('initialize only the visible attachment and honor the matching player denia
       }
     </script>`
   )
-  assert.equal(await save(), 'access-denied')
+  assert.equal(await save(), 'player-denied')
 })
 
 test('ignore stale preloads from before player initialization and never play the lesson', async t => {
@@ -155,7 +159,7 @@ test('ignore stale preloads from before player initialization and never play the
       }
     </script>`
   )
-  assert.equal(await save(), 'access-denied')
+  assert.equal(await save(), 'player-denied')
 })
 
 test('missing requests remain unresolved and cancellation or disconnect ends the task', async t => {
@@ -221,7 +225,7 @@ test('a late response cannot overwrite a newer refusal for the same playlist', a
     <main data-lesson-id="example"><video preload="none" src="/overlap.m3u8"></video></main>
     <script>fetch('/overlap.m3u8',{cache:'no-store'});fetch('/overlap.m3u8',{cache:'no-store'})</script>`
   )
-  assert.equal(await save(), 'access-denied')
+  assert.equal(await save(), 'player-denied')
 })
 
 test('reject a Mux player outside the initialized lesson container', async t => {
@@ -255,7 +259,7 @@ test('suppress native autoplay inside a closed player shadow root', async t => {
       },100)
     </script>`
   )
-  assert.equal(await save(), 'access-denied')
+  assert.equal(await save(), 'player-denied')
 })
 
 test('a permitted browser playlist can still refuse a separate download without invalidating the profile', async t => {

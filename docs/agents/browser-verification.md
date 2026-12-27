@@ -76,7 +76,9 @@ out of reports. Stage lines announce the start of work.
 | Video verification | Check FFmpeg availability, disk space, local processing and decoding. |
 | Download outcome · saved | The file passed decoding and was published. Verify the intended lesson and audio offline before claiming live playback. |
 
-For a 401 or 403, identify the client that received it. Compare request
+For a 401 or 403, identify the client that received it. The `player-`
+outcomes refer to the browser media request. The `download-` outcomes
+refer to yt-dlp. Neither establishes that the profile expired. Compare request
 method, redirect status, expiry and whether the verified request used only
 the public Skool origin. Keep comparisons in memory. A policy claim alone
 does not identify the cause of a refusal. Do not infer a missing Bearer
@@ -90,7 +92,7 @@ request sent that exact origin and keeps the signed source on stdin.
 
 Run `npm run test:focus -- .build/lessonMedia.test.js .build/media.test.js .build/journey.test.js`.
 The diagnostic journey drives the real menu and routes the expected synthetic
-Mux playlist to local HLS. The server checks each request. Offline decoding
+Mux playlist to local HLS. The server checks each request. Offline audio and video decoding
 runs after server shutdown. Record this separately from live results.
 If the learner cancels, report cancellation and any observed cleanup.
 Network activity alone does not establish a completed download.
