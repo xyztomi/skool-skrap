@@ -184,17 +184,21 @@ test('cancel and changed selection prevent delivery', async t => {
   assert.equal(await input.inputValue(), '')
   assert.deepEqual(requests, [])
   await input.fill(code)
+  await tab.locator('a[href="?md=first"]').evaluate(link => { link.textContent = 'Updated' })
+  await send.click()
+  await page.getByText(/Page changed/).waitFor({ timeout: 1500 })
+  assert.deepEqual(requests, [])
+  await input.fill(code)
   await tab.evaluate(() => history.replaceState(null, '', '?md=changed'))
   await send.click()
   await page.getByText(/Page changed/).waitFor({ timeout: 1500 })
   assert.deepEqual(requests, [])
 })
 
-test('delivery sends only the confirmed lesson to the terminal', { timeout: 15000 }, async t => {
-  const { code, port, key, nextLine } = await startTerminal(t)
+function pairedPopup(t: TestContext, port: string) {
   const endpoint = 'http://127.0.0.1:' + port + '/share'
   // Simulate Firefox's extension origin while delivering the actual popup request.
-  const { page, tab, inspect, requests } = await popup(t, async raw => {
+  return popup(t, async raw => {
     const { url, headers, method, body } = JSON.parse(raw)
     assert.equal(url, endpoint)
     const response = await fetch(endpoint, {
@@ -202,6 +206,11 @@ test('delivery sends only the confirmed lesson to the terminal', { timeout: 1500
     })
     return response.status
   })
+}
+
+test('delivery sends the reviewed outline and confirmed lesson to the terminal', { timeout: 15000 }, async t => {
+  const { code, port, key, nextLine } = await startTerminal(t)
+  const { page, tab, inspect, requests } = await pairedPopup(t, port)
 
   await inspect(lessonUrl + '&token=private#secret', `
     <div class="CourseMenuTopTitleText">Intro</div>
@@ -222,13 +231,13 @@ test('delivery sends only the confirmed lesson to the terminal', { timeout: 1500
   assert.match(await nextLine(), /reconnect/)
   assert.match(await nextLine(), /personal.*demo.*Intro.*abc.*First lesson.*example/)
   const request = JSON.parse(requests[1])
-  assert.equal(request.url, endpoint)
   assert.equal(request.credentials, 'omit')
   assert.equal(request.headers.authorization, 'Bearer ' + key)
   assert.doesNotMatch(requests.join(''), /private|secret|password|session/)
   assert.deepEqual(JSON.parse(request.body), {
     profile: 'personal', origin: 'https://www.skool.com', community: 'demo',
-    course: 'abc', lesson: 'example', courseTitle: 'Intro', lessonTitle: 'First lesson', estimated: false
+    course: 'abc', lesson: 'example', courseTitle: 'Intro', lessonTitle: 'First lesson', estimated: false,
+    outline: { loading: false, entries: [{ id: 'example', title: 'First lesson', selected: true }] }
   })
 })
 
@@ -277,4 +286,35 @@ test('a linked title and sibling cover represent one course', async t => {
     </div>`)
   assert.deepEqual(result.links, ['abc'])
   assert.equal(result.cards, undefined)
+})
+
+test('sortable section headers group all 43 lessons from popup to terminal', { timeout: 15000 }, async t => {
+  const { code, port, terminal, nextLine } = await startTerminal(t)
+  const { page, inspect, outline, refresh } = await pairedPopup(t, port)
+  // Preserve the sidebar hierarchy and group sizes with synthetic labels and IDs.
+  const sortable = 'role="button" aria-roledescription="sortable" aria-disabled="true"'
+  const groups = [2, 22, 5, 4, 8, 2].map((size, index) => {
+    const lessons = Array.from({ length: size }, (_, row) => {
+      const id = index === 3 && row === 1 ? 'example' : 'item-' + index + '-' + row
+      return `<div ${sortable}><a href="?md=${id}"><div><div><div title="Lesson">Lesson</div></div></div></a></div>`
+    })
+    return `<div><div ${sortable}><div><div title="Unit ${index}">Unit ${index}</div></div><div><svg></svg></div></div>
+      <div class="items">${lessons.join('')}</div></div>`
+  })
+  const sidebar = '<div><div><div title="Course">Course</div><span>16%</span></div>' + groups.join('') + '</div>'
+  await inspect(lessonUrl, sidebar + '<a href="?md=outside">Next</a>')
+  assert.deepEqual(await outline.locator('strong').allTextContents(),
+    ['Unit 0', 'Unit 1', 'Unit 2', 'Unit 3', 'Unit 4', 'Unit 5'])
+  assert.equal(await outline.locator('ol ol li').count(), 43)
+  assert.equal(await outline.locator('[aria-current] code').innerText(), 'example')
+  await page.getByLabel('Pairing code').fill(code)
+  await page.getByRole('button', { name: 'Send to personal' }).click()
+  await page.getByText('Sent to personal').waitFor()
+  await nextLine()
+  await nextLine()
+  await nextLine()
+  terminal.stdin.write('select section 4\nselect lesson example\nselect course\ndeselect section 2\nq\n')
+  for (const count of [4, 4, 43, 21]) assert.match(await nextLine(), new RegExp(' · ' + count + ' selected'))
+  await refresh(sidebar.replace('class="items"', 'hidden'))
+  assert.match(await outline.innerText(), /Unit 0 · No visible lessons/)
 })
