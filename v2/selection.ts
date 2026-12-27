@@ -1,6 +1,7 @@
 import { editSettings, settingsSummary, type DownloadSettings } from './settings'
-import { readOutline } from './draft'
+import { readOutline, type OutlineLesson } from './draft'
 import type { openLibrary, DiscoveredPage } from './library'
+import { showTotals } from './download'
 import type { Target } from './target'
 
 export type Library = ReturnType<typeof openLibrary>
@@ -48,6 +49,11 @@ export function libraryEntries(library: Pick<Library, 'pages' | 'savedLessons'>,
 
 export async function browse(library: Library, profile: string) {
   const { select } = await import('@clack/prompts')
+  const totals = library.totals(profile)
+  if (totals) {
+    console.log('Latest download · ' + profile)
+    showTotals(totals)
+  }
   const entries = libraryEntries(library, profile)
   const choice = await select<Target | string>({
     message: entries.length
@@ -62,7 +68,11 @@ export async function preview(
   library: Library,
   profile: string,
   page: DiscoveredPage,
-  download: (lesson: Required<Target>, settings: DownloadSettings) => Promise<'review' | 'done'>
+  download: (
+    course: { community: string; course: string; title: string },
+    lessons: OutlineLesson[],
+    settings: DownloadSettings
+  ) => Promise<'review' | 'done'>
 ) {
   const { select } = await import('@clack/prompts')
   library.save(profile, page)
@@ -91,7 +101,7 @@ export async function preview(
 
   // A pasted lesson is a separate scope. Preserve the course draft.
   const chosen = lesson ? new Set([lesson]) : library.draft(profile, page)
-  const { lessons, labels, items, gaps } = readOutline(page)
+  const { ordered, lessons, labels, items, gaps } = readOutline(page)
   const missing = [...chosen].filter(id => !lessons.has(id))
   const title =
     profile + ' · ' + community + ' / ' + (page.courseTitle || course) + (page.estimated ? ' (estimated)' : '')
@@ -114,14 +124,14 @@ export async function preview(
       for (const id of selected) console.log(labels.get(id))
       for (const id of absent) console.log('Missing from outline · ' + id)
       console.log(settingsSummary(settings))
-      const canDownload = lesson && selected.length === 1
+      const canDownload = selected.length > 0
       const next = await select({
-        message: canDownload ? 'One permitted video · Save in a new folder' : 'Preview only · No download started',
+        message: canDownload ? 'Save selected videos with permission' : 'Preview only · No download started',
         options: [
           back,
           ...(canDownload
             ? [
-                { label: 'Download lesson', value: 'download' },
+                { label: lesson ? 'Download lesson' : 'Download selection', value: 'download' },
                 { label: 'Change for this download', value: 'settings' }
               ]
             : []),
@@ -135,8 +145,16 @@ export async function preview(
         settings = (await editSettings(settings, 'once')) ?? settings
         continue
       }
-      if (next === 'download' && lesson) {
-        if ((await download({ community, course, lesson }, settings)) === 'review') continue
+      if (next === 'download' && canDownload) {
+        const scope = { community, course, title: page.courseTitle || course }
+        if (
+          (await download(
+            scope,
+            ordered.filter(item => chosen.has(item.id)),
+            settings
+          )) === 'review'
+        )
+          continue
         return 'done'
       }
       if (next !== 'edit') return next

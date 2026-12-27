@@ -3,7 +3,14 @@ import { existsSync, linkSync, mkdtempSync, readdirSync, rmSync, statSync, write
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 
-function run(tool: string, args: string[], cwd: string, signal: AbortSignal, input?: string) {
+function run(
+  tool: string,
+  args: string[],
+  cwd: string,
+  signal: AbortSignal,
+  input?: string,
+  progress?: (message: string) => void
+) {
   return new Promise<
     | 'ok'
     | 'missing-tool'
@@ -17,7 +24,19 @@ function run(tool: string, args: string[], cwd: string, signal: AbortSignal, inp
     | 'download-denied'
   >(resolve => {
     if (signal.aborted) return resolve('cancelled')
-    const child = spawn(tool, args, { cwd, signal, stdio: ['pipe', 'ignore', 'pipe'] })
+    const child = spawn(tool, args, { cwd, signal, stdio: ['pipe', 'pipe', 'pipe'] })
+    if (progress) {
+      // Never forward raw tool output, which may include signed URLs.
+      createInterface({ input: child.stdout }).on('line', line => {
+        if (!line.startsWith('transfer|') || signal.aborted) return
+        const [, percent, speed, eta] = line.split('|').map(value => value.trim())
+        const fields = []
+        if (/^\d{1,3}(?:\.\d+)?%$/.test(percent)) fields.push(Number(percent.slice(0, -1)) + '%')
+        if (/^\d+(?:\.\d+)?(?:[KMGT]i)?B\/s$/.test(speed)) fields.push(speed)
+        if (/^(?:\d+:)?\d\d:\d\d$/.test(eta)) fields.push('ETA ' + eta)
+        if (fields.length) progress(fields.join(' · '))
+      })
+    } else child.stdout.resume()
     let diagnostic = ''
     let failed = false
     child.on('error', () => {
@@ -104,13 +123,17 @@ function transfer(
   source: string,
   signal: AbortSignal,
   publicSkoolReferrer: boolean,
-  maxHeight?: number
+  maxHeight?: number,
+  progress?: (message: string) => void
 ) {
   // Apply the ceiling to video only. Separate audio has no height.
   const limit = maxHeight === undefined ? '' : `[height<=${maxHeight}]`
   // Disable URL handoffs by pointing yt-dlp at a staging directory without media tools.
   const args = [
     '--ignore-config',
+    '--newline',
+    '--progress-template',
+    'transfer|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s',
     ...(publicSkoolReferrer ? ['--config-locations', 'referrer.conf'] : []),
     '--no-playlist',
     '--playlist-items',
@@ -134,7 +157,7 @@ function transfer(
     '--batch-file',
     '-'
   ]
-  return run('yt-dlp', args, stage, signal, source + '\n')
+  return run('yt-dlp', args, stage, signal, source + '\n', progress)
 }
 
 function videoUrl(source: string) {
@@ -146,6 +169,10 @@ async function missingTool(signal: AbortSignal) {
   if ((await run('yt-dlp', ['--ignore-config', '--version'], process.cwd(), signal)) !== 'ok')
     return 'Install yt-dlp and check PATH.'
   if ((await run('ffmpeg', ['-version'], process.cwd(), signal)) !== 'ok') return 'Install FFmpeg and check PATH.'
+}
+
+export async function preflightTools(signal: AbortSignal): Promise<'missing-tool' | undefined> {
+  if (await missingTool(signal)) return 'missing-tool'
 }
 
 async function main() {
@@ -172,6 +199,7 @@ async function main() {
 }
 
 type SaveOptions = {
+  progress?: (message: string) => void
   publicSkoolReferrer?: boolean
   report?: (stage: string) => void
   warn?: (message: string) => void
@@ -179,7 +207,7 @@ type SaveOptions = {
 }
 
 export async function saveVideo(directory: string, source: string, signal: AbortSignal, options?: SaveOptions) {
-  if (await missingTool(signal)) return signal.aborted ? 'cancelled' : 'missing-tool'
+  if (await preflightTools(signal)) return signal.aborted ? 'cancelled' : 'missing-tool'
   return saveWithTools(directory, source, signal, options)
 }
 
@@ -187,7 +215,7 @@ async function saveWithTools(
   directory: string,
   source: string,
   signal: AbortSignal,
-  { publicSkoolReferrer = false, report, warn, maxHeight }: SaveOptions = {}
+  { publicSkoolReferrer = false, report, warn, maxHeight, progress }: SaveOptions = {}
 ) {
   const url = videoUrl(source)
   if (!url) return 'restricted'
@@ -211,7 +239,7 @@ async function saveWithTools(
     const config = join(stage, 'referrer.conf')
     if (publicSkoolReferrer) writeFileSync(config, '--referer https://www.skool.com/\n', { flag: 'wx', mode: 0o600 })
     report?.('Media transfer')
-    const result = await transfer(stage, url.href, signal, publicSkoolReferrer, maxHeight)
+    const result = await transfer(stage, url.href, signal, publicSkoolReferrer, maxHeight, progress)
     if (publicSkoolReferrer) rmSync(config)
     if (result !== 'ok') return result === 'failed' ? 'transfer-failed' : result
     report?.('Video verification')

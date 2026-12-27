@@ -50,7 +50,7 @@ with selection_terminal(command) as app:
     assert review.index(b'1. Updated') < review.index(b'2. Welcome')
     marker = Path.home() / 'missing'
     marker.touch()
-    app.step(down * 2 + b'\r', b'Checking Chromium')
+    app.step(down * 4 + b'\r', b'Checking Chromium')
     changed = app.step(b'', b'Discard URL')
     assert b'Remove missing lesson' in changed and b'example' in changed and b'end' in changed
     app.step(down * 3 + b'\r', b'1 saved lesson missing')

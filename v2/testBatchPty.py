@@ -1,0 +1,42 @@
+import sys
+from pathlib import Path
+
+from terminalPty import terminal
+
+command = [sys.argv[1], '.build/testBrowser.js']
+down = b'\x1b[B'
+exit_menu = b'\x1b[A\r'
+totals = 'Completed 2 · Failed 1 · Unresolved 1 · No video 1 · Remaining 0'.encode()
+
+with terminal(command, columns=180, timeout=55) as app:
+    app.step(b'', b'Exit')
+    app.step(b'\r', b'Paste')
+    app.paste(b'https://www.skool.com/demo/classroom/batch', b'Sign in with Chromium', closes_prompt=True)
+    app.step(b'\r', b'Continue')
+    outline = app.step(b'\r', b'Discard URL')
+    assert b'Incomplete' in outline and b'Unresolved ID' in outline
+    # Select out of order, then expand to overlapping scopes.
+    app.step(down * 4 + b'\r', b'1 selected')
+    app.step(down * 2 + b'\r', b'5 selected')
+    review = app.step(b'\r', b'Edit selection')
+    assert b'personal' in review and b'demo / Sample course' in review
+    assert b'5 selected' in review and b'Incomplete' in review
+    assert b'Best available' in review and bytes(Path.home() / 'Downloads') in review
+    assert b'Download selection' in review
+    result = app.step(down + b'\r', b'Exit')
+    assert b'100%' in result
+    for position, title in enumerate(['Intro/One', 'Broken', 'Unknown', 'Reading', 'Intro:One'], 1):
+        marker = f'Lesson {position}/5 · {title}'.encode()
+        assert marker in result, f'Missing lesson {position}'
+        result = result.partition(marker)[2]
+    assert totals in result
+    app.exit(exit_menu)
+    for secret in [b'skool.com', b'.m3u8', b'fixture.invalid', b'signedSecret', b'fixture=yes', b'127.0.0.1']:
+        assert secret not in app.output
+
+with terminal(command, columns=180) as app:
+    app.step(b'', b'Exit')
+    library = app.step(down + b'\r', b'Open and refresh')
+    assert totals in library
+    app.step(b'\x1b', b'Exit')
+    app.exit(exit_menu)

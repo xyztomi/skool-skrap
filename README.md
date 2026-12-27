@@ -44,7 +44,27 @@ or loading sections can leave gaps. Choose **Refresh** to check again.
 
 **My Library** reopens saved items through Chromium. Course choices are saved
 per profile as you edit them. A pasted lesson leaves that course draft intact.
-Keep the library and terminal output private. Course selections are preview only.
+Keep the library and terminal output private.
+
+### Download a selection
+
+Check the profile, selected lessons, quality and destination together, then
+choose **Download selection**. Only confirm videos you have permission to
+save. The app records the selection and settings before checking the folder
+and tools. It downloads the listed lessons once each in classroom order.
+Missing IDs and saved lessons absent from the current outline are excluded.
+
+During a transfer the menu shows the lesson position and reports progress,
+speed and ETA when available. A failed transfer or an unresolved player
+doesn't block later lessons. Only explicit evidence counts as **No video**.
+Press Ctrl+C to stop and return to the menu. **My Library** shows the latest
+run totals for this profile after restart. Remaining includes active and
+pending lessons. Confirming again starts a new run.
+
+Files follow the outline, for example
+`Community/Course/01 - Introduction/01 - Welcome.mp4`. Flat courses omit
+the section folder. Lesson numbers reflect the full discovered outline.
+A filename collision adds a suffix such as ` (2)` to preserve existing files.
 
 To check a saved target headlessly, run `npm run inspect -- classroom`,
 `npm run inspect -- course` or `npm run inspect -- lesson`. See
@@ -76,7 +96,7 @@ The first download uses the best available quality and saves under
 
 Use **Settings** to save a destination and quality for the active profile.
 Choose **Best available** or a maximum height of **1080p**, **720p** or
-**480p**. To override those choices for one lesson, choose **Change for
+**480p**. To override those choices for one run, choose **Change for
 this download** in review, then **Apply once**. Confirm with **Download
 lesson**. The app chooses the highest available height within the limit.
 If no height can be verified within the limit or the folder is unusable,
@@ -84,7 +104,7 @@ you can edit the choices in the same review or go back.
 
 Chromium rechecks access and finds the source automatically. Press Ctrl+C
 to cancel. After FFmpeg verifies decoding, the terminal shows the path to
-`video.mp4` in a fresh folder under your destination. Open it offline to check
+the numbered MP4 under your destination. Open it offline to check
 the content and sound. Each confirmation starts a new download.
 
 For troubleshooting, repeat with `npm run tui -- --diagnostic`.

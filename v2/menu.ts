@@ -1,9 +1,9 @@
 import { browse, recoveryOptions, preview, type Library } from './selection'
 import { targetUrl, type Target } from './target'
 import { promptTarget } from './promptTarget'
-import { editSettings, type DownloadSettings } from './settings'
+import { editSettings } from './settings'
 
-import { downloadLesson } from './download'
+import { downloadSelection } from './download'
 import type { Connection } from './connection'
 
 async function verify(connection: Connection, target: Target, mode: 'automatic' | 'saved' | 'login') {
@@ -94,13 +94,11 @@ async function downloadFromUrl(
   returnTo?: Target
 ) {
   const { select } = await import('@clack/prompts')
-  async function download(lesson: Required<Target>, settings: DownloadSettings): Promise<'review' | 'done'> {
-    const selection = library.confirmDownload(profile, lesson, settings)
-    const outcome = await downloadLesson(connection, selection)
-    if (diagnostic) console.log('Diagnostic · Download outcome · ' + outcome)
-    if (outcome !== 'saved') console.log(downloadRecovery[outcome])
-    return outcome === 'no-format' || outcome === 'destination-error' || outcome === 'missing-tool' ? 'review' : 'done'
-  }
+  const download: Parameters<typeof preview>[3] = (course, lessons, settings) =>
+    downloadSelection(connection, library, profile, course, lessons, settings, outcome => {
+      if (diagnostic) console.log('Diagnostic · Download outcome · ' + outcome)
+      if (outcome !== 'saved') console.log(downloadRecovery[outcome])
+    })
 
   // A library visit can temporarily cover the URL the learner wants to retry.
   function discard(current: Target) {

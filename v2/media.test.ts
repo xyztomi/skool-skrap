@@ -5,7 +5,7 @@ import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
-import { saveVideo } from './media'
+import { preflightTools, saveVideo } from './media'
 import { generateDash, generateHls, generateVideo, serveMedia, verifyOffline } from './mediaFixture'
 
 function folder(t: TestContext) {
@@ -82,6 +82,32 @@ test('save one offline MP4 without displaying the source or retaining source met
     'null',
     '-'
   ])
+})
+
+test('transfer updates show only progress, speed and ETA before video verification', async t => {
+  const video = generateVideo()
+  const { server, url } = await serveMedia(new Map(), 'private.mp4')
+  t.after(() => server.close())
+  // Give the downloader a measurable interval for its ETA.
+  server.removeAllListeners('request')
+  server.on('request', (_, response) => {
+    response.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': video.length })
+    response.write(video.subarray(0, 8192))
+    setTimeout(() => response.end(video.subarray(8192)), 250)
+  })
+  const updates: string[] = []
+  const options = {
+    report: (stage: string) => updates.push(stage),
+    progress: (message: string) => updates.push(message)
+  }
+  assert.equal(await saveVideo(folder(t), `${url}?token=secret`, new AbortController().signal, options), 'saved')
+  assert.equal(updates.shift(), 'Media transfer')
+  assert.equal(updates.pop(), 'Video verification')
+  assert.ok(updates.some(line => line.startsWith('100%')))
+  assert.ok(updates.some(line => line.includes('B/s · ETA ')))
+  for (const line of updates) {
+    assert.match(line, /^\d+(?:\.\d+)?%(?: · \d+(?:\.\d+)?(?:[KMGT]i)?B\/s)?(?: · ETA (?:\d+:)?\d\d:\d\d)?$/)
+  }
 })
 
 test('explain missing tools before transfer', async t => {
@@ -293,6 +319,7 @@ test('missing FFmpeg prevents a media request even when yt-dlp is installed', as
   const original = process.env.PATH
   process.env.PATH = `${bin}:${original}`
   try {
+    assert.equal(await preflightTools(new AbortController().signal), 'missing-tool')
     assert.equal(await saveVideo(directory, url, new AbortController().signal), 'missing-tool')
   } finally {
     process.env.PATH = original

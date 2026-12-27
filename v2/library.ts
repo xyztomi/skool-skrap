@@ -3,7 +3,9 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { DownloadSettings } from './settings'
-import type { Target } from './target'
+import type { OutlineLesson } from './draft'
+
+export type DownloadStatus = 'pending' | 'active' | 'completed' | 'failed' | 'unresolved' | 'no-video'
 
 export type Entry = { id: string | null; title: string | null } & (
   | { selected: boolean }
@@ -44,6 +46,13 @@ export function openLibrary() {
       maxHeight INTEGER,
       destination TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS downloadProgress (
+      download INTEGER PRIMARY KEY REFERENCES confirmedDownloads(id),
+      run TEXT NOT NULL,
+      status TEXT NOT NULL,
+      file TEXT
+    );
+    CREATE INDEX IF NOT EXISTS progressByRun ON downloadProgress(run);
     CREATE TABLE IF NOT EXISTS pages (
       id INTEGER PRIMARY KEY,
       profile TEXT NOT NULL REFERENCES profiles(name),
@@ -108,12 +117,73 @@ export function openLibrary() {
         settings.destination
       )
     },
-    confirmDownload(profile: string, lesson: Required<Target>, settings: DownloadSettings) {
-      db.prepare(`
+    confirmDownload(
+      profile: string,
+      community: string,
+      course: string,
+      lessons: OutlineLesson[],
+      settings: DownloadSettings
+    ) {
+      const run = crypto.randomUUID()
+      const confirm = db.prepare(`
         INSERT INTO confirmedDownloads (profile, community, course, lesson, maxHeight, destination)
         VALUES (?, ?, ?, ?, ?, ?)
-      `).run(profile, lesson.community, lesson.course, lesson.lesson, settings.maxHeight ?? null, settings.destination)
-      return { lesson: { ...lesson }, settings: { ...settings } }
+      `)
+      const pending = db.prepare("INSERT INTO downloadProgress (download, run, status) VALUES (?, ?, 'pending')")
+      db.exec('BEGIN')
+      try {
+        const items = lessons.map(lesson => {
+          const { lastInsertRowid: download } = confirm.run(
+            profile,
+            community,
+            course,
+            lesson.id,
+            settings.maxHeight ?? null,
+            settings.destination
+          )
+          pending.run(download, run)
+          return { download, lesson, target: { community, course, lesson: lesson.id } }
+        })
+        db.exec('COMMIT')
+        return { run, items }
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+      }
+    },
+    record(download: number | bigint, status: DownloadStatus, file?: string) {
+      db.prepare('UPDATE downloadProgress SET status = ?, file = ? WHERE download = ?').run(
+        status,
+        file ?? null,
+        download
+      )
+    },
+    totals(profile: string, run?: string) {
+      const id =
+        run ??
+        db
+          .prepare(`
+        SELECT run FROM downloadProgress JOIN confirmedDownloads ON download = id
+        WHERE profile = ? ORDER BY download DESC LIMIT 1
+      `)
+          .get(profile)?.run
+      if (!id) return
+      const counts: Record<DownloadStatus, number> = {
+        pending: 0,
+        active: 0,
+        completed: 0,
+        failed: 0,
+        unresolved: 0,
+        'no-video': 0
+      }
+      for (const row of db
+        .prepare(`
+        SELECT status, count(*) AS total FROM downloadProgress JOIN confirmedDownloads ON download = id
+        WHERE run = ? AND profile = ? GROUP BY status
+      `)
+        .all(id, profile))
+        counts[row.status as DownloadStatus] = Number(row.total)
+      return counts
     },
     save(profile: string, page: DiscoveredPage) {
       db.prepare(`
