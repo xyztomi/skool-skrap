@@ -1,13 +1,11 @@
 {
   "name": "skool-skrap",
   "version": "1.0.0",
-  "description": "Scrape Skool classroom lessons.",
-  "main": "src/index.js",
+  "description": "Preview Skool classroom selections in a Chromium-backed terminal menu.",
   "scripts": {
     "inspect": "npm run build --silent && node .build/inspectCli.js",
     "review": "sh .github/review.sh",
-    "start": "node main.js",
-    "scrape": "node main.js",
+    "start": "npm run build --silent && node .build/tui.js",
     "test": "npm run build --silent && node --test \".build/*.test.js\" \".github/*.test.js\"",
     "demo:media": "npm run build --silent && node .build/mediaDemo.js",
     "test:media": "npm run build --silent && node --test .build/media.test.js",
@@ -22,10 +20,9 @@
   },
   "keywords": [
     "skool",
-    "puppeteer",
-    "scraper",
+    "chromium",
+    "terminal",
     "video",
-    "automation",
     "yt-dlp"
   ],
   "author": "xyztomi",
@@ -40,15 +37,11 @@
   },
   "homepage": "https://github.com/xyztomi/skool-skrap#readme",
   "engines": {
-    "node": ">=18"
+    "node": ">=24"
   },
   "dependencies": {
     "@clack/prompts": "1.9.0",
-    "patchright": "1.66.1",
-    "puppeteer": "^24.30.0",
-    "puppeteer-extra": "^3.3.6",
-    "puppeteer-extra-plugin-adblocker": "^2.13.6",
-    "puppeteer-extra-plugin-stealth": "^2.11.2"
+    "patchright": "1.66.1"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",

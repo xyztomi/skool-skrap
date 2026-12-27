@@ -29,6 +29,11 @@ export function inspectClassroom(courseOnly = false): { page: DiscoveredPage } |
     lessonTitle: null,
     estimated: false
   }
+  function renderedText(node?: HTMLElement) {
+    // biome-ignore lint/performance/useDomNodeTextContent: Match visible lines and exclude hidden labels and embedded page data.
+    return node?.innerText ?? ''
+  }
+
   function displayTitle(value: string | null | undefined, limit: number) {
     if (!value) return null
     const text = value.trim().replace(/\s+/g, ' ')
@@ -80,9 +85,9 @@ export function inspectClassroom(courseOnly = false): { page: DiscoveredPage } |
   if (course) return inspectCourse()
   function inspectCourse() {
     const heading = Array.from(document.querySelectorAll<HTMLElement>('[class*="CourseMenuTopTitleText" i]')).find(
-      element => visible(element) && element.innerText.trim()
+      element => visible(element) && renderedText(element).trim()
     )
-    const lines = document.body.innerText
+    const lines = renderedText(document.body)
       .split(/\n+/)
       .map(line => line.trim().replace(/\s+/g, ' '))
       .filter(Boolean)
@@ -144,7 +149,7 @@ export function inspectClassroom(courseOnly = false): { page: DiscoveredPage } |
         candidates(node, selector).find(child => child.closest(sectionSelector) === node && !child.closest(rowSelector))
       const label =
         own(':scope > ' + sortableHeader) || own('[class*="SetTitle"], h2, h3') || own('button, [aria-expanded]')
-      const title = displayTitle(label?.innerText || node.innerText.split('\n')[0], 180)
+      const title = displayTitle(renderedText(label) || renderedText(node).split('\n')[0], 180)
       const collapsed = node.matches('[aria-expanded="false"]') || Boolean(own('[aria-expanded="false"]'))
       return { id, title, collapsed, children: [] as Entry[] }
     }
@@ -163,7 +168,7 @@ export function inspectClassroom(courseOnly = false): { page: DiscoveredPage } |
       for (const link of links) ids.add(linkLessonId(link))
       const id = ids.size === 1 ? validId([...ids][0]) : null
       const label = candidates(node, '[class*="MenuItemTitle"]')[0] || links[0] || node
-      return { id, title: displayTitle(label.innerText, 180), selected: Boolean(id && id === lessonId) }
+      return { id, title: displayTitle(renderedText(label), 180), selected: Boolean(id && id === lessonId) }
     }
 
     // A flat menu without a sidebar landmark can mix marked rows and
@@ -268,7 +273,7 @@ export function inspectClassroom(courseOnly = false): { page: DiscoveredPage } |
     // The sidebar title can precede a percentage.
     const progress = lines.findIndex((line, i) => i > 0 && /^(100|\d{1,2})\s*%$/.test(line))
     const lesson = lessonId && lessons.get(lessonId)?.title
-    let title = heading?.innerText.trim()
+    let title = renderedText(heading).trim()
     if (!title && progress > 0 && (lesson || outline.entries.length)) {
       const candidate = lines[progress - 1]
       if (
@@ -323,7 +328,7 @@ export function inspectClassroom(courseOnly = false): { page: DiscoveredPage } |
         image => visible(image) && !image.closest('[aria-hidden=true]')
       )
       const cover = images.length === 1 ? images[0].getAttribute('src') : null
-      const title = tile.innerText.trim().split('\n')[0].trim()
+      const title = renderedText(tile).trim().split('\n')[0].trim()
       if (!cover || !title) continue
       tiles.add(tile)
       const matches = courses.filter(
@@ -349,7 +354,7 @@ export function inspectClassroom(courseOnly = false): { page: DiscoveredPage } |
     }
   }
   // Keep unconfirmed tiles separate. Never click them to guess a route.
-  const labels = new Set(document.body.innerText.split(/\s+/))
+  const labels = new Set(renderedText(document.body).split(/\s+/))
   for (const node of document.querySelectorAll('a, button, [role="tab"], span, div')) {
     if (node.childElementCount === 0 && node.textContent && node.textContent.length < 30 && visible(node)) {
       labels.add(node.textContent.trim())

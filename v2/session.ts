@@ -263,6 +263,16 @@ function detectPage({
   const menu =
     rows +
     ', aside, [class*="CourseMenuWrapper"], :is(nav, [role="navigation"]):is([aria-label="Course lessons" i], [aria-label="Course outline" i])'
+  // A flat outline can also contain unmarked links between visible lesson
+  // rows. Require both boundaries so next/previous navigation stays out.
+  const marked =
+    '[data-lesson-id], [data-rbd-draggable-id^="module-"], [data-rbd-draggable-id^="setModule-"], [aria-roledescription="sortable"]:has(> a)'
+  function hasRow(link: Element, direction: 'previousElementSibling' | 'nextElementSibling') {
+    for (let node = link[direction]; node; node = node[direction]) {
+      if (node.matches(marked) && visible(node)) return true
+    }
+    return false
+  }
   const lessons = new Set<string>()
   for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     if (link.origin !== requested.origin || link.username || link.password || !visible(link)) continue
@@ -270,7 +280,9 @@ function detectPage({
     if (classroom && !sample) {
       const prefix = requested.pathname + '/'
       if (path.startsWith(prefix) && /^[\w-]{1,128}$/.test(path.slice(prefix.length))) return 'visible'
-    } else if (path === requested.pathname && link.closest(menu) && link.textContent.trim()) {
+    } else if (path === requested.pathname && link.textContent.trim()) {
+      if (!link.closest(menu) && !(hasRow(link, 'previousElementSibling') && hasRow(link, 'nextElementSibling')))
+        continue
       const ids = new URLSearchParams(link.search).getAll('md')
       const lesson = requested.searchParams.get('md')
       if (ids.length !== 1 || !/^[\w-]{1,128}$/.test(ids[0])) continue

@@ -43,7 +43,7 @@ with selection_terminal(command) as app:
 (Path.home() / 'changed').touch()
 with selection_terminal(command) as app:
     app.step(b'', b'Exit')
-    app.step(down + b'\r', b'My Library')
+    app.step(down + b'\r', b'Open and refresh')
     app.step(down + b'\r', b'2 selected')
     review = app.step(b'\r', b'Edit selection')
     assert review.index(b'1. Updated') < review.index(b'2. Welcome')
@@ -61,6 +61,10 @@ with selection_terminal(command) as app:
 
 with selection_terminal(command) as app:
     app.step(b'', b'Exit')
+    app.step(b'\r', b'Paste')
+    app.paste(base + b'/abc?md=moved', b'Discard URL', closes_prompt=True)
+    assert b'different page' in app.output
+    app.step(b'\r', b'Exit')
     app.step(down + b'\r', b'Open and refresh')
     app.step(down * 2 + b'\r', b'0 selected')
     app.step(b'\x1b', b'Exit')
@@ -68,6 +72,9 @@ with selection_terminal(command) as app:
     assert b'Welcome' in entries
     lesson = app.step(down * 3 + b'\r', b'Discard URL')
     assert b'2. Welcome' in lesson and b'1 selected' in lesson
+    # Discarding the library lesson should leave the unrelated pasted URL intact.
+    app.step(b'\x1b[A\r', b'Exit')
+    assert b'different page' in app.step(b'\r', b'Discard URL')
     app.step(b'\r', b'Exit')
     app.exit(exit_menu)
 

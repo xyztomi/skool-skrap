@@ -1,13 +1,15 @@
 import { chromium } from 'patchright'
 import type { Entry } from './library'
 import { discover } from './discovery'
+import { connection } from './connection'
+import { temporaryHome } from './testTerminal'
 import { classroomLayout, layouts } from './browserFixtures'
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { checkCourse, courseUrl, profilePath, trackDocument, withProfile } from './session'
+import { checkCourse, courseUrl, profilePath, readiness, trackDocument, withProfile } from './session'
 
 test('profile paths cannot escape the profile directory', () => {
   for (const name of ['../me', '', '.', '/tmp', 'Me']) {
@@ -181,6 +183,45 @@ for (const change of ['same-URL reload', 'lesson change and return'] as const) {
     assert.equal(invalidated(), 'redirected')
   })
 }
+
+test('a lesson between marked rows verifies the profile and counts in diagnostics', async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body: classroomLayout('mixed.html') }))
+  const course = 'https://www.skool.com/demo/classroom/abc'
+  const target = course + '?md=two'
+  const lines: string[] = []
+  const previous = process.env.HOME
+  const home = temporaryHome(t)
+  process.env.HOME = home
+  t.after(() => {
+    if (previous === undefined) delete process.env.HOME
+    else process.env.HOME = previous
+  })
+  assert.equal(homedir(), home)
+  await mkdir(join(home, '.skool-skrap'))
+  const profile = connection(
+    'mixed',
+    async (_directory, _visible, run) => run(page),
+    line => lines.push(line)
+  )
+  const result = await profile.check(
+    { community: 'demo', course: 'abc', lesson: 'two' },
+    new AbortController().signal,
+    'saved'
+  )
+  assert.ok(typeof result === 'object')
+  assert.equal(result.lesson, 'two')
+  assert.equal(profile.state(), 'connected')
+  assert.ok(lines.includes('Lesson rows 3'))
+  const outside = course + '?md=outside'
+  await page.goto(outside)
+  assert.equal(await readiness(page, outside), 'partial')
+  await page.goto(target)
+  await page.locator('[data-lesson-id="three"]').evaluate(node => node.setAttribute('hidden', ''))
+  assert.equal(await readiness(page, target), 'partial')
+})
 
 test('recognize matching sidebar lessons without the legacy title', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'sortable-'))

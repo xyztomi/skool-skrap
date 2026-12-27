@@ -58,13 +58,3 @@ fixtures in CI.
 Keep private links, account data, raw HTML and transcripts out of reports.
 A count is evidence of rendered rows only. Verify discovery order and
 completeness separately.
-
-## Legacy Puppeteer
-
-Node.js 18+ runs the original scraper. Check edited scripts with
-`node --check` or `bash -n`. For an authorized manual scrape, verify
-`TARGET_URL` and a root-level `cookie.json`. Running `npm start` or
-`npm run scrape` replaces `stream-links.json` on success. Compare counts
-and titles with the menu and confirm a known video has nonempty streams.
-The separate `bash download-streams.sh` requires jq and yt-dlp and writes
-under `downloads/`.
