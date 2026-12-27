@@ -57,7 +57,7 @@ export async function browse(library: Library, profile: string) {
   if (typeof choice === 'object') return choice
 }
 
-export async function preview(library: Library, profile: string, page: DiscoveredPage) {
+export async function preview(library: Library, profile: string, page: DiscoveredPage, diagnostic = false) {
   const { select } = await import('@clack/prompts')
   library.save(profile, page)
   const { community, course, lesson } = page
@@ -106,9 +106,19 @@ export async function preview(library: Library, profile: string, page: Discovere
       console.log((lesson ? 'Lesson ready' : 'Review selection') + ' · ' + summary)
       for (const id of selected) console.log(labels.get(id))
       for (const id of absent) console.log('Missing from outline · ' + id)
+      const canTest = diagnostic && lesson && selected.length === 1
       const next = await select({
-        message: 'Preview only · No download started',
-        options: [back, ...(lesson ? [] : [{ label: 'Edit selection', value: 'edit' }]), refresh, replace, discard]
+        message: canTest
+          ? 'One permitted video · Best available · New folder in ~/Downloads'
+          : 'Preview only · No download started',
+        options: [
+          back,
+          ...(canTest ? [{ label: 'Test download', value: 'test' }] : []),
+          ...(lesson ? [] : [{ label: 'Edit selection', value: 'edit' }]),
+          refresh,
+          replace,
+          discard
+        ]
       })
       if (next !== 'edit') return next
       review = false

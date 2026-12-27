@@ -64,8 +64,10 @@ async function fixture(t: TestContext, content: () => string) {
       await page.close()
     }
   }
-  const profile = connection('demo', launch)
+  const diagnostics: string[] = []
+  const profile = connection('demo', launch, line => diagnostics.push(line))
   return {
+    diagnostics,
     home,
     profile,
     save: (signal = new AbortController().signal) => profile.downloadConfirmed(target, home, signal)
@@ -267,7 +269,7 @@ test('a permitted browser playlist can still refuse a separate download without 
     response.writeHead(status).end()
   })
   let visits = 0
-  const { home, profile, save } = await fixture(t, () => {
+  const { home, profile, save, diagnostics } = await fixture(t, () => {
     visits++
     const policy = visits === 1 ? 'no-referrer' : 'unsafe-url'
     return `<main data-lesson-id="example">
@@ -276,6 +278,10 @@ test('a permitted browser playlist can still refuse a separate download without 
     </main>`
   })
   assert.equal(await save(), 'download-denied')
+  assert.ok(diagnostics.includes('Media discovery'))
+  assert.ok(diagnostics.includes('Media transfer'))
+  assert.ok(!diagnostics.includes('Video verification'))
+  assert.doesNotMatch(diagnostics.join(' '), /private|master\.m3u8|127\.0\.0\.1|example|https?:/i)
   status = 401
   assert.equal(await save(), 'download-auth-required')
   assert.equal(visits, 2)

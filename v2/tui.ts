@@ -15,14 +15,12 @@ export async function run(launch = withProfile) {
     const profile = library.selected() ?? 'personal'
     if (!validProfile(profile)) throw new Error('Invalid profile')
     library.select(profile)
+    const diagnostic = process.argv.slice(2).includes('--diagnostic')
     await runMenu(
       profile,
       library,
-      connection(
-        profile,
-        launch,
-        process.argv.slice(2).includes('--diagnostic') ? line => console.log('Diagnostic · ' + line) : undefined
-      )
+      connection(profile, launch, diagnostic ? line => console.log('Diagnostic · ' + line) : undefined),
+      diagnostic
     )
   } finally {
     library.close()

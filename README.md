@@ -10,7 +10,7 @@ npx patchright install chromium
 npm run tui
 ```
 
-`npm start` opens the same menu. The TUI currently stops at selection preview.
+`npm start` opens the same menu. The default menu stops at selection preview. Use [diagnostic mode](#test-one-lesson-download) to test a single lesson.
 For a standalone video check, see [media tools](#check-one-permitted-video-locally).
 
 Press Enter on **Download from URL**, paste one HTTPS classroom, course or
@@ -44,7 +44,7 @@ or loading sections can leave gaps. Choose **Refresh** to check again.
 
 **My Library** reopens saved items through Chromium. Course choices are saved
 per profile as you edit them. A pasted lesson leaves that course draft intact.
-Keep the library and terminal output private. This preview stops before
+Keep the library and terminal output private. The default preview stops before
 [video downloads](https://github.com/xyztomi/skool-skrap/issues/8).
 
 To check a saved target headlessly, run `npm run inspect -- classroom`,
@@ -65,6 +65,20 @@ visible heading and sidebar, distinct visible lesson links in the menu and the c
 These lines omit URLs, account and lesson identifiers, titles and cookies.
 A visible row count does not establish the full course size. The normal
 menu still shows your local profile name.
+
+### Test one lesson download
+
+Install [the media tools](#check-one-permitted-video-locally) and run
+`npm run tui -- --diagnostic`. Choose **Download from URL**, paste one
+Skool lesson link and check the selected lesson. **Back** is the default.
+Choose **Test download** only for a video you have permission to save.
+This starts a real download at the best available quality. It can be large.
+
+Press Ctrl+C during the test to cancel. On success the terminal shows the
+path to `video.mp4` in a fresh folder under `~/Downloads`. Open it offline
+to check the content and sound. Share only **Diagnostic** lines.
+See [download troubleshooting](docs/agents/browser-verification.md#download-troubleshooting)
+if the check stops.
 
 ## Check one permitted video locally
 

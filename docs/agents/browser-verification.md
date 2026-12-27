@@ -60,3 +60,37 @@ fixtures in CI.
 Keep private links, account data, raw HTML and transcripts out of reports.
 A count is evidence of rendered rows only. Verify discovery order and
 completeness separately.
+
+## Download troubleshooting
+
+Run [the single-lesson check](../../README.md#test-one-lesson-download).
+Record the revision, the last **Diagnostic** stage and the outcome. Keep
+private links, signed tokens, request headers, file paths and transcripts
+out of reports. Stage lines announce the start of work.
+
+| Last observation | What to check |
+| --- | --- |
+| Profile check fails | Resolve sign-in, browser availability or lesson access before testing media. |
+| Media discovery | Check the exact lesson, visible player and matching request in `v2/lessonMedia.ts`. Missing requests leave the lesson unresolved. |
+| Media transfer | Compare the selected request with the yt-dlp input in `v2/connection.ts` and `v2/media.ts`. A browser success and a downloader refusal can coexist. |
+| Video verification | Check FFmpeg availability, disk space, local processing and decoding. |
+| Download outcome · saved | The file passed decoding and was published. Verify the intended lesson and audio offline before claiming live playback. |
+
+For a 401 or 403, identify the client that received it. Compare request
+method, redirect status, expiry and whether the verified request used only
+the public Skool origin. Keep comparisons in memory. A policy claim alone
+does not identify the cause of a refusal. Do not infer a missing Bearer
+token, forward credentials, invent a referrer or retry a denial. Explicit
+expiry allows one fresh lookup with the same lesson and grant.
+
+For v1 comparisons, inspect `git show 7214b06^:download-streams.sh` along
+with `src/playback.js` and `src/streams.js` at the same revision. The shell
+script supplied the public referrer. V2 preserves it only when the matched
+request sent that exact origin and keeps the signed source on stdin.
+
+Run `npm run test:focus -- .build/lessonMedia.test.js .build/media.test.js .build/journey.test.js`.
+The diagnostic journey drives the real menu and routes the expected synthetic
+Mux playlist to local HLS. The server checks each request. Offline decoding
+runs after server shutdown. Record this separately from live results.
+If the learner cancels, report cancellation and any observed cleanup.
+Network activity alone does not establish a completed download.
