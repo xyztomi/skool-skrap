@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -20,7 +20,10 @@ export async function serveMedia(assets: Map<string, Buffer>, name: string) {
   const server = createServer((request, response) => {
     const path = request.url?.split('?')[0].slice(1) ?? ''
     const data = assets.get(path)
-    const type = path.endsWith('.mpd') ? 'application/dash+xml' : 'video/mp4'
+    const types: Record<string, string> = {
+      mpd: 'application/dash+xml', m3u8: 'application/vnd.apple.mpegurl', ts: 'video/mp2t'
+    }
+    const type = types[path.split('.').pop() ?? ''] ?? 'video/mp4'
     response.writeHead(data ? 200 : 404, { 'Content-Type': type, 'Content-Length': data?.length ?? 0 })
     response.end(data)
   })
@@ -29,4 +32,22 @@ export async function serveMedia(assets: Map<string, Buffer>, name: string) {
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error('Missing loopback port')
   return { server, url: `http://127.0.0.1:${address.port}/${name}` }
+}
+
+export function generateHls() {
+  const directory = mkdtempSync(join(tmpdir(), 'hls-fixture-'))
+  try {
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:d=3',
+      '-c:v', 'libx264', '-g', '25', '-f', 'hls', '-hls_time', '1', 'stream.m3u8'], { cwd: directory })
+    return new Map(readdirSync(directory).map(file => [file, readFileSync(join(directory, file))]))
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+}
+
+export async function verifyOffline(server: Server, file: string) {
+  await new Promise<void>(resolve => server.close(() => resolve()))
+  execFileSync('ffmpeg', ['-v', 'error', '-xerror', '-protocol_whitelist', 'file',
+    '-f', 'mp4', '-i', file, '-map', '0:v:0',
+    '-abort_on', 'empty_output', '-f', 'null', '-'])
 }

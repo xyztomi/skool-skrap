@@ -4,8 +4,8 @@ Use `gh` from the repository root. Before filing the first issue in a session, r
 `gh repo view --json nameWithOwner` and verify the target is `xyztomi/skool-skrap`.
 
 - Publish issues and specs with `gh issue create --title "..." --body "..."`.
-- Find open work with `gh issue list --state open`. Filter with `--label` as needed.
-- Fetch a ticket with `gh issue view <n> --json number,title,body,labels,comments`.
+- List open work with `gh issue list --state open --json number,title`. Add `parent,blockedBy` for dependency planning.
+- Fetch the selected ticket with `gh issue view <n> --json number,title,body,parent,blockedBy`. Read the linked parent spec with `gh issue view <parent> --json body`. Request comments when needed for decisions or verification.
 - Change labels with `gh issue edit <n> --add-label <label>` or `--remove-label <label>`.
 - Link child issues with `gh issue edit <parent> --add-sub-issue <child>`.
 - Record blockers with `gh issue edit <child> --add-blocked-by <blocker>`.
@@ -36,8 +36,11 @@ Use issues for work requests and PRs for delivery. The v2 rewrite continues on
    `npm test` passed for that revision. If the hook is disabled, skips the
    suite or tests another checkout, run `npm test` on the reviewed revision
    before opening the PR. Record results and any manual checks in the PR.
-   GitHub checks the review range, Firefox package, companion fixtures,
-   TypeScript and sharing terminal.
+   GitHub checks the review range, Firefox package and full account-free suite.
+   For #8, run `REQUIRE_LESSON_JOURNEY=1 npm test`. The test in
+   `v2/journey.test.ts` must drive the real menu with a simulated Firefox
+   connection. Only the browser fixture receives the media URL. CI requires
+   this test when the PR body includes `Closes #8`.
 4. Verify independently before asking the learner for help.
    - Run the relevant automated checks. For layout bugs, reproduce the
      reported structure with a sanitized fixture in both browser engines.

@@ -5,7 +5,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
-import { generateVideo, serveMedia } from './mediaFixture'
+import { generateHls, generateVideo, serveMedia, verifyOffline } from './mediaFixture'
 
 function folder(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'media check-'))
@@ -135,4 +135,14 @@ exec "$real" "$@"
   assert.ok(calls.includes('yt-dlp'))
   assert.ok(calls.includes('ffmpeg'))
   assert.ok(!calls.includes('leak'), 'A media tool received private source data in its arguments')
+})
+
+test('standalone media command saves a local HLS playlist for offline playback', async t => {
+  const directory = folder(t)
+  const { server, url } = await serveMedia(generateHls(), 'stream.m3u8')
+  t.after(() => server.close())
+  const result = await runMediaCli(directory, url + '?token=secret')
+  assert.equal(result.status, 0, result.output)
+  assert.doesNotMatch(result.output, /stream\.m3u8|secret|127\.0\.0\.1/)
+  await verifyOffline(server, join(directory, 'video.mp4'))
 })
