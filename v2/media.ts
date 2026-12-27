@@ -223,7 +223,12 @@ async function saveWithTools(
   } catch {
     return 'destination-error'
   } finally {
-    rmSync(stage, { recursive: true, force: true })
+    try {
+      rmSync(stage, { recursive: true, force: true })
+    } catch {
+      // A cleanup failure must not replace the publication or recovery result.
+      console.error('Could not remove temporary files. Check the destination for a hidden .media- folder.')
+    }
   }
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
@@ -307,4 +307,19 @@ test('a ceiling includes video at the limit and retains separate DASH audio', as
   t.after(() => server.close())
   assert.equal(await saveVideo(directory, url, new AbortController().signal, { maxHeight: 90 }), 'saved')
   await verifyOffline(server, join(directory, 'video.mp4'))
+})
+
+test('keep a destination error when write access is revoked before publication and cleanup', {
+  skip: process.getuid?.() === 0 || process.platform === 'win32'
+}, async t => {
+  const directory = folder(t)
+  const { server, url } = await serveMedia(new Map([['private.mp4', generateVideo()]]), 'private.mp4')
+  t.after(() => server.close())
+  server.once('request', () => chmodSync(directory, 0o500))
+  try {
+    assert.equal(await saveVideo(directory, url, new AbortController().signal), 'destination-error')
+    assert.ok(!readdirSync(directory).includes('video.mp4'))
+  } finally {
+    chmodSync(directory, 0o700)
+  }
 })
