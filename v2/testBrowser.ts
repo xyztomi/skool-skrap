@@ -94,6 +94,16 @@ run((directory, visible, action, options) =>
         }
         const lesson = 'https://www.skool.com/demo/classroom/abc?md='
         const classroom = 'https://www.skool.com/demo/classroom'
+        if (url === classroom + '/long') {
+          const links = ['first', 'broken', 'unknown', 'reading'].map(
+            id => `<a href="?md=${id}">${'Long title '.repeat(14)}${id}</a>`
+          )
+          return route.fulfill({
+            contentType: 'text/html',
+            body:
+              '<h1 class="CourseMenuTopTitleText">Sample course</h1><aside>' + links.join('') + '</aside>' + hydration
+          })
+        }
         if (url === classroom + '/batch' || url.startsWith(classroom + '/batch?md=')) {
           if (!(await route.request().headerValue('cookie'))) return route.fulfill({ status: 401 })
           const id = new URL(url).searchParams.get('md')

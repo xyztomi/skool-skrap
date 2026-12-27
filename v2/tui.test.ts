@@ -56,3 +56,11 @@ test(
   },
   t => runPty(t, 'v2/testContainmentPty.py', { env: { FIXTURE_CHROMIUM: chromium.executablePath() }, timeout: 35000 })
 )
+
+test(
+  'page wrapped lesson titles above the confirmation on narrow terminals',
+  {
+    skip: process.platform === 'win32' && 'Requires a POSIX pseudo-terminal'
+  },
+  t => runPty(t, 'v2/testReviewPty.py', { env: { FIXTURE_CHROMIUM: chromium.executablePath() }, timeout: 25000 })
+)

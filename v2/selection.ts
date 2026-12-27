@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from 'node:util'
 import { field, heading, highlight, muted, row, success, warning } from './terminal'
 import { editSettings, settingsSummary, type DownloadSettings } from './settings'
 import { readOutline, type OutlineLesson } from './draft'
@@ -120,14 +121,20 @@ export async function preview(
     const count = highlight(selected.length + ' selected')
     if (review) {
       // Leave room for the summary and the keyboard options on a 24-row terminal.
-      const pageSize = Math.max(1, process.stdout.rows - 20)
+      let available = Math.max(1, process.stdout.rows - 20)
       const entries = [
         ...selected.map(({ id }) => labels.get(id) ?? id),
         ...absent.map(id => warning('Missing · ' + id))
       ]
-      const end = Math.min(offset + pageSize, entries.length)
-      const paged = entries.length > pageSize
-      if (!paged) offset = 0
+      let end = offset
+      while (end < entries.length) {
+        const width = stripVTControlCharacters(field('', entries[end])).length
+        const rows = Math.ceil(width / Math.max(1, process.stdout.columns))
+        if (end > offset && rows > available) break
+        available -= rows
+        end++
+      }
+      const paged = offset > 0 || end < entries.length
       function showLessons() {
         const label = entries.length === 1 ? 'Lesson' : 'Lessons'
         for (const [index, name] of entries.slice(offset, end).entries()) console.log(field(index ? '' : label, name))
