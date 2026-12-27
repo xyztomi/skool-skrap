@@ -16,31 +16,48 @@ function title(value: unknown, limit: number) {
 function selection(body: string, profile: string): SharedPage | null {
   const data = JSON.parse(body)
   const { origin, community, course, lesson, courseTitle, lessonTitle, estimated } = data
-  if (Object.keys(data).length !== 8 || data.profile !== profile ||
+  const { links, cards } = data
+  if (cards !== undefined && (course || !estimated ||
+      !Number.isSafeInteger(cards) || cards < 1)) return null
+  if (links !== undefined && (course || estimated !== Boolean(cards) || !Array.isArray(links) || !links.length ||
+      !links.every(identifier) || new Set(links).size !== links.length)) return null
+  if (Object.keys(data).length !== 8 + Number(Boolean(links)) + Number(Boolean(cards)) || data.profile !== profile ||
       origin !== 'https://www.skool.com' || !identifier(community) ||
       !(course === null || identifier(course)) || !(lesson === null || identifier(lesson)) ||
       !title(courseTitle, 140) || !title(lessonTitle, 180) || typeof estimated !== 'boolean' ||
       (!course && (courseTitle || lesson)) || (!lesson && lessonTitle)) return null
 
-  return { origin, community, course, lesson, courseTitle, lessonTitle, estimated }
+  return { origin, community, course, lesson, courseTitle, lessonTitle, estimated, links, cards }
 }
 
-function summary(profile: string, page: SharedPage) {
+function summary(profile: string, page: SharedPage, linked = false) {
   const { community, course, lesson, courseTitle, lessonTitle, estimated } = page
+  const location = 'Profile ' + profile + ' · Community ' + community
+  if (!course) {
+    const details = [location]
+    if (page.links) details.push('Confirmed links: ' + page.links.join(', '))
+    if (page.cards) details.push(page.cards + (page.cards === 1 ? ' estimated card' : ' estimated cards'))
+    if (!page.links && !page.cards) details.push('Course count unavailable')
+    details.push('Access unverified')
+    if (!page.links || page.cards) details.push('Open or refresh a course in Firefox and share it.')
+    return details.join(' · ')
+  }
   const describe = (name: string | null, id: string | null) =>
     id ? (name || 'title unconfirmed') + ' [' + id + ']' : 'none selected'
   return [
-    'Profile ' + profile, 'Community ' + community,
+    location,
     'Course ' + describe(courseTitle, course), 'Lesson ' + describe(lessonTitle, lesson),
-    estimated ? 'estimated — check in Firefox' : 'visible page only'
-  ].join(' · ')
+    linked ? 'Confirmed link' : '',
+    estimated ? 'estimated — check in Firefox' : '', 'Access unverified',
+    !courseTitle || (lesson && !lessonTitle) ? 'Unresolved · Open or refresh the page in Firefox and share it.' : ''
+  ].filter(Boolean).join(' · ')
 }
 
 function listen(requested?: string) {
   const library = openLibrary()
   let profile = requested ?? library.selected() ?? 'personal'
   library.select(profile)
-  const help = 'Enter create NAME, list, switch NAME, d to disconnect, r to reconnect or q to quit.'
+  const help = 'Paste a Skool link or enter browse [COMMUNITY [COURSE]], create NAME, list, switch NAME, d to disconnect, r to reconnect or q to quit.'
   let key = ''
   const server = createServer({ requestTimeout: 5000 }, async (request, response) => {
     const { origin, host, authorization } = request.headers
@@ -59,7 +76,7 @@ function listen(requested?: string) {
     }
     const length = Number(request.headers['content-length'])
     if (request.method !== 'POST' || request.headers['content-type'] !== 'application/json' ||
-        !(length > 0 && length <= 4096) || !key || authorization !== 'Bearer ' + key) return reject()
+        !(length > 0 && length <= 262144) || !key || authorization !== 'Bearer ' + key) return reject()
     try {
       let body = ''
       for await (const chunk of request.setEncoding('utf8')) body += chunk
@@ -80,8 +97,22 @@ function listen(requested?: string) {
     }
   })
 
-  function showPages() {
-    for (const page of library.pages(profile)) console.log(summary(profile, page))
+  function showPages(community?: string, browsing = false) {
+    const pages = library.pages(profile).filter(page => !community || page.community === community)
+    if (!pages.length && browsing) console.log('Open or refresh the classroom in Firefox and share it.')
+    for (const page of pages) console.log(summary(profile, page))
+  }
+
+  function openCourse(community: string, course: string, lesson: string | null) {
+    const pages = library.pages(profile).filter(page => page.community === community)
+    const saved = pages.find(page => page.course === course)
+    const linked = pages.some(page => page.links?.includes(course))
+    const lessonTitle = saved?.lesson === lesson ? saved.lessonTitle : null
+    const target = {
+      origin: 'https://www.skool.com', community, course, lesson, lessonTitle,
+      courseTitle: saved?.courseTitle ?? null, estimated: saved?.estimated ?? false
+    }
+    console.log(summary(profile, target, linked))
   }
 
   function pair() {
@@ -109,6 +140,17 @@ function listen(requested?: string) {
       if (command === 'r') return pair()
       if (command === 'q') return input.close()
       const [action, name, ...rest] = command.split(/\s+/)
+      if (action === 'browse' && (!name || identifier(name))) {
+        if (!rest.length) return showPages(name, true)
+        if (rest.length === 1 && identifier(rest[0])) return openCourse(name, rest[0], null)
+      }
+      const target = /^https:\/\/www\.skool\.com\/([^/?]+)\/classroom(?:\/([^/?]+)\/?(?:\?md=([^/?]+))?|\/?)$/.exec(command)
+      if (target && target.slice(1).every(id => id === undefined || identifier(id))) {
+        const [, community, course, lesson] = target
+        if (!course) return showPages(community, true)
+        return openCourse(community, course, lesson ?? null)
+      }
+      if (command.includes('/')) return console.log('Invalid Skool link. Paste a classroom, course or lesson URL.')
       const names = library.names()
       if (command === 'list') {
         console.log('Profiles: ' + names.map(n => n === profile ? '*' + n : n).join(', '))

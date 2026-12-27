@@ -143,16 +143,22 @@ function inspectClassroom() {
     if (hasLesson) return detected('Lesson URL detected', 'Could not confirm the course title. Check again after the lesson loads.', outline)
     if (outline.loading) return { heading: 'Course loading', detail: community, outline }
   } else {
-    const paths = new Set()
+    const links = new Set()
+    const linkedNodes = []
+    const cardSelector = '[data-course-id], [class*="CourseCard" i], [data-testid*="course-card" i]'
     for (const link of document.links) {
-      if (link.origin === location.origin && link.pathname.startsWith('/' + community + '/classroom/') &&
+      if (!link.username && !link.password && link.origin === location.origin &&
+          link.pathname.startsWith('/' + community + '/classroom/') &&
           /^\/[\w-]+\/classroom\/[\w-]+\/?$/.test(link.pathname) && visible(link)) {
-        paths.add(link.pathname.replace(/\/$/, ''))
+        const id = validId(link.pathname.split('/')[3])
+        if (id) {
+          links.add(id)
+          // A CourseCardTitle can sit beside the cover inside the same card.
+          const card = link.closest('[data-course-id], [data-testid="course-card" i], .CourseCard, [class*="CourseCardWrapper" i]')
+          linkedNodes.push(card || link.closest(cardSelector) || link)
+        }
       }
     }
-    if (paths.size) return detected('Classroom detected', community + ' · ' + paths.size +
-      (paths.size === 1 ? ' visible course link' : ' visible course links'))
-
     // Some classrooms navigate from clickable tiles without exposing a course URL.
     // Keep these separate from confirmed links and never click a tile to test it.
     const labels = new Set(document.body.innerText.split(/\s+/))
@@ -164,16 +170,15 @@ function inspectClassroom() {
     const classroomNav = labels.has('Classroom') &&
       ['Community', 'Calendar', 'Members', 'Leaderboards'].some(label => labels.has(label))
     const cards = new Set()
-    for (const item of document.querySelectorAll(
-      '[data-course-id], [class*="CourseCard" i], [data-testid*="course-card" i], img, picture, div, span'
-    )) {
+    for (const item of document.querySelectorAll(cardSelector + ', img, picture, div, span')) {
       if (item.closest('nav, header, aside, footer, [role="navigation"]')) continue
-      const explicit = item.matches('[data-course-id], [class*="CourseCard" i], [data-testid*="course-card" i]')
+      const explicit = item.matches(cardSelector)
       if (!explicit && !classroomNav) continue
       const { width, height } = item.getBoundingClientRect()
       if (width < 140 || height < 70 || !visible(item)) continue
       if (!explicit && !item.matches('img, picture') &&
           !getComputedStyle(item).backgroundImage.includes('url(')) continue
+      if (linkedNodes.some(node => node.contains(item) || item.contains(node))) continue
       cards.add(item)
     }
     // Nested card wrappers and their cover images represent one tile.
@@ -182,9 +187,18 @@ function inspectClassroom() {
         cards.delete(parent)
       }
     }
-    if (cards.size) return detected('Classroom detected', community + ' · ' + cards.size +
-      (cards.size === 1 ? ' possible course card' : ' possible course cards') +
-      '. Open a course to check its title.')
+    const detail = [community]
+    if (links.size) {
+      page.links = [...links]
+      detail.push(links.size + (links.size === 1 ? ' visible course link' : ' visible course links'))
+    }
+    if (cards.size) {
+      page.cards = cards.size
+      page.estimated = true
+      detail.push(cards.size + (cards.size === 1 ? ' possible course card' : ' possible course cards') +
+        '. Open a course to check its title.')
+    }
+    if (links.size || cards.size) return detected('Classroom detected', detail.join(' · '))
     if (classroomNav) return detected('Classroom detected',
       community + ' · Course count unavailable. Open a course to check its title.')
   }

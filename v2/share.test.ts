@@ -149,3 +149,118 @@ test('creating and switching profiles clears the screen and scrollback before sh
     timeout: 10000
   })
 })
+
+const classroom = { course: null, courseTitle: null, lesson: null, lessonTitle: null, estimated: false }
+
+test('browse refreshes classroom links and courses by identity across restart', { timeout: 8000 }, async t => {
+  const home = temporaryHome(t)
+  const { terminal, nextLine, key, port } = await startTerminal(t, home)
+  const send = sharePage(port)
+  await nextLine()
+  await nextLine()
+  for (const fields of [
+    { links: ['abc'] }, { ...classroom, links: ['../bad'] },
+    { ...classroom, links: ['abc'], cards: 3 }, { ...classroom, cards: -1 }
+  ]) assert.equal((await send(key, 'personal', fields)).status, 403)
+  assert.equal((await send(key, 'personal', { ...classroom, links: ['abc', 'old'] })).status, 204)
+  assert.match(await nextLine(), /demo.*confirmed links.*abc.*old/i)
+  for (const fields of [{ ...classroom, links: ['abc', 'def'] }, {}, { courseTitle: 'Updated' }]) {
+    terminal.stdin.write('r\n')
+    const token = (await nextLine()).split(':')[2]
+    await nextLine()
+    await nextLine()
+    assert.equal((await send(token, 'personal', fields)).status, 204)
+    await nextLine()
+  }
+  const closed = once(terminal, 'exit')
+  terminal.stdin.write('q\n')
+  await closed
+  const reopened = await startTerminal(t, home, [])
+  await reopened.nextLine()
+  await reopened.nextLine()
+  reopened.terminal.stdin.write('browse demo\nlist\n')
+  for (let i = 0; i < 2; i++) {
+    assert.match(await reopened.nextLine(), /demo.*confirmed links.*abc, def/i)
+    assert.match(await reopened.nextLine(), /Updated.*abc.*xyz.*access unverified/i)
+  }
+  assert.match(await reopened.nextLine(), /^Profiles/)
+})
+
+test('browse keeps visual counts estimated and asks for Firefox help', async t => {
+  const { nextLine, key, port, terminal } = await startTerminal(t)
+  await nextLine()
+  await nextLine()
+  const fields = { ...classroom, estimated: true, cards: 3 }
+  assert.equal((await sharePage(port)(key, 'personal', fields)).status, 204)
+  terminal.stdin.write('browse\n')
+  const received = await nextLine()
+  assert.match(received, /demo.*3 estimated cards.*open or refresh.*Firefox/i)
+  assert.equal(await nextLine(), received)
+})
+
+test('pasted targets preserve the requested lesson within the current profile', async t => {
+  const { terminal, nextLine, port, key } = await startTerminal(t)
+  await nextLine()
+  await nextLine()
+  assert.equal((await sharePage(port)(key, 'personal')).status, 204)
+  await nextLine()
+  const url = 'https://www.skool.com/demo/classroom'
+  terminal.stdin.write([
+    url, url + '/abc/', url + '/abc?md=xyz', url + '/abc?md=other',
+    url + '/unknown', 'create work', url + '/abc?md=xyz', 'list', ''
+  ].join('\n'))
+  assert.match(await nextLine(), /demo.*Introduction/)
+  assert.match(await nextLine(), /Introduction.*abc.*none selected/)
+  assert.match(await nextLine(), /Introduction.*First lesson.*xyz.*Access unverified/)
+  const other = await nextLine()
+  assert.match(other, /Introduction.*other.*Open or refresh.*Firefox/)
+  assert.doesNotMatch(other, /First lesson|xyz/)
+  assert.match(await nextLine(), /Open or refresh.*Firefox/)
+  assert.match(await nextLine(), /^Selected work/)
+  const missing = await nextLine()
+  assert.match(missing, /Open or refresh.*Firefox/)
+  assert.doesNotMatch(missing, /Introduction|First lesson/)
+  assert.match(await nextLine(), /^Profiles/)
+})
+
+test('foreign and malformed targets are rejected without echoing private input', async t => {
+  const { terminal, nextLine } = await startTerminal(t)
+  await nextLine()
+  await nextLine()
+  for (const url of [
+    'https://example.org/demo/classroom', 'https://private@www.skool.com/demo/classroom',
+    'http://www.skool.com/demo/classroom', 'https://www.skool.com/demo/../demo/classroom',
+    ...['?md=a', '/abc?md=', '/abc?md=a&md=b', '/a/b', '/%2F', '/abc?token=private']
+      .map(path => 'https://www.skool.com/demo/classroom' + path)
+  ]) {
+    terminal.stdin.write(url + '\n')
+    assert.equal(await nextLine(), 'Invalid Skool link. Paste a classroom, course or lesson URL.')
+  }
+})
+
+test('browsing a linked course distinguishes it from an unknown pasted target', async t => {
+  const { terminal, nextLine, key, port } = await startTerminal(t)
+  await nextLine()
+  await nextLine()
+  await sharePage(port)(key, 'personal', { ...classroom, links: ['abc'] })
+  await nextLine()
+  terminal.stdin.write('browse demo abc\nhttps://www.skool.com/demo/classroom/missing?md=first\n')
+  assert.match(await nextLine(), /abc.*Confirmed link.*Open or refresh.*Firefox/)
+  const unknown = await nextLine()
+  assert.match(unknown, /missing.*first.*Unresolved.*Firefox/)
+  assert.doesNotMatch(unknown, /visible page|Confirmed link/)
+})
+
+test('mixed classrooms keep confirmed links separate from estimated cards', async t => {
+  const { nextLine, key, port, terminal } = await startTerminal(t)
+  await nextLine()
+  await nextLine()
+  const send = sharePage(port)
+  const fields = { ...classroom, links: ['abc'], estimated: true }
+  assert.equal((await send(key, 'personal', fields)).status, 403)
+  assert.equal((await send(key, 'personal', { ...fields, cards: 2 })).status, 204)
+  terminal.stdin.write('browse\n')
+  const received = await nextLine()
+  assert.match(received, /Confirmed links: abc.*2 estimated cards.*Firefox/)
+  assert.equal(await nextLine(), received)
+})

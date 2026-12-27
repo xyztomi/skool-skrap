@@ -10,6 +10,8 @@ export type SharedPage = {
   lesson: string | null
   courseTitle: string | null
   lessonTitle: string | null
+  cards?: number
+  links?: string[]
   estimated: boolean
 }
 
@@ -35,6 +37,9 @@ export function openLibrary() {
       profile TEXT NOT NULL REFERENCES profiles(name)
     );
   `)
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('pages') WHERE name = 'discovery'`).get()) {
+    db.exec('ALTER TABLE pages ADD COLUMN discovery TEXT')
+  }
   return {
     selected: () => db.prepare('SELECT profile FROM selection').get()?.profile as string | undefined,
     names: () => db.prepare('SELECT name FROM profiles ORDER BY name').all().map(row => row.name as string),
@@ -44,16 +49,26 @@ export function openLibrary() {
     },
     save(profile: string, page: SharedPage) {
       db.prepare(`
-        INSERT INTO pages (profile, origin, community, course, lesson, courseTitle, lessonTitle, estimated)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(profile, page.origin, page.community, page.course, page.lesson,
-        page.courseTitle, page.lessonTitle, Number(page.estimated))
+        INSERT OR REPLACE INTO pages
+          (id, profile, origin, community, course, lesson, courseTitle, lessonTitle, estimated, discovery)
+        VALUES (
+          (SELECT max(id) FROM pages WHERE profile = ? AND community = ? AND course IS ?),
+          ?, ?, ?, ?, ?, ?, ?, ?, ?
+        )
+      `).run(profile, page.community, page.course, profile, page.origin, page.community, page.course, page.lesson,
+        page.courseTitle, page.lessonTitle, Number(page.estimated), JSON.stringify({ links: page.links, cards: page.cards }))
     },
     pages(profile: string) {
       return db.prepare(`
-        SELECT origin, community, course, lesson, courseTitle, lessonTitle, estimated
-        FROM pages WHERE profile = ? ORDER BY id
-      `).all(profile).map(row => ({ ...row, estimated: Boolean(row.estimated) }) as SharedPage)
+        SELECT origin, community, course, lesson, courseTitle, lessonTitle, estimated, discovery
+        FROM pages WHERE id IN (
+          SELECT max(id) FROM pages WHERE profile = ? GROUP BY community, course
+        ) ORDER BY community, course
+      `).all(profile).map(({ discovery, ...row }) => ({
+        ...row,
+        ...JSON.parse(String(discovery ?? '{}')),
+        estimated: Boolean(row.estimated)
+      }) as SharedPage)
     },
     close: () => db.close()
   }
