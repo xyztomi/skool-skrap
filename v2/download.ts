@@ -111,7 +111,13 @@ export async function downloadSelection(
   const { run, items, course, settings } = selection
   const controller = new AbortController()
   const { signal } = controller
-  const cancel = () => controller.abort()
+  const finish = connection.trackCancellation(signal)
+  const progress = transferLine()
+  const cancel = () => {
+    // Clear the in-place row before abort listeners print diagnostics.
+    progress.end?.()
+    controller.abort()
+  }
   process.on('SIGINT', cancel)
   function totals() {
     const counts = library.totals(profile, run)
@@ -165,7 +171,7 @@ export async function downloadSelection(
         if (realpathSync(root) !== root) throw new Error('Destination moved')
         stage = mkdtempSync(join(root, '.lesson-'))
         for (let attempt = 1; ; attempt++) {
-          outcome = await connection.downloadConfirmed(target, stage, signal, settings.maxHeight, transferLine())
+          outcome = await connection.downloadConfirmed(target, stage, signal, settings.maxHeight, progress)
           if (outcome !== 'network' && outcome !== 'lookup-transient') break
           if (attempt === 3) break
           console.log(warning(`Network error · Attempt ${attempt + 1}/3 in ${attempt}s · Ctrl+C to cancel`))
@@ -210,5 +216,6 @@ export async function downloadSelection(
     return 'done'
   } finally {
     process.off('SIGINT', cancel)
+    finish()
   }
 }

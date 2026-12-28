@@ -1,4 +1,3 @@
-import signal
 import sqlite3
 import sys
 import time
@@ -21,7 +20,7 @@ def open_quality(app):
     app.open_quality()
 
 
-with terminal(command, timeout=35, read_size=32) as app:
+with terminal(command, timeout=35, read_size=32, controlling=diagnostic and outcome == 'saved') as app:
     app.step(b'', b'Exit')
     app.step(b'\r', b'Paste')
     app.paste(lesson, b'Sign in with Chromium', closes_prompt=True)
@@ -48,8 +47,8 @@ with terminal(command, timeout=35, read_size=32) as app:
         app.step(b'\r', b'Discard URL')
     if diagnostic and outcome == 'saved':
         app.step(b'\x1b[B\r', b'Media discovery')
-        app.child.send_signal(signal.SIGINT)
-        cancelled = app.step(b'', b'Exit')
+        cancelled = app.step(b'\x03', b'Exit')
+        assert b'Cancellation requested' in cancelled and b'Terminal control restored' in cancelled
         assert b'Download outcome' in cancelled and b'cancelled' in cancelled
         assert not (Path.home() / 'transfer').exists()
         assert not list((Path.home() / 'Downloads').iterdir())
@@ -81,6 +80,13 @@ with terminal(command, timeout=35, read_size=32) as app:
         app.step(down + b'\r', b'Apply once')
         assert b'480p max' in app.step(b'\x1b', b'Discard URL')
         app.step(b'\r', b'Exit')
+    elif diagnostic and outcome == 'saved':
+        # The lifecycle timings can scroll the heading off a 24-row terminal.
+        start = len(app.output)
+        app.step(down + b'\r', b'Media discovery')
+        lesson_screen = app.screen()
+        app.wait_for_prompt(b'Exit', start)
+        result = app.output[start:]
     else:
         result = app.step(down + b'\r', b'Exit')
     if outcome in ('lookup-failed', 'lookup-reset'):
@@ -92,9 +98,11 @@ with terminal(command, timeout=35, read_size=32) as app:
         if diagnostic:
             stages.append(b'Video verification')
         screen = app.screen()
-        for heading in ['Lesson 1/1', 'Skool Skrap']:
-            line = max(i for i, text in enumerate(screen) if heading in text)
-            assert line > 0 and not screen[line - 1]
+        if not diagnostic:
+            lesson_screen = screen
+        for heading, rows in [('Lesson 1/1', lesson_screen), ('Skool Skrap', screen)]:
+            line = max(i for i, text in enumerate(rows) if heading in text)
+            assert line > 0 and not rows[line - 1]
         assert any('Remaining 0' in line for line in screen)
         stages.append(b'Video saved')
     else:

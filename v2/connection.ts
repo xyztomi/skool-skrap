@@ -6,10 +6,21 @@ import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { chromium, type Page } from 'patchright'
-import { checkCourse, openLogin, ProfileError, profilePath, readiness, trackDocument, withProfile } from './session'
+import {
+  type BrowserStage,
+  checkCourse,
+  openLogin,
+  ProfileError,
+  profilePath,
+  readiness,
+  trackDocument,
+  withProfile
+} from './session'
 import { parseTarget, targetUrl, type Target } from './target'
 
 const CANCEL_GRACE_MS = 750
+type CheckStage =
+  BrowserStage | 'Lesson verification started' | 'Course verification started' | 'Classroom verification started'
 
 export function connection(
   profile: string,
@@ -45,17 +56,27 @@ export function connection(
     media?: MediaLookup
   ) {
     if (signal.aborted) return 'cancelled' as const
+    const start = performance.now()
+    let active = true
+    function stage(event: CheckStage) {
+      if (active) report?.(`${event} · ${Math.round(performance.now() - start)}ms`)
+    }
     let grace: NodeJS.Timeout | undefined
     let cancel: (() => void) | undefined
     const cancelled = new Promise<'cancelled'>(resolve => {
       cancel = () => {
-        grace = setTimeout(() => resolve('cancelled'), CANCEL_GRACE_MS)
+        const requested = performance.now()
+        grace = setTimeout(() => {
+          report?.(`Chromium cleanup pending · ${Math.round(performance.now() - requested)}ms`)
+          resolve('cancelled')
+        }, CANCEL_GRACE_MS)
       }
       signal.addEventListener('abort', cancel, { once: true })
     })
     try {
-      return await Promise.race([check(target, signal, step, undefined, media), cancelled])
+      return await Promise.race([check(target, signal, step, undefined, media, stage), cancelled])
     } finally {
+      active = false
       clearTimeout(grace)
       if (cancel) signal.removeEventListener('abort', cancel)
     }
@@ -67,7 +88,8 @@ export function connection(
     signal: AbortSignal,
     authorizationStep?: 'saved' | (() => Promise<boolean>),
     sample?: Sample,
-    media?: MediaLookup
+    media?: MediaLookup,
+    stage?: (event: CheckStage) => void
   ): Promise<
     | 'grant-error'
     | 'redirected'
@@ -100,7 +122,7 @@ export function connection(
             if (status !== 'loaded') return status
             return !signal.aborted && (await authorizationStep())
           },
-          { signal }
+          { signal, stage }
         )
         if (cancelled() || !completed) return 'cancelled'
         if (completed !== true) return completed
@@ -111,6 +133,13 @@ export function connection(
         false,
         async page => {
           report?.('Browser launched for headless check')
+          stage?.(
+            target.lesson
+              ? 'Lesson verification started'
+              : target.course
+                ? 'Course verification started'
+                : 'Classroom verification started'
+          )
           const { invalidated, denied } = trackDocument(page, url, report)
           await page.addInitScript(preventPlayback, false)
           const observer = media && observeLesson(page, media.lesson)
@@ -134,7 +163,7 @@ export function connection(
             observer?.stop()
           }
         },
-        { signal }
+        { signal, stage }
       )
       if (cancelled()) return 'cancelled'
       if (!sample && result === 'login-required' && original && !disconnect()) return 'grant-error'
@@ -160,6 +189,21 @@ export function connection(
   }
 
   return {
+    trackCancellation(signal: AbortSignal) {
+      if (!report) return () => {}
+      const start = performance.now()
+      let requested: number | undefined
+      function cancel() {
+        requested = performance.now()
+        report?.(`Cancellation requested · ${Math.round(requested - start)}ms`)
+      }
+      signal.addEventListener('abort', cancel, { once: true })
+      return () => {
+        signal.removeEventListener('abort', cancel)
+        if (requested !== undefined)
+          report?.(`Terminal control restored · ${Math.round(performance.now() - requested)}ms`)
+      }
+    },
     saved: () => existsSync(join(directory, 'Local State')),
     state() {
       const id = authorization()

@@ -8,7 +8,9 @@ Trace Chromium discovery through `v2/discovery.ts` and the self-contained serial
 
 For downloads, trace `v2/selection.ts` → `v2/download.ts` → `v2/connection.ts` → `v2/lessonMedia.ts` → `v2/media.ts` and [ADR-0004](docs/adr/0004-video-download-engine.md). For transfer failures or v1 comparisons, see [download troubleshooting](docs/agents/browser-verification.md#download-troubleshooting) and `v2/lessonMedia.test.ts`.
 
-For terminal layout and progress, see `v2/terminal.ts` and the screen checks in `v2/terminalPty.py`. For batch recovery and cancellation, see `v2/journey.test.ts`, `v2/testBatchPty.py`, `v2/testInterruptPty.py` and `v2/testContainmentPty.py`.
+For terminal layout and progress, see `v2/terminal.ts` and the screen checks in `v2/terminalPty.py`. For saved files and checksums see `v2/recovery.ts`. For HTTP retries see `v2/network.ts` and `v2/download.ts`.
+
+For cancellation, trace `v2/menu.ts` or `v2/download.ts` → `v2/connection.ts` → `v2/session.ts`. Follow the [cancellation checklist](docs/agents/browser-verification.md#cancellation-checklist). For interruption, restart, batch and destination tests see `v2/journey.test.ts`, `v2/testInterruptPty.py`, `v2/testResumePty.py`, `v2/testBatchPty.py` and `v2/testContainmentPty.py`.
 
 For site-facing changes, follow [browser verification](docs/agents/browser-verification.md). Always inspect the live page and its rendered HTML headlessly before editing and verify the same workflow again after the change. Trace the existing workflow before replacing it.
 

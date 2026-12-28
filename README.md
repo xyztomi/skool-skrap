@@ -192,12 +192,23 @@ or TypeScript and `ruff format <file>` for Python. Rerun the checks after editin
 
 ## Parallel tests
 
+Use `--changed` to test the combined working tree in a temporary build.
+
+```sh
+npm run test:isolated -- --changed -- .build/journey.test.js
+```
+
+This includes staged and unstaged edits, renames, deletions and nonignored
+new files. It uses the working copy of v2 TypeScript, Python, tsconfig and
+HTML fixtures, GitHub scripts and workflows, the pre-push hook and package
+metadata. You can add other inputs explicitly or through a manifest.
+
 Before splitting work, agree on shared types and error outcomes. Assign
 each file one owner and make shared dependencies available before running
 tests that import them.
 
-For concurrent work, list each agent’s new, changed and deleted files before
-the second `--`, then the test files to run.
+To exclude other agents’ edits, omit `--changed`. List each agent’s new,
+changed and deleted files before the second `--`, then the test files to run.
 
 ```sh
 npm run test:isolated -- v2/session.ts v2/session.test.ts -- .build/session.test.js
@@ -216,8 +227,8 @@ npm run test:isolated -- --manifest "$manifest" v2/menu.ts v2/tui.test.ts -- .bu
 
 The runner extracts the committed snapshot with Git and tar, overlays the
 listed working files and creates a temporary build and home directory.
-Include any uncommitted dependencies in the list. Unlisted changes, even
-staged ones, stay out of the build. Runs share installed packages and
+When listing files manually, include any uncommitted dependencies. Unlisted
+changes, even staged ones, stay out of that build. Runs share installed packages and
 browser binaries. Avoid installing dependencies during parallel tests.
 Run the [focused local checks](#local-delivery-checks) on the combined worktree before review.
 

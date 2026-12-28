@@ -3,9 +3,28 @@ const { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, s
 const { tmpdir } = require('node:os')
 const { dirname, join, resolve } = require('node:path')
 
-function overlayFiles(args) {
+function isBuildInput(file) {
+  return (
+    /^v2\/(?:.*\.(?:ts|py)|tsconfig\.json|fixtures\/.*\.html)$/.test(file) ||
+    /^\.github\/(?:.*\.(?:js|sh)|workflows\/.*\.ya?ml)$/.test(file) ||
+    file === '.githooks/pre-push' ||
+    /^package(?:-lock)?\.json$/.test(file)
+  )
+}
+
+function overlayFiles(args, cwd = process.cwd()) {
   const files = new Set()
   for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--changed') {
+      const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).split('\0')
+      // Treat a rename as a deletion and an addition so both paths overlay HEAD.
+      const tracked = git('diff', '--name-only', '-z', '--no-renames', 'HEAD', '--')
+      const untracked = git('ls-files', '--others', '--exclude-standard', '-z')
+      for (const file of [...tracked, ...untracked]) {
+        if (isBuildInput(file)) files.add(file)
+      }
+      continue
+    }
     if (args[i] !== '--manifest') {
       files.add(args[i])
       continue
@@ -59,7 +78,9 @@ function run(args) {
   const split = args.indexOf('--')
   const tests = args.slice(split + 1)
   if (split < 0 || !tests.length || tests.some(file => !/^\.(build|github)\/[\w.-]+\.test\.js$/.test(file)))
-    throw new Error('Usage: npm run test:isolated -- [--manifest <path>] [edited files] -- .build/name.test.js')
+    throw new Error(
+      'Usage: npm run test:isolated -- [--changed] [--manifest <path>] [edited files] -- .build/name.test.js'
+    )
   const dir = mkdtempSync(join(tmpdir(), 'skool-test-'))
   try {
     snapshot(process.cwd(), dir, overlayFiles(args.slice(0, split)))
