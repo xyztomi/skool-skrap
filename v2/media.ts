@@ -40,13 +40,17 @@ function run(
       // Never forward raw tool output, which may include signed URLs.
       createInterface({ input: child.stdout }).on('line', line => {
         if (!line.startsWith('transfer|') || signal.aborted) return
-        const [, status, percent, speed, eta] = line.split('|').map(value => value.trim())
-        // Fragment size estimates fluctuate. Only a finished track reaches 100%.
+        const [, status, percent, speed, eta, index, count] = line.split('|').map(value => value.trim())
+        // Without segment sizes yt-dlp can estimate 100% during the first fragment.
+        const completed = Number(index)
+        const total = Number(count)
+        const fragmented = Number.isInteger(completed) && completed >= 0 && Number.isInteger(total) && total > 0
         const measured = /^\d{1,3}(?:\.\d+)?%$/.test(percent)
         if (status === 'finished') position = 100
+        else if (fragmented) position = Math.min(99.9, Math.round((completed * 1000) / total) / 10)
         else if (measured) position = Math.max(position, Math.min(99.9, Number(percent.slice(0, -1))))
         const update: TransferUpdate = { part }
-        if (position || measured) update.percent = position
+        if (position || fragmented || measured) update.percent = position
         if (/^\d+(?:\.\d+)?(?:[KMGT]i)?B\/s$/.test(speed)) update.speed = speed
         if (/^(?:\d+:)?\d\d:\d\d$/.test(eta)) update.eta = eta
         if (update.percent !== undefined || update.speed || update.eta) progress.update(update)
@@ -162,7 +166,7 @@ function transfer(
     '--ignore-config',
     '--newline',
     '--progress-template',
-    'transfer|%(progress.status)s|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s',
+    'transfer|%(progress.status)s|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.fragment_index)s|%(progress.fragment_count)s',
     ...(publicSkoolReferrer ? ['--config-locations', 'referrer.conf'] : []),
     '--no-playlist',
     '--playlist-items',
