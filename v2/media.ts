@@ -38,13 +38,19 @@ function run(
     // The standalone command still receives the terminal's foreground signals.
     const group = Boolean(input) && process.platform !== 'win32' && require.main !== module
     const child = spawn(tool, args, { cwd, signal, detached: group, stdio: ['pipe', 'pipe', 'pipe'] })
-    function stopGroup() {
+    let killTimer: NodeJS.Timeout | undefined
+    function signalGroup(name: NodeJS.Signals) {
       if (!child.pid) return
       try {
-        process.kill(-child.pid, 'SIGTERM')
+        process.kill(-child.pid, name)
       } catch {
         // The group may already have exited with the direct child.
       }
+    }
+    function stopGroup() {
+      signalGroup('SIGTERM')
+      // A helper can outlive the direct child and keep its output pipes open.
+      killTimer = setTimeout(() => signalGroup('SIGKILL'), 1500)
     }
     if (group) signal.addEventListener('abort', stopGroup, { once: true })
     if (progress || report) {
@@ -96,8 +102,16 @@ function run(
       diagnostic = (diagnostic + chunk).slice(-4096)
     })
     // Wait for the process to close even on abort, before removing its work directory.
-    child.on('close', code => {
-      if (group) signal.removeEventListener('abort', stopGroup)
+    child.on('close', (code, killedBy) => {
+      if (group) {
+        signal.removeEventListener('abort', stopGroup)
+        clearTimeout(killTimer)
+        if (signal.aborted) {
+          // Also stop helpers that closed their pipes before exiting.
+          signalGroup('SIGKILL')
+          if (killedBy === 'SIGTERM' || killedBy === 'SIGKILL') report?.('Transfer interrupted')
+        }
+      }
       if (signal.aborted) return resolve('cancelled')
       if (!child.pid) return resolve('missing-tool')
       if (!failed && code === 0) return resolve('ok')

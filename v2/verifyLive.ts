@@ -7,6 +7,13 @@ import { runMenu } from './menu'
 import { validProfile } from './profile'
 import { withProfile } from './session'
 
+// Keep these PTY markers independent of lesson titles and completion bars.
+// The media engine reports Progress only for measured downloading events.
+function transferEvent(line: string) {
+  if (line.startsWith('Progress · Part 1 · ')) console.log('\x1edownloading')
+  if (line === 'Transfer interrupted') console.log('\x1einterrupted')
+}
+
 // The driver starts a new terminal for each restart. Only the selected profile
 // may reuse a real grant. All library writes and other profiles stay disposable.
 async function run(directory: string, launch: typeof withProfile) {
@@ -30,7 +37,7 @@ async function run(directory: string, launch: typeof withProfile) {
           const row = selected.get()
           return current() && row?.profile === profile && row?.revision === revision
         }
-        return connection(name, launch, undefined, undefined, active, name === profile ? root : directory)
+        return connection(name, launch, transferEvent, undefined, active, name === profile ? root : directory)
       })
     } finally {
       library.close()

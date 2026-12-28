@@ -56,6 +56,24 @@ if os.environ.get('FIXTURE_LESSON') == 'resume':
     attempts = Path.home() / 'attempts'
     with attempts.open('a') as log:
         print(key, file=log)
+    if key == 'broken' and (Path.home() / 'finished-only').exists():
+        import time
+        print('transfer|finished|100%|NA|NA|NA|NA', flush=True)
+        time.sleep(0.5)
+        sys.exit(1)
+    stubborn = Path.home() / 'stubborn'
+    if key == 'broken' and stubborn.exists():
+        # A helper inherits the pipes and ignores the first group signal.
+        stubborn.unlink()
+        helper = '''
+import signal, time
+from pathlib import Path
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+print('transfer|downloading|20%|NA|NA|1|5', flush=True)
+time.sleep(6)
+(Path.home() / 'survived').touch()
+'''
+        sys.exit(subprocess.run([sys.executable, '-c', helper]).returncode)
     if (Path.home() / 'unavailable').exists():
         sys.exit('ERROR: HTTP Error 503: Service Unavailable')
     if key == 'broken' and (Path.home() / 'slow').exists():

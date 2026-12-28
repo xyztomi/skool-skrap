@@ -33,9 +33,21 @@ except Blocked:
 else:
     raise AssertionError('Verification accepted an expired session')
 expired.unlink()
-(home / 'slow').touch()
+finished = home / 'finished-only'
+finished.touch()
+try:
+    verify(links, [*command, '--verify'])
+except Blocked:
+    assert (home / 'attempts').read_text().splitlines() == ['first', 'broken']
+    assert not list(home.glob('skool-check-*'))
+else:
+    raise AssertionError('A finished-only progress update passed as an interrupted transfer')
+finished.unlink()
+(home / 'attempts').unlink()
+(home / 'stubborn').touch()
 verify(links, [*command, '--verify'])
 assert (library.read_bytes(), grant.read_bytes()) == before
 assert not (home / 'Downloads').exists()
 assert (home / 'attempts').read_text().splitlines() == ['first', 'broken', 'broken']
 assert not list(home.glob('skool-check-*'))
+assert not (home / 'survived').exists()

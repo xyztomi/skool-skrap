@@ -39,24 +39,17 @@ def wait(app, keys, marker):
         b'Check available space': 'Check the temporary destination.',
         b'Check yt-dlp': 'Check yt-dlp and FFmpeg on PATH.',
         b'No format fits': 'No video fits the 480p limit.',
-        b'Skool Skrap': 'The menu returned before the expected step.',
     }
     while True:
         output = app.output[start:]
-        if marker == b'Exit':
-            heading = output.find(b'Skool Skrap')
-            if heading >= 0:
-                if marker in output[heading:]:
-                    return output
-                if not app.read():
-                    raise Blocked('Verification terminal closed.')
-                continue
-        elif marker == b'Part 1':
-            # A lesson title can also contain 'Part 1'. Wait for the transfer bar.
-            if any((bar + '  Part 1').encode() in output for bar in ('─', '━')):
-                return output
-        elif marker in output:
+        # Titles may contain individual menu labels. Require the menu controls.
+        main = b'Download from URL' in output and b'Resume Downloads' in output and b'Exit' in output
+        if marker == b'Exit' and main:
             return output
+        if marker != b'Exit' and marker in output:
+            return output
+        if main:
+            raise Blocked('The menu returned before the expected step.')
         for text, message in failures.items():
             if text in output:
                 raise Blocked(message)
@@ -86,8 +79,9 @@ def download(app, link, interrupt=False):
     review = wait(app, b'\x1b[200~' + link + b'\x1b[201~\r', b'Discard URL')
     check(b'Download lesson' in review and b'480p max' in review, 'Lesson review unavailable.')
     if interrupt:
-        wait(app, down + b'\r', b'Part 1')
+        wait(app, down + b'\r', b'\x1edownloading')
         stopped = wait(app, b'\x03', b'Exit')
+        check(b'\x1einterrupted' in stopped, 'The downloader finished before interruption.')
         check(b'Download cancelled' in stopped and b'Remaining 1' in stopped, 'Transfer did not pause.')
     else:
         check(b'Video saved' in wait(app, down + b'\r', b'Exit'), 'First video was not saved.')
