@@ -44,7 +44,7 @@ matches = [key for key in playlists
            if source == f'https://stream.fixture.invalid/{key}.m3u8?token=signedSecret\\n']
 if len(matches) != 1:
     sys.exit(1)
-(Path.home() / 'transfer').touch(exist_ok=len(playlists) > 1 or os.environ.get('FIXTURE_LESSON') == 'interrupt')
+(Path.home() / 'transfer').touch(exist_ok=len(playlists) > 1 or os.environ.get('FIXTURE_LESSON') in ('interrupt', 'resume'))
 if any('://' in arg or 'signedSecret' in arg or 'fixture=yes' in arg for arg in args):
     sys.exit(1)
 key = matches[0]
@@ -216,7 +216,7 @@ test('Ctrl+C stops an active local transfer and keeps it pending after restart',
       PATH: `${tools}:${process.env.PATH}`,
       no_proxy: '127.0.0.1'
     },
-    timeout: 40000
+    timeout: 60000
   })
 })
 
@@ -232,5 +232,20 @@ test('resume an interrupted course and repair a damaged download after restart',
       no_proxy: '127.0.0.1'
     },
     timeout: 150000
+  })
+})
+
+test('keep two profiles separate when resuming the same lesson after sign-in expires', async t => {
+  const { server, url } = await serveMedia(generateHlsMaster(), 'stream.m3u8')
+  t.after(() => server.close())
+  const tools = mediaTools(t, { broken: url })
+  await runPty(t, 'v2/testProfilesPty.py', {
+    env: {
+      FIXTURE_LESSON: 'resume',
+      FIXTURE_CHROMIUM: chromium.executablePath(),
+      PATH: `${tools}:${process.env.PATH}`,
+      no_proxy: '127.0.0.1'
+    },
+    timeout: 90000
   })
 })

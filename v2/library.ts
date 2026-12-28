@@ -115,11 +115,27 @@ export function openLibrary() {
     if (!db.prepare("SELECT 1 FROM pragma_table_info('downloadProgress') WHERE name = ?").get(column))
       db.exec(`ALTER TABLE downloadProgress ADD COLUMN ${column} TEXT`)
   }
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('selection') WHERE name = 'revision'").get())
+    db.exec('ALTER TABLE selection ADD COLUMN revision INTEGER NOT NULL DEFAULT 0')
+  const active = db.prepare('SELECT revision FROM selection WHERE profile = ?')
   return {
+    profiles: () =>
+      db
+        .prepare('SELECT name FROM profiles ORDER BY name')
+        .all()
+        .map(row => String(row.name)),
+    activation(name: string) {
+      const revision = active.get(name)?.revision
+      return () => revision !== undefined && active.get(name)?.revision === revision
+    },
     selected: () => db.prepare('SELECT profile FROM selection').get()?.profile as string | undefined,
     select(name: string) {
       db.prepare('INSERT OR IGNORE INTO profiles VALUES (?)').run(name)
-      db.prepare('INSERT OR REPLACE INTO selection VALUES (1, ?)').run(name)
+      db.prepare(`
+        INSERT INTO selection (id, profile) VALUES (1, ?)
+        ON CONFLICT(id) DO UPDATE SET profile = excluded.profile, revision = revision + 1
+        WHERE profile <> excluded.profile
+      `).run(name)
     },
     settings(profile: string): DownloadSettings {
       const row = db.prepare('SELECT maxHeight, destination FROM downloadSettings WHERE profile = ?').get(profile)

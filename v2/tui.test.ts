@@ -64,3 +64,11 @@ test(
   },
   t => runPty(t, 'v2/testReviewPty.py', { env: { FIXTURE_CHROMIUM: chromium.executablePath() }, timeout: 25000 })
 )
+
+test(
+  'discard stale reviews, draft edits and interactive sign-in after a profile switch',
+  {
+    skip: process.platform === 'win32' && 'Requires a POSIX pseudo-terminal'
+  },
+  t => runPty(t, 'v2/testSwitchPty.py', { env: { FIXTURE_CHROMIUM: chromium.executablePath() }, timeout: 45000 })
+)

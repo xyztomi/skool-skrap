@@ -5,19 +5,10 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 // Only the fixture replaces the visible login window with an isolated
 // Chromium instance. The server sets a persistent, synthetic sign-in cookie.
-import { openLibrary } from './library'
 import { run } from './tui'
 import { withProfile } from './session'
 
 const hydration = '<script>history.replaceState({}, "", location.href)</script>'
-
-// Simulate the persisted profile selection. The TUI still performs
-// authorization and all discovery and draft operations for this profile.
-if (process.argv.includes('--work-profile')) {
-  const library = openLibrary()
-  library.select('work')
-  library.close()
-}
 
 run((directory, visible, action, options) =>
   withProfile(
@@ -105,8 +96,11 @@ run((directory, visible, action, options) =>
           })
         }
         if (url === classroom + '/batch' || url.startsWith(classroom + '/batch?md=')) {
-          if (!(await route.request().headerValue('cookie'))) return route.fulfill({ status: 401 })
+          const cookie = await route.request().headerValue('cookie')
+          if (!cookie || (existsSync(join(homedir(), 'expire-batch')) && cookie !== 'fixture=renewed'))
+            return route.fulfill({ status: 401 })
           const id = new URL(url).searchParams.get('md')
+          if (id === 'last' && existsSync(join(homedir(), 'expire-last'))) return route.fulfill({ status: 401 })
           if (id === 'broken' && existsSync(join(homedir(), 'deny-broken'))) return route.fulfill({ status: 403 })
           const outline = `<h1 class="CourseMenuTopTitleText">Sample course</h1>
             <aside><div data-section-id="start"><h3>Basics</h3>

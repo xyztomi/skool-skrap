@@ -91,9 +91,29 @@ with terminal(command, columns=120, controlling=True, timeout=20) as app:
     app.exit(exit_menu)
     stall.unlink()
 
-with terminal([*command, '--work-profile'], columns=120) as app:
+# Switching from a second terminal pauses an in-flight transfer. Its old
+# progress must never be published into the selected profile.
+with terminal(command, columns=120, controlling=True, timeout=20) as app:
     app.step(b'', b'Exit')
+    app.step(down * 2 + b'\r', b'Back', heading=b'Unfinished downloads')
+    app.step(b'\r', b'Back', heading=b'Resume selection')
+    app.step(b'\r', b'Part 1')
+    with terminal(command, columns=120) as peer:
+        peer.step(b'', b'Exit')
+        peer.step(down * 3 + b'\r', b'Create profile')
+        peer.step(down * 2 + b'\r', b'Profile name')
+        peer.step(b'work\r', b'Exit', heading=b'Chromium disconnected')
+        peer.exit(exit_menu)
+    app.deadline = time.monotonic() + 5
+    switched = app.step(b'', b'Exit', heading=b'Skool Skrap')
+    assert b'work' in switched and b'Part 1' not in switched
+    assert not list((Path.home() / 'One run').rglob('*.mp4'))
     empty = app.step(down * 2 + b'\r', b'Back')
     assert b'No downloads to resume' in empty and b'Lesson 6' not in empty
     app.step(b'\r', b'Exit')
+    app.step(down * 3 + b'\r', b'Switch to personal')
+    app.step(down * 3 + b'\r', b'Exit')
+    queue = app.step(down * 2 + b'\r', b'Back', heading=b'Unfinished downloads')
+    assert b'Remaining 1' in queue and b'Completed 0' in queue
+    app.step(b'\x1b', b'Exit')
     app.exit(exit_menu)

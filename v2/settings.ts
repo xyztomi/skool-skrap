@@ -9,10 +9,10 @@ export function settingsSummary({ maxHeight, destination }: DownloadSettings) {
   return field('Quality', highlight(quality)) + '\n' + field('Save to', destination)
 }
 
-export async function editSettings(settings: DownloadSettings, mode: 'defaults' | 'once') {
+export async function editSettings(settings: DownloadSettings, mode: 'defaults' | 'once', current: () => boolean) {
   const { select, text, isCancel } = await import('@clack/prompts')
   const draft = { ...settings }
-  while (true) {
+  while (current()) {
     const action = await select({
       message: heading(mode === 'defaults' ? 'Settings' : 'This download') + '\n' + settingsSummary(draft),
       options: [
@@ -22,7 +22,7 @@ export async function editSettings(settings: DownloadSettings, mode: 'defaults' 
         { value: 'cancel', label: 'Cancel' }
       ]
     })
-    if (isCancel(action) || action === 'cancel') return
+    if (!current() || isCancel(action) || action === 'cancel') return
     if (action === 'save') return draft
     if (action === 'quality') {
       const height = await select({

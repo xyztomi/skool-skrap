@@ -33,7 +33,20 @@ function run(
     | 'download-denied'
   >(resolve => {
     if (signal.aborted) return resolve('cancelled')
-    const child = spawn(tool, args, { cwd, signal, stdio: ['pipe', 'pipe', 'pipe'] })
+    // A profile switch sends no terminal interrupt. Stop yt-dlp's helpers
+    // too, or they can keep writing to the stage and hold its pipes open.
+    // The standalone command still receives the terminal's foreground signals.
+    const group = Boolean(input) && process.platform !== 'win32' && require.main !== module
+    const child = spawn(tool, args, { cwd, signal, detached: group, stdio: ['pipe', 'pipe', 'pipe'] })
+    function stopGroup() {
+      if (!child.pid) return
+      try {
+        process.kill(-child.pid, 'SIGTERM')
+      } catch {
+        // The group may already have exited with the direct child.
+      }
+    }
+    if (group) signal.addEventListener('abort', stopGroup, { once: true })
     if (progress || report) {
       let part = 1
       let position = 0
@@ -84,6 +97,7 @@ function run(
     })
     // Wait for the process to close even on abort, before removing its work directory.
     child.on('close', code => {
+      if (group) signal.removeEventListener('abort', stopGroup)
       if (signal.aborted) return resolve('cancelled')
       if (!child.pid) return resolve('missing-tool')
       if (!failed && code === 0) return resolve('ok')

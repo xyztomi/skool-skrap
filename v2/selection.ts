@@ -70,9 +70,11 @@ export async function preview(
   library: Library,
   profile: string,
   page: DiscoveredPage,
-  download: (course: Course, lessons: OutlineLesson[], settings: DownloadSettings) => Promise<DownloadResult>
+  download: (course: Course, lessons: OutlineLesson[], settings: DownloadSettings) => Promise<DownloadResult>,
+  current: () => boolean
 ) {
   const { select } = await import('@clack/prompts')
+  if (!current()) return 'back'
   library.save(profile, page)
   const { community, course, lesson } = page
   if (!course) {
@@ -107,7 +109,7 @@ export async function preview(
   let settings = library.settings(profile)
   let review = Boolean(lesson)
   let offset = 0
-  while (true) {
+  while (current()) {
     const selected = ordered.filter(item => chosen.has(item.id))
     const absent = missing.filter(id => chosen.has(id))
     const warnings = [...gaps]
@@ -169,12 +171,13 @@ export async function preview(
           discard
         ]
       })
+      if (!current()) return 'back'
       if (next === 'page') {
         offset = end < entries.length ? end : 0
         continue
       }
       if (next === 'settings') {
-        settings = (await editSettings(settings, 'once')) ?? settings
+        settings = (await editSettings(settings, 'once', current)) ?? settings
         continue
       }
       if (next === 'download' && canDownload) {
@@ -206,6 +209,7 @@ export async function preview(
         ...navigation
       ]
     })
+    if (!current()) return 'back'
     if (action === 'review') {
       review = true
       continue

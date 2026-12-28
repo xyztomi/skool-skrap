@@ -27,8 +27,23 @@ successful check, subsequent runs reuse this profile automatically. No
 extension setup is required. Press any key during a check to cancel it.
 Return to **Download from URL** to retry, replace or discard the link.
 
+Open **Profiles** to see the active profile and switch to another one.
+**Create profile** selects the new profile immediately. Use up to 40 lowercase
+letters, digits, hyphens or underscores, starting with a letter or digit.
+**Connect Chromium** uses the retained link for that profile or asks for one.
+Sign in to the intended Skool account in its dedicated window. The name in
+the menu identifies the local profile. Verification checks access to the
+target in that profile.
+
+Press Ctrl+C to pause a transfer and return to the menu before switching.
+Each profile keeps its own library, queue, settings and pending link. Only
+the link is cleared on exit. In a shared destination, **personal** keeps
+the original folder layout. Other profiles save under **Profile - name**.
+
 **Chromium connected** indicates permission to reuse a profile. If sign-in
-expires, the terminal keeps the link and offers sign-in again. **Profiles →
+expires, the terminal keeps the link and offers sign-in again. During a
+download, choose **Continue** after signing in to verify the lesson and
+retry it automatically, or **Back** to leave it in **Resume Downloads**. **Profiles →
 Disconnect Chromium** revokes automatic reuse. It preserves the library and
 the Chromium session on disk. Keep `~/.skool-skrap/chromium/` private.
 The development session CLI uses a separate directory.
