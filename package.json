@@ -8,7 +8,7 @@
     "inspect": "npm run build --silent && node .build/inspectCli.js",
     "review": "sh .github/review.sh",
     "start": "npm run build --silent && node .build/tui.js",
-    "test": "npm run build --silent && node --test \".build/*.test.js\" \".github/*.test.js\"",
+    "test": "npm run build --silent && node .github/run-suite.js",
     "demo:media": "npm run build --silent && node .build/mediaDemo.js",
     "test:media": "npm run build --silent && node --test .build/media.test.js",
     "media": "npm run build --silent && node .build/media.js",
@@ -17,6 +17,7 @@
     "session": "npm run build --silent && node .build/cli.js",
     "tui": "npm run build --silent && node .build/tui.js",
     "lint:changed": "node .github/check-changed.js",
+    "verify:install": "node .github/verify-install.js",
     "verify:live": "npm run build --silent && python3 -B v2/verifyLive.py",
     "verify:delivery": "node .github/verify-delivery.js",
     "test:delivery": "node .github/test-delivery.js"

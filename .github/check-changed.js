@@ -1,4 +1,5 @@
 const { execFileSync } = require('node:child_process')
+const { checkMarkdown } = require('./check-markdown')
 
 function git(...args) {
   return execFileSync('git', args, { encoding: 'utf8' })
@@ -14,10 +15,8 @@ function check(command, ...args) {
 }
 
 const base = git('merge-base', process.argv[2] || 'origin/main', 'HEAD').trim()
-const paths = [
-  ...git('diff', '--name-only', '-z', '--diff-filter=ACMRT', base, '--').split('\0'),
-  ...git('ls-files', '--others', '--exclude-standard', '-z').split('\0')
-]
+const untracked = git('ls-files', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean)
+const paths = [...git('diff', '--name-only', '-z', '--diff-filter=ACMRT', base, '--').split('\0'), ...untracked]
   .filter(Boolean)
   .map(path => `./${path}`)
 
@@ -28,4 +27,12 @@ if (scripts.length)
 if (python.length) {
   check('ruff', 'check', ...python)
   check('ruff', 'format', '--check', ...python)
+}
+
+// An unchanged document may link to a renamed file or a removed heading.
+const tracked = git('ls-files', '-z').split('\0').filter(Boolean)
+const errors = checkMarkdown([...tracked, ...untracked])
+if (errors.length) {
+  console.error(errors.join('\n'))
+  process.exitCode = 1
 }

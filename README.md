@@ -228,7 +228,11 @@ with `pipx install ruff==0.17.8`. Before review, run `npm run lint:changed`.
 It checks JavaScript, TypeScript and Python files changed since the common
 ancestor with `origin/main`, including local edits and untracked source files.
 Use `npm run lint:changed -- <base>` to compare against another branch or commit.
-Both the repository pre-push hook and pull request workflow run these checks.
+It also checks relative links in tracked and nonignored new Markdown files,
+including links from unchanged documents to moved files and renamed headings.
+Use single-line inline links or reference definitions and `#`-style headings.
+External URLs and code examples are skipped. Both the repository pre-push
+hook and pull request workflow run these checks.
 
 To format specific files, use `npx biome format --write <file>` for JavaScript
 or TypeScript and `ruff format <file>` for Python. Rerun the checks after editing.
@@ -316,10 +320,27 @@ filters that match nothing. Keep required [live checks](docs/agents/browser-veri
 separate from fixture tests.
 
 PR CI runs the full suite once the review range matches. Wait for both
-jobs before merging. The terminal menu and lesson download suites each run
+jobs before merging. `npm test` runs at most two test files at a time.
+Within a file, the terminal menu and lesson download suites each run
 up to two cases concurrently with separate homes and browser profiles.
 The Chromium cache is populated on main and restored by browser revision.
 A cache miss falls back to installing the browser.
+
+For a clean-install release check on macOS or Linux, commit the changes
+to test and run `npm run verify:install` as a regular user. It checks local
+`HEAD`, ignoring uncommitted changes. Have Git, Node.js 24+, npm, Python 3,
+yt-dlp, FFmpeg and FFprobe on PATH. Allow internet access for npm and
+Chromium downloads, system libraries for sandboxed Chromium, and loopback
+access for the synthetic tests. No Skool account is needed.
+
+The verifier clones into temporary storage with a separate home and browser
+cache, runs `npm ci` with development dependencies, installs the locked
+Chromium and runs `npm test`. It reports the revision, tool versions,
+current stage, elapsed seconds and test counts every 15 seconds during
+long steps. It removes the workspace on completion or Ctrl+C. A failed
+stage, empty suite, skipped or unfinished tests prevent a pass. Repeat
+the failing step locally for details. Keep raw output private. This
+optional command runs separately from PR CI and live acceptance.
 
 Use `npm run test:delivery` only when a local full run is specifically needed.
 A clean local checkout can reuse a successful run for 30
