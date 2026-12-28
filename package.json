@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Preview Skool classroom selections in a Chromium-backed terminal menu.",
   "scripts": {
+    "doctor": "node scripts/doctor.js",
     "audit:local": "node scripts/audit-local.js",
     "test:isolated": "node scripts/test-isolated.js",
     "inspect": "npm run build --silent && node .build/src/cli/inspectCli.js",
