@@ -132,7 +132,9 @@ export async function downloadSelection(
   }
   try {
     console.log()
-    await reconcile(library, library.downloads(profile, course), signal, selection)
+    if (!connection.current()) return 'done'
+    await reconcile(library, library.downloads(profile, course), signal, connection.current, selection)
+    if (!connection.current()) return 'done'
     const work = items
       .map((item, index) => ({ ...item, index }))
       .filter(item => (action ? item.status === action : item.status !== 'completed' && item.status !== 'no-video'))
@@ -162,6 +164,7 @@ export async function downloadSelection(
       totals()
       return signal.aborted ? 'done' : { reviewFrom: 0 }
     }
+    let retriedLogin = false
     for (let cursor = 0; cursor < work.length; ) {
       if (signal.aborted || !connection.current()) break
       const { index, download, lesson } = work[cursor]
@@ -211,7 +214,7 @@ export async function downloadSelection(
       // active record for reconciliation, just as on process interruption.
       if (!connection.current()) break
       library.record(download, status(outcome), file, digest)
-      if (outcome === 'login-required' && reconnect) {
+      if (outcome === 'login-required' && reconnect && !retriedLogin) {
         progress.end?.()
         process.off('SIGINT', cancel)
         try {
@@ -223,9 +226,10 @@ export async function downloadSelection(
           process.on('SIGINT', cancel)
         }
         // Retry this lesson once with the newly verified profile.
-        reconnect = undefined
+        retriedLogin = true
         continue
       }
+      retriedLogin = false
       cursor++
       if (file) console.log(success('Video saved') + '\n  ' + file)
       report(outcome)

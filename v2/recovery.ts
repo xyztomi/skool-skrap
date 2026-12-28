@@ -60,7 +60,13 @@ function identity({ course, settings }: DownloadRun, id: string) {
 }
 
 // A lesson may also belong to a different confirmed selection in this profile.
-export async function reconcile(library: Library, history: DownloadRun[], signal: AbortSignal, selected?: DownloadRun) {
+export async function reconcile(
+  library: Library,
+  history: DownloadRun[],
+  signal: AbortSignal,
+  current: () => boolean,
+  selected?: DownloadRun
+) {
   const runs = selected ? [selected] : history
   const wanted = new Set(runs.flatMap(run => run.items.map(item => identity(run, item.lesson.id))))
   const saved = new Map<string, { file: string; digest: string }>()
@@ -78,6 +84,7 @@ export async function reconcile(library: Library, history: DownloadRun[], signal
       if (status === 'no-video') empty.add(JSON.stringify([run.course.community, run.course.course, lesson.id]))
       if (!file || !wanted.has(key) || saved.has(key)) continue
       const valid = await verified(file, run.settings.destination, digest ?? fingerprints.get(file) ?? null, signal)
+      if (!current()) return
       if (!valid) continue
       if (!digest) library.record(download, status, file, valid)
       saved.set(key, { file, digest: valid })
@@ -98,6 +105,7 @@ export async function reconcile(library: Library, history: DownloadRun[], signal
       if (status === item.status && (!video || (video.digest === item.digest && video.file === item.file))) continue
       if (video) Object.assign(item, video)
       item.status = status
+      if (!current()) return
       library.record(item.download, status, item.file ?? undefined, item.digest ?? undefined)
     }
   }

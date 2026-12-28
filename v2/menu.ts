@@ -46,6 +46,7 @@ async function verify(connection: Connection, target: Target, mode: 'automatic' 
   async function signIn() {
     stop()
     const result = await select({
+      signal: controller.signal,
       message: 'Finish signing in to Skool in Chromium. Leave the window open.',
       options: [
         { value: 'continue', label: 'Continue' },
@@ -59,6 +60,9 @@ async function verify(connection: Connection, target: Target, mode: 'automatic' 
     listen()
     return true
   }
+  const monitor = setInterval(() => {
+    if (!connection.current()) cancel()
+  }, 100)
   listen()
   try {
     const result = await connection.check(
@@ -68,6 +72,7 @@ async function verify(connection: Connection, target: Target, mode: 'automatic' 
     )
     return timedOut ? ('check-timeout' as const) : result
   } finally {
+    clearInterval(monitor)
     stop()
     finish()
   }
@@ -148,7 +153,8 @@ async function resumeDownloads(connection: Connection, library: Library, profile
   process.on('SIGINT', cancel)
   try {
     if (history.length) console.log(muted('Checking saved videos · Ctrl+C to cancel'))
-    await reconcile(library, history, controller.signal)
+    await reconcile(library, history, controller.signal, connection.current)
+    if (!connection.current()) return
   } catch (error) {
     if (!controller.signal.aborted) throw error
     return
@@ -185,7 +191,7 @@ async function resumeDownloads(connection: Connection, library: Library, profile
     message: options.length ? row(heading('Unfinished downloads'), profile) : 'No downloads to resume.',
     options: [...options, { label: 'Back', value: 'back' }]
   })
-  if (typeof selection !== 'object') return
+  if (!connection.current() || typeof selection !== 'object') return
   const counts = library.totals(profile, selection.run)
   if (!counts) return
   console.log(row(heading(selection.course.title), profile, selection.items.length + ' selected'))
@@ -200,7 +206,7 @@ async function resumeDownloads(connection: Connection, library: Library, profile
     message: 'Resume selection',
     options: [...actions, { value: 'back' as const, label: 'Back' }]
   })
-  if (typeof action !== 'string' || action === 'back') return
+  if (!connection.current() || typeof action !== 'string' || action === 'back') return
   if (connection.state() !== 'connected') {
     const { community, course } = selection.course
     if (!(await authorize(connection, profile, { community, course }))) return
@@ -230,6 +236,7 @@ async function resumeDownloads(connection: Connection, library: Library, profile
           { value: 'settings', label: 'Change for this download' }
         ]
       })
+      if (!connection.current()) return
       if (next === 'download') break
       if (next !== 'settings') return
       settings = (await editSettings(settings, 'once')) ?? settings
@@ -276,7 +283,8 @@ async function downloadFromUrl(
               : ('login-required' as const)
       while (true) {
         if (typeof result === 'object') {
-          const action = await preview(library, profile, result, download)
+          const action = await preview(library, profile, result, download, connection.current)
+          if (!connection.current()) return returnTo ?? pending
           if (action === 'discard') return discard(pending)
           if (action === 'replace') break
           if (typeof action === 'object') pending = action
