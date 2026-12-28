@@ -112,6 +112,31 @@ test('transfer updates show only progress, speed and ETA before video verificati
   assert.ok(!JSON.stringify(updates).includes('secret'))
 })
 
+test('a second download tracks completed HLS fragments even without segment sizes', async t => {
+  const assets = generateHls()
+  const { server, url } = await serveMedia(assets, 'stream.m3u8')
+  t.after(() => server.close())
+  const positions: number[] = []
+  const progress = {
+    update({ percent }: TransferUpdate) {
+      if (percent !== undefined) positions.push(percent)
+    }
+  }
+  const download = () => saveVideo(folder(t), url, new AbortController().signal, { progress })
+  assert.equal(await download(), 'saved')
+  assert.equal(positions.at(-1), 100)
+  positions.length = 0
+
+  server.removeAllListeners('request')
+  server.on('request', (request, response) => {
+    const name = request.url?.slice(1) ?? ''
+    response.writeHead(200, { 'Content-Type': name.endsWith('.ts') ? 'video/mp2t' : 'application/vnd.apple.mpegurl' })
+    response.end(assets.get(name))
+  })
+  assert.equal(await download(), 'saved')
+  assert.deepEqual([...new Set(positions)], [0, 33.3, 66.7, 99.9, 100])
+})
+
 test('explain missing tools before transfer', async t => {
   const directory = folder(t)
   const result = await runMediaCli(directory, 'http://127.0.0.1/private.mp4', { ...process.env, PATH: directory })
