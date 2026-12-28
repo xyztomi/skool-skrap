@@ -60,6 +60,7 @@ function updateBrief(all, number, update) {
     const brief = update(readBrief(file), branch)
     writeFileSync(lock, JSON.stringify(brief, null, 2) + '\n')
     renameSync(lock, file)
+    if (brief.fileCount !== undefined) console.log('Review files: ' + brief.fileCount)
   } catch (error) {
     rmSync(lock, { force: true })
     throw error
@@ -94,20 +95,35 @@ function writeBrief(target, head, number) {
   const all = target === '--all'
   const base = all ? null : target
   const range = all ? null : base + '...' + head
-  const paths = all ? git('ls-tree', '-rz', '--name-only', head) : git('diff', '--name-only', '-z', range)
   const issue = number ? requirements(number) : null
   const commits = git('log', '--format=%H %s', ...(all ? ['-1', head] : [base + '..' + head])).split('\n')
-  updateBrief(all, number, (previous, branch) => ({
-    ...(all && { scope: 'all' }),
-    branch,
-    base,
-    head,
-    range,
-    commits,
-    files: paths.split('\0').filter(Boolean),
-    issue,
-    ...notes(previous, base, head, issue)
-  }))
+  updateBrief(all, number, (previous, branch) => {
+    // Both reviewers share one inventory for the same snapshot or base/head pair.
+    let files = previous?.files
+    if (
+      previous?.base !== base ||
+      previous.head !== head ||
+      !Array.isArray(files) ||
+      !files.length ||
+      files.length !== previous.fileCount
+    ) {
+      const paths = all ? git('ls-tree', '-rz', '--name-only', head) : git('diff', '--name-only', '-z', range)
+      files = paths.split('\0').filter(Boolean)
+    }
+    if (!files.length) throw new Error('Empty review inventory')
+    return {
+      ...(all && { scope: 'all' }),
+      branch,
+      base,
+      head,
+      range,
+      commits,
+      files,
+      fileCount: files.length,
+      issue,
+      ...notes(previous, base, head, issue)
+    }
+  })
 }
 
 const [target, ...args] = process.argv.slice(2)

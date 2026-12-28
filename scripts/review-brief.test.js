@@ -19,6 +19,8 @@ function fixture(t) {
     assert.doesNotMatch(output, /private/)
     const file = join(cwd, output.match(/^Review brief: (.+)$/m)[1])
     const data = JSON.parse(readFileSync(file, 'utf8'))
+    assert.equal(data.fileCount, data.files.length)
+    assert.ok(output.split('\n').includes('Review files: ' + data.fileCount))
     if (args[0] === '--all') {
       assert.doesNotMatch(output, /Reviewed range:/)
       assert.ok(output.endsWith('Review snapshot: ' + data.head))
@@ -67,6 +69,7 @@ test('all inventories the complete tracked snapshot offline on a single-commit m
   git('remote', 'remove', 'origin')
   const { file, data } = all()
   assert.equal(data.scope, 'all')
+  assert.equal(data.fileCount, 5)
   assert.equal(data.head, base)
   assert.equal(data.base, null)
   assert.equal(data.range, null)
@@ -113,6 +116,7 @@ test('brief pins scope and keeps issue requirements private and separate from ma
   const { data, file } = brief('9')
   assert.equal(data.range, base + '...' + head)
   assert.deepEqual(data.files, ['changed file'])
+  assert.equal(data.fileCount, 1)
   assert.deepEqual(data.commits, [head + ' First'])
   assert.equal(data.issue.body, 'private task')
   assert.equal(data.issue.parent.body, 'private spec')
@@ -218,4 +222,16 @@ test('record rejects unsafe input and missing, busy, dirty, stale or invalid bri
   writeFileSync(file, 'private malformed JSON')
   assert.throws(append, error => /Could not record/.test(error.message) && !error.message.includes('private'))
   assert.equal(readFileSync(file, 'utf8'), 'private malformed JSON')
+})
+
+test('refresh repairs an incomplete inventory and upgrades earlier briefs', t => {
+  const { all } = fixture(t)
+  const { file, data } = all()
+  for (const stale of [
+    { ...data, files: data.files.slice(1) },
+    { ...data, fileCount: undefined }
+  ]) {
+    writeFileSync(file, JSON.stringify(stale))
+    assert.deepEqual(all().data, data)
+  }
 })
