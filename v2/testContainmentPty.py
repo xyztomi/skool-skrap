@@ -1,4 +1,3 @@
-import signal
 import sys
 from pathlib import Path
 
@@ -42,14 +41,14 @@ with terminal([sys.argv[1], '--require', str(shim), *command[1:]], timeout=15) a
     app.step(b'\r', b'Exit')
     app.exit(b'\x1b[A\r')
 
-with terminal(command, timeout=15) as app:
+with terminal(command, timeout=15, controlling=True) as app:
     app.step(b'', b'Exit')
     app.step(down + b'\r', b'Open and refresh')
     app.step(b'\r', b'Discard URL')
     app.step(b'\r', b'Edit selection')
     app.step(down + b'\r', b'Media discovery')
-    app.child.send_signal(signal.SIGINT)
-    stopped = app.step(b'', b'Exit')
+    stopped = app.step(b'\x03', b'Exit')
+    assert b'Cancellation requested' in stopped and b'Terminal control restored' in stopped
     assert b'Download cancelled' in stopped and b'Remaining 2' in stopped
     assert b'Lesson 2/2' not in stopped and not list((home / 'Downloads').iterdir())
     app.exit(b'\x1b[A\r')

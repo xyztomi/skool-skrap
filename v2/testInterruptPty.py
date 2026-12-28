@@ -63,7 +63,7 @@ with terminal(command, columns=120) as app:
     app.exit(exit_menu)
 
 # Stop the resumed selection again during transfer, then switch profiles.
-with terminal(command, columns=120, controlling=True, timeout=20) as app:
+with terminal([*command, '--diagnostic'], columns=120, controlling=True, timeout=20) as app:
     app.step(b'', b'Exit')
     app.step(down * 2 + b'\r', b'Back', heading=b'Unfinished downloads')
     review = app.step(b'\r', b'Back')
@@ -71,6 +71,9 @@ with terminal(command, columns=120, controlling=True, timeout=20) as app:
     app.step(b'\r', b'Part 1')
     stopped = app.step(b'\x03', b'Exit')
     assert b'Download cancelled' in stopped and b'Remaining 1' in stopped
+    screen = app.screen()
+    assert any(line.startswith('Diagnostic · Cancellation requested') for line in screen)
+    assert not any('Part 1' in line for line in screen)
     app.exit(exit_menu)
 
 with terminal(command, columns=120, controlling=True, timeout=20) as app:

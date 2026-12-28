@@ -1,4 +1,3 @@
-import signal
 import sqlite3
 import sys
 import time
@@ -21,7 +20,7 @@ def open_quality(app):
     app.open_quality()
 
 
-with terminal(command, timeout=35, read_size=32) as app:
+with terminal(command, timeout=35, read_size=32, controlling=diagnostic and outcome == 'saved') as app:
     app.step(b'', b'Exit')
     app.step(b'\r', b'Paste')
     app.paste(lesson, b'Sign in with Chromium', closes_prompt=True)
@@ -48,8 +47,8 @@ with terminal(command, timeout=35, read_size=32) as app:
         app.step(b'\r', b'Discard URL')
     if diagnostic and outcome == 'saved':
         app.step(b'\x1b[B\r', b'Media discovery')
-        app.child.send_signal(signal.SIGINT)
-        cancelled = app.step(b'', b'Exit')
+        cancelled = app.step(b'\x03', b'Exit')
+        assert b'Cancellation requested' in cancelled and b'Terminal control restored' in cancelled
         assert b'Download outcome' in cancelled and b'cancelled' in cancelled
         assert not (Path.home() / 'transfer').exists()
         assert not list((Path.home() / 'Downloads').iterdir())
