@@ -12,6 +12,8 @@ For terminal layout and progress, see `v2/terminal.ts` and the screen checks in 
 
 For cancellation, trace `v2/menu.ts` or `v2/download.ts` → `v2/connection.ts` → `v2/session.ts`. Follow the [cancellation checklist](docs/agents/browser-verification.md#cancellation-checklist). For interruption, restart, batch and destination tests see `v2/journey.test.ts`, `v2/testInterruptPty.py`, `v2/testResumePty.py`, `v2/testBatchPty.py` and `v2/testContainmentPty.py`.
 
+For profile switches and stale replies, trace `library.activation()` in `v2/library.ts` through `v2/tui.ts`. See the [two-terminal matrix](docs/agents/browser-verification.md#two-terminal-profile-switches), `v2/testSwitchPty.py` and `v2/testProfilesPty.py`. For live interruption and resume, use [verify:live](README.md#verify-two-permitted-lessons).
+
 For site-facing changes, follow [browser verification](docs/agents/browser-verification.md). Always inspect the live page and its rendered HTML headlessly before editing and verify the same workflow again after the change. Trace the existing workflow before replacing it.
 
 ## Development and delivery

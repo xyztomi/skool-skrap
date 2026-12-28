@@ -50,7 +50,7 @@ suite('Terminal menu', { concurrency: 2 }, () => {
 })
 
 test(
-  'keep the confirmed selection pending when a symlink escapes the destination',
+  'keep the selection pending when a symlink escapes the destination and ignore stale recovery quality changes',
   {
     skip: process.platform === 'win32' && 'Requires a POSIX pseudo-terminal'
   },
@@ -66,7 +66,7 @@ test(
 )
 
 test(
-  'discard stale reviews, draft edits and interactive sign-in after a profile switch',
+  'discard stale reviews, draft edits, URL changes and interactive sign-in after a profile switch',
   {
     skip: process.platform === 'win32' && 'Requires a POSIX pseudo-terminal'
   },

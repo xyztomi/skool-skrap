@@ -74,16 +74,39 @@ function snapshot(cwd, dir, files) {
   }
 }
 
-function run(args) {
+function parseArgs(args) {
   const split = args.indexOf('--')
   const tests = args.slice(split + 1)
   if (split < 0 || !tests.length || tests.some(file => !/^\.(build|github)\/[\w.-]+\.test\.js$/.test(file)))
     throw new Error(
-      'Usage: npm run test:isolated -- [--changed] [--manifest <path>] [edited files] -- .build/name.test.js'
+      'Usage: npm run test:isolated -- [--changed] [--manifest <path>] [--test-name-pattern=<regex>] [edited files] -- .build/name.test.js'
     )
+  const overlays = []
+  const patterns = []
+  for (const arg of args.slice(0, split)) {
+    if (arg.startsWith('--test-name-pattern=')) {
+      if (arg === '--test-name-pattern=') throw new Error('Expected a nonempty --test-name-pattern')
+      if (overlays.at(-1) === '--manifest') throw new Error('Expected a path after --manifest')
+      patterns.push(arg)
+    } else overlays.push(arg)
+  }
+  const testArgs = ['--test']
+  if (patterns.length)
+    testArgs.push(
+      ...patterns,
+      '--test-reporter=spec',
+      '--test-reporter-destination=stdout',
+      `--test-reporter=${require.resolve('./require-test-match')}`,
+      '--test-reporter-destination=stderr'
+    )
+  return { overlays, testArgs: [...testArgs, ...tests] }
+}
+
+function run(args) {
+  const { overlays, testArgs } = parseArgs(args)
   const dir = mkdtempSync(join(tmpdir(), 'skool-test-'))
   try {
-    snapshot(process.cwd(), dir, overlayFiles(args.slice(0, split)))
+    snapshot(process.cwd(), dir, overlayFiles(overlays))
     symlinkSync(resolve('node_modules'), join(dir, 'node_modules'), 'dir')
     const home = join(dir, 'home')
     mkdirSync(home)
@@ -93,7 +116,7 @@ function run(args) {
     const env = { ...process.env, HOME: home, USERPROFILE: home, PLAYWRIGHT_BROWSERS_PATH: cache }
     const options = { cwd: dir, env, stdio: 'inherit' }
     execFileSync(resolve('node_modules/.bin/tsc'), ['-p', 'v2'], options)
-    execFileSync(process.execPath, ['--test', ...tests], options)
+    execFileSync(process.execPath, testArgs, options)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -108,4 +131,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { overlayFiles, snapshot }
+module.exports = { overlayFiles, parseArgs, snapshot }

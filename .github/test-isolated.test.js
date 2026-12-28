@@ -1,10 +1,10 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { execFileSync } = require('node:child_process')
+const { execFileSync, spawnSync } = require('node:child_process')
 const { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
 const { tmpdir } = require('node:os')
-const { overlayFiles, snapshot } = require('./test-isolated')
+const { overlayFiles, parseArgs, snapshot } = require('./test-isolated')
 
 test('manifest entries use the same overlay path checks as explicit files', t => {
   const dir = mkdtempSync(join(tmpdir(), 'manifest-'))
@@ -100,4 +100,45 @@ test('--changed applies the same path and symlink checks as explicit overlays', 
   rmSync(join(cwd, 'v2/unsafe name.ts'))
   symlinkSync('mine.ts', join(cwd, 'v2/link.ts'))
   assert.throws(() => snapshot(cwd, dir, overlayFiles(['--changed'], cwd)), /Expected a regular path/)
+})
+
+test('name patterns leave overlay paths and test file validation intact', () => {
+  const file = '.build/journey.test.js'
+  const pattern = '--test-name-pattern=two profiles'
+  const overlays = ['--changed', '--manifest', 'list', 'v2/edit.ts']
+  assert.deepEqual(parseArgs([...overlays, pattern, '--', file]).overlays, overlays)
+  assert.deepEqual(parseArgs(['--', file]).testArgs, ['--test', file])
+  assert.throws(() => parseArgs(['--manifest', pattern, '--', file]), /Expected a path/)
+  assert.throws(() => parseArgs(['--test-name-pattern=', '--', file]), /nonempty/)
+  assert.throws(() => parseArgs(['--', pattern, file]), /Usage/)
+  assert.throws(() => parseArgs([pattern, '--', '.build/../bad.test.js']), /Usage/)
+})
+
+test('name filtering preserves output and failures and rejects file-only passes', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'filtered-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  mkdirSync(join(cwd, '.build'))
+  const files = ['.build/first.test.js', '.build/second.test.js']
+  writeFileSync(join(cwd, files[0]), "require('node:test')('other', () => {})")
+  writeFileSync(
+    join(cwd, files[1]),
+    `const test = require('node:test')
+    test('two profiles', () => console.log('ran selected test'))
+    test('broken', () => { throw new Error('selected failure') })`
+  )
+  const env = { ...process.env }
+  delete env.NODE_TEST_CONTEXT
+  const run = pattern => {
+    const { testArgs } = parseArgs(['--changed', `--test-name-pattern=${pattern}`, '--', ...files])
+    return spawnSync(process.execPath, testArgs, { cwd, env, encoding: 'utf8' })
+  }
+  const pass = run('two profiles')
+  assert.equal(pass.status, 0, pass.stderr)
+  assert.match(pass.stdout, /ran selected test/)
+  const fail = run('broken')
+  assert.equal(fail.status, 1)
+  assert.match(fail.stdout, /selected failure/)
+  const empty = run('missing')
+  assert.equal(empty.status, 1)
+  assert.match(empty.stderr, /No tests matched/)
 })

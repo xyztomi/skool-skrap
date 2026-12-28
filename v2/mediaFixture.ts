@@ -99,10 +99,10 @@ export function generateHls(name = 'stream', size = '320x180') {
   }
 }
 
-export function generateHlsMaster() {
+export function generateHlsMaster(heights = [540, 720, 1080]) {
   const assets = new Map<string, Buffer>()
   const master = ['#EXTM3U']
-  for (const height of [540, 720, 1080]) {
+  for (const height of heights) {
     const size = `${(height * 16) / 9}x${height}`
     const name = `${height}p`
     master.push(`#EXT-X-STREAM-INF:BANDWIDTH=${height * 2000},RESOLUTION=${size}`, `${name}.m3u8`)

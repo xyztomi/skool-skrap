@@ -56,6 +56,24 @@ if os.environ.get('FIXTURE_LESSON') == 'resume':
     attempts = Path.home() / 'attempts'
     with attempts.open('a') as log:
         print(key, file=log)
+    if key == 'broken' and (Path.home() / 'finished-only').exists():
+        import time
+        print('transfer|finished|100%|NA|NA|NA|NA', flush=True)
+        time.sleep(0.5)
+        sys.exit(1)
+    stubborn = Path.home() / 'stubborn'
+    if key == 'broken' and stubborn.exists():
+        # A helper inherits the pipes and ignores the first group signal.
+        stubborn.unlink()
+        helper = '''
+import signal, time
+from pathlib import Path
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+print('transfer|downloading|20%|NA|NA|1|5', flush=True)
+time.sleep(6)
+(Path.home() / 'survived').touch()
+'''
+        sys.exit(subprocess.run([sys.executable, '-c', helper]).returncode)
     if (Path.home() / 'unavailable').exists():
         sys.exit('ERROR: HTTP Error 503: Service Unavailable')
     if key == 'broken' and (Path.home() / 'slow').exists():
@@ -247,5 +265,22 @@ test('keep two profiles separate when resuming the same lesson after sign-in exp
       no_proxy: '127.0.0.1'
     },
     timeout: 90000
+  })
+})
+
+test('verify live workflow in disposable storage with synthetic Chromium and offline media', {
+  skip: process.platform === 'win32' && 'Requires a POSIX pseudo-terminal'
+}, async t => {
+  const { server, url } = await serveMedia(generateHlsMaster([360]), 'stream.m3u8')
+  t.after(() => server.close())
+  const tools = mediaTools(t, { first: url, broken: url })
+  await runPty(t, 'v2/testVerifyLivePty.py', {
+    env: {
+      FIXTURE_LESSON: 'resume',
+      FIXTURE_CHROMIUM: chromium.executablePath(),
+      PATH: `${tools}:${process.env.PATH}`,
+      no_proxy: '127.0.0.1'
+    },
+    timeout: 95000
   })
 })

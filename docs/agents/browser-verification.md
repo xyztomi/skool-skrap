@@ -93,6 +93,25 @@ The startup test uses a temporary executable that delays the browser
 handshake. `v2/testBrowser.ts` supplies the held route and delayed cleanup.
 `v2/testResumePty.py` also cancels a retry during backoff.
 
+#### Two-terminal profile switches
+
+Run two compiled terminals sharing one temporary home. Pause A at the
+indicated step. In B, switch profiles and wait for the new menu. For a
+delayed reply, **switch back in B before answering in A**. Returning to
+the same profile must not revive the old prompt. For automatic cancellation,
+leave B on the other profile until A returns to its menu. Reopen each
+profile to check what persisted. The fixture scripts below live in `v2/`.
+
+| Pause in A | Action in A | Expected result | PTY examples |
+| --- | --- | --- | --- |
+| Sign-in from Profiles or Download from URL | Leave Continue unanswered. For a held browser check, release it after switching away and back. | The check cancels without granting access or showing the old lesson. | `testSwitchPty.py`, `testProfilesPty.py` |
+| Lesson review | Confirm the download late. | No output folder or unfinished run appears. | `testSwitchPty.py` |
+| Course draft | Select lessons late, then reopen the course. | The original selection count remains. | `testSwitchPty.py` |
+| Settings | Choose Quality late. | No quality prompt opens and defaults stay unchanged. | `testSwitchPty.py` |
+| Active transfer | Wait for cancellation, then inspect both queues. | No video is published. Only the original profile has a pending lesson. | `testInterruptPty.py` |
+| Resume after a destination error | Open Change for this download → Quality and choose a limit late. | The menu returns without another review or transfer. The queue keeps its quality and pending count. | `testContainmentPty.py` |
+| Retained course URL | Try Discard URL and Replace URL late. Also switch while the replacement prompt is open, then paste a lesson. | No stale choice opens a prompt or changes the link. Download from URL still offers the original course. | `testSwitchPty.py` |
+
 ### Destination failure checklist
 
 For changes to download storage or recovery, use a temporary destination
@@ -112,6 +131,15 @@ and synthetic media. Exercise each point where access can change.
 Use `.build/journey.test.js` for keyboard recovery and
 `.build/media.test.js` for filesystem outcomes. Run permission checks as a
 non-root user on POSIX so the permission change takes effect.
+
+### Live interruption and resume
+
+For permitted lesson downloads, use [verify:live](../../README.md#verify-two-permitted-lessons)
+with the existing dedicated grant and two authorized links. Check the exit
+status and final offline decode result before recording a pass. Report a
+blocked stage separately from the synthetic two-profile and expiry cases.
+If a live check still needs the learner, request only the missing input or
+judgment. Keep the signed-in workflow out of CI.
 
 ### Live diagnostics
 

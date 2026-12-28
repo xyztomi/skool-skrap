@@ -106,6 +106,29 @@ section order and lesson rows with the visible outline in Skool. Restart
 `npm run tui` and reopen the course from **My Library** to check profile
 reuse. Report only the outcome.
 
+### Verify two permitted lessons
+
+With the desired profile connected in the TUI, run `npm run verify:live`
+on macOS or Linux with Python 3, yt-dlp and FFmpeg available. Enter two
+different short lesson links at the hidden prompts. Choose videos you have
+permission to download with audio and a rendition at or below 480p.
+For automation, provide one link per line on standard input. Keep links
+out of command arguments and logs.
+
+The command runs the compiled menu in a private terminal. It saves the
+first video, restarts, interrupts the second transfer, switches to a new
+disconnected profile and checks its library, queue and settings. It then
+switches back, restarts, resumes and verifies the first file's checksum.
+FFmpeg decodes both videos and audio offline. The command reports only
+the stage and outcome and removes the temporary library and videos.
+
+Only one account is needed. The verifier reuses the selected dedicated
+Chromium session headlessly, reads the original library and grant without
+changing them, and never opens a sign-in window. Chromium can update its
+own browser data. If access expires, reconnect in `npm run tui` and rerun.
+A pass covers the supplied lessons. The two signed-in profiles and
+forced expiry scenarios run separately with synthetic fixtures in CI.
+
 ### Diagnose a page check
 
 Run `npm run tui -- --diagnostic` and repeat the check. Share only the
@@ -222,6 +245,13 @@ This includes staged and unstaged edits, renames, deletions and nonignored
 new files. It uses the working copy of v2 TypeScript, Python, tsconfig and
 HTML fixtures, GitHub scripts and workflows, the pre-push hook and package
 metadata. You can add other inputs explicitly or through a manifest.
+
+To select tests by name, place a Node test pattern before the separator.
+The command fails if the pattern matches no tests across the listed files.
+
+```sh
+npm run test:isolated -- --changed --test-name-pattern='two profiles' -- .build/journey.test.js
+```
 
 Before splitting work, agree on shared types and error outcomes. Assign
 each file one owner and make shared dependencies available before running

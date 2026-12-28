@@ -40,8 +40,7 @@ export type DiscoveredPage = {
   estimated: boolean
 }
 
-export function openLibrary() {
-  const directory = join(homedir(), '.skool-skrap')
+export function openLibrary(directory = join(homedir(), '.skool-skrap')) {
   mkdirSync(directory, { recursive: true, mode: 0o700 })
   const db = new DatabaseSync(join(directory, 'library.sqlite'))
   db.exec(`
