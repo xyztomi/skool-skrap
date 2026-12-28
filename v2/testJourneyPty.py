@@ -163,9 +163,11 @@ if outcome in ('no-video', 'saved'):
                 app.deadline = time.monotonic() + 3
                 app.step(b'\x03', b'Check cancelled')
                 app.step(b'\r', b'Exit')
+                app.exit(b'\x1b[A\r')
             finally:
                 stall.unlink()
-        app.exit(b'\x1b[A\r')
+        else:
+            app.exit(b'\x1b[A\r')
 
 if outcome == 'saved' and not diagnostic:
     # Still decodable, but no longer byte-identical to the migrated file.

@@ -95,3 +95,14 @@ with terminal(command, timeout=25) as app:
     app.step(b'\r', b'Sign in with Chromium')
     app.step(b'\x1b', b'Exit')
     app.exit(exit_menu)
+
+# A stalled sign-in window must not trap Back or prevent Exit.
+with terminal(command, timeout=12) as app:
+    app.step(b'', b'Exit')
+    app.step(b'\r', b'Paste')
+    app.paste(url, b'Sign in with Chromium', closes_prompt=True)
+    app.step(down + b'\r', b'Continue')
+    (Path.home() / 'stall').touch()
+    app.step(down + b'\r', b'Check cancelled', heading=b'Fixture closing')
+    app.step(b'\r', b'Exit')
+    app.exit(exit_menu)

@@ -63,7 +63,10 @@ async function verify(connection: Connection, target: Target, mode: 'automatic' 
         { value: 'back', label: 'Back' }
       ]
     })
-    if (result !== 'continue') return false
+    if (result !== 'continue') {
+      cancel()
+      return false
+    }
     listen()
     return true
   }
