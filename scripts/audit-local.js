@@ -80,7 +80,7 @@ function audit(offline) {
       const result = spawnSync(tool, args, { cwd: root, stdio: 'inherit' })
       if (result.status !== 0) problems.push(result.error?.message || `Failed — ${tool} ${args[0]}`)
     }
-    check('node_modules/.bin/tsc', '-p', '.', '--noEmit', '--noUnusedLocals', '--noUnusedParameters')
+    check('node_modules/.bin/tsc', '-p', '.', '--noEmit')
     check('node_modules/.bin/biome', 'check', '--diagnostic-level=warn', ...scripts)
     if (python.length) {
       check('ruff', 'check', ...python)

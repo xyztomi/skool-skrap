@@ -1,3 +1,4 @@
+const { testArguments } = require('./focus-tests')
 const { execFileSync } = require('node:child_process')
 const { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } = require('node:fs')
 const { tmpdir } = require('node:os')
@@ -92,16 +93,7 @@ function parseArgs(args) {
       patterns.push(arg)
     } else overlays.push(arg)
   }
-  const testArgs = ['--test']
-  if (patterns.length)
-    testArgs.push(
-      ...patterns,
-      '--test-reporter=spec',
-      '--test-reporter-destination=stdout',
-      `--test-reporter=${require.resolve('./require-test-match')}`,
-      '--test-reporter-destination=stderr'
-    )
-  return { overlays, testArgs: [...testArgs, ...tests] }
+  return { overlays, testArgs: testArguments([...patterns, ...tests]) }
 }
 
 function run(args) {

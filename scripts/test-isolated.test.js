@@ -142,3 +142,23 @@ test('name filtering preserves output and failures and rejects file-only passes'
   assert.equal(empty.status, 1)
   assert.match(empty.stderr, /No tests matched/)
 })
+
+test('focused CLI rejects empty matches with either filter syntax', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'focus-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  writeFileSync(join(cwd, 'sample.test.js'), "require('node:test')('selected', () => {})")
+  const env = { ...process.env }
+  delete env.NODE_TEST_CONTEXT
+  const run = (...flags) =>
+    spawnSync(process.execPath, [require.resolve('./focus-tests'), ...flags, 'sample.test.js'], {
+      cwd,
+      env,
+      encoding: 'utf8'
+    })
+  for (const result of [run('--test-name-pattern=missing'), run('--test-name-pattern', 'missing')]) {
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /No tests matched/)
+  }
+  assert.equal(run('--test-name-pattern=selected').status, 0)
+  assert.equal(run().status, 0)
+})
