@@ -26,14 +26,19 @@ async function verify(root, signal) {
   async function run(command, args, onLine) {
     signal.throwIfAborted()
     const child = spawn(command, args, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'ignore'] })
-    const stop = () => {
+    let deadline
+    const terminate = action => {
       if (child.pid) {
         try {
-          process.kill(-child.pid, 'SIGTERM')
+          process.kill(-child.pid, action)
         } catch (error) {
           if (error.code !== 'ESRCH') throw error
         }
       }
+    }
+    const stop = () => {
+      terminate('SIGTERM')
+      deadline = setTimeout(() => terminate('SIGKILL'), 1500)
     }
     signal.addEventListener('abort', stop, { once: true })
     const lines = createInterface({ input: child.stdout })
@@ -50,6 +55,7 @@ async function verify(root, signal) {
       if (status !== 0 || signal.aborted) throw new Error()
       return first
     } finally {
+      clearTimeout(deadline)
       signal.removeEventListener('abort', stop)
     }
   }

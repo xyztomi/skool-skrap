@@ -62,3 +62,22 @@ test('accepts valid links and ignores external destinations and code examples', 
   const result = lint()
   assert.equal(result.status, 0, result.stderr)
 })
+
+test('checks nested list continuations and parenthesized paths while skipping list code', t => {
+  const { write, lint } = fixture(t)
+  write('docs/guide(v2).md', '# Heading')
+  write(
+    'docs/steps.md',
+    [
+      '1. Verify',
+      '   - Open [guide](guide(v2).md#heading)',
+      '     and [checklist](#missing).',
+      '',
+      '         [code](missing.md)'
+    ].join('\n')
+  )
+  const result = lint()
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /steps.md:3: .*#missing/)
+  assert.doesNotMatch(result.stderr, /missing target/)
+})

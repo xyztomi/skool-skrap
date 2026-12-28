@@ -20,10 +20,21 @@ function parse(file) {
   const links = []
   let fence
   const lines = readFileSync(file, 'utf8').split(/\r?\n/)
-  for (const [index, line] of lines.entries()) {
+  const listColumns = [0]
+  for (const [index, raw] of lines.entries()) {
+    if (!raw.trim()) continue
+    // Measure code indentation relative to the containing list item.
+    const indent = raw.search(/\S/)
+    while (listColumns.at(-1) > indent) listColumns.pop()
+    let line = raw.slice(listColumns.at(-1))
     if (fence) {
       if (fence.test(line)) fence = undefined
       continue
+    }
+    const item = line.match(/^ {0,3}(?:[-+*]|\d+[.)]) {1,4}/)?.[0]
+    if (item) {
+      listColumns.push(listColumns.at(-1) + item.length)
+      line = line.slice(item.length)
     }
     const marker = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1]
     if (marker) {
@@ -35,7 +46,7 @@ function parse(file) {
     if (title) addHeading(headings, title)
     const prose = line.replace(/(`+).*?\1/g, '').replace(/<!--.*?-->/g, '')
     // Inline links, images and reference definitions in the repository's single-line style.
-    const destinations = /(?:^ {0,3}\[[^\]]+\]:\s*|(?<!\\)\[[^\]]*\]\(\s*)(?:<([^>]+)>|([^\s)]+))/g
+    const destinations = /(?:^ {0,3}\[[^\]]+\]:\s*|(?<!\\)\[[^\]]*\]\(\s*)(?:<([^>]+)>|((?:[^\s()]|\([^()\s]*\))+))/g
     for (const match of prose.matchAll(destinations)) {
       const href = match[1] || match[2]
       if (!/^(?:[a-z][\w+.-]*:|\/)/i.test(href)) links.push({ line: index + 1, href })

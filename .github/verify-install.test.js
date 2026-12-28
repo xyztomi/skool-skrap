@@ -1,7 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { execFileSync, spawnSync, spawn } = require('node:child_process')
-const { copyFileSync, mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } = require('node:fs')
+const { execFileSync, spawnSync } = require('node:child_process')
+const { copyFileSync, existsSync, mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
 const { tmpdir } = require('node:os')
 
@@ -28,7 +28,7 @@ function fixture(t) {
   }
   const args = [require.resolve('./verify-install')]
   const run = () => check(spawnSync(process.execPath, args, { cwd, env, encoding: 'utf8' }))
-  return { cwd, root, git, run, check, start: () => spawn(process.execPath, args, { cwd, env }) }
+  return { cwd, root, git, run }
 }
 
 test('a failed clean install reports the stage, hides subprocess output and removes its workspace', t => {
@@ -122,21 +122,20 @@ test('a failing test produces numeric progress and a nonzero status without expo
   assert.match(result.stdout, /total 2 1 1/)
 })
 
-test('Ctrl+C cancels the install and removes its temporary checkout', { timeout: 30000 }, async t => {
-  const { root, start, check } = fixture(t)
-  writeFileSync(join(root, 'npm'), '#!/bin/sh\nexec sleep 10\n', { mode: 0o700 })
-  const child = start()
-  let stdout = ''
-  let stderr = ''
-  child.stdout.on('data', chunk => {
-    stdout += chunk
-    if (chunk.toString().includes('npm ci started')) child.kill('SIGINT')
-  })
-  child.stderr.on('data', chunk => {
-    stderr += chunk
-  })
-  const status = await new Promise(resolve => child.once('close', resolve))
-  check({ status, stdout, stderr })
-  assert.equal(status, 1)
-  assert.match(stdout, /npm ci cancelled/)
+test('Ctrl+C stops a tool that ignores termination before cleaning its checkout', t => {
+  const { root, run } = fixture(t)
+  writeFileSync(
+    join(root, 'npm'),
+    `#!/bin/sh
+trap '' TERM
+kill -INT "$PPID"
+sleep 5
+touch "$(dirname "$0")/survived"
+`,
+    { mode: 0o700 }
+  )
+  const result = run()
+  assert.equal(result.status, 1)
+  assert.match(result.stdout, /npm ci cancelled/)
+  assert.equal(existsSync(join(root, 'survived')), false)
 })
