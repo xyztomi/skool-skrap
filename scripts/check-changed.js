@@ -31,7 +31,12 @@ if (python.length) {
 
 // An unchanged document may link to a renamed file or a removed heading.
 const tracked = git('ls-files', '-z').split('\0').filter(Boolean)
-const errors = checkMarkdown([...tracked, ...untracked])
+const files = [...tracked, ...untracked]
+const errors = checkMarkdown(files)
+if (files.some(file => file.startsWith('src/'))) {
+  const { checkArchitecture } = require('./check-architecture')
+  errors.push(...checkArchitecture(files))
+}
 if (errors.length) {
   console.error(errors.join('\n'))
   process.exitCode = 1
