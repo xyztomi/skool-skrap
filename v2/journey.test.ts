@@ -6,7 +6,7 @@ import test, { suite, type TestContext } from 'node:test'
 import { promisify } from 'node:util'
 import { chromium } from 'patchright'
 import { generateHls, generateHlsMaster, serveMedia, verifyOffline } from './mediaFixture'
-import { temporaryHome } from './testTerminal'
+import { runPty, temporaryHome } from './testTerminal'
 
 const failures = [
   'no-format',
@@ -45,8 +45,12 @@ if len(matches) != 1:
 (Path.home() / 'transfer').touch(exist_ok=len(playlists) > 1)
 if any('://' in arg or 'signedSecret' in arg or 'fixture=yes' in arg for arg in args):
     sys.exit(1)
-if os.environ.get('FIXTURE_LESSON') == 'destination-error' or (Path.home() / 'full').exists():
+full = Path.home() / 'full'
+full_here = full.exists() and playlists.get(full.read_text()) == matches[0]
+if os.environ.get('FIXTURE_LESSON') == 'destination-error' or full_here:
     sys.exit('ERROR: unable to write data: [Errno 28] No space left on device')
+if os.environ.get('FIXTURE_LESSON') == 'interrupt':
+    args = ['--limit-rate', '16K', *args]
 sys.exit(subprocess.run(['yt-dlp', *args], input=(matches[0] + '\\n').encode()).returncode)
 `,
     { mode: 0o700 }
@@ -187,4 +191,20 @@ test('download a partial course in classroom order and retain mixed results afte
   const videos = ['01 - Intro_One (2).mp4', '05 - Intro_One.mp4']
   assert.deepEqual(readdirSync(section).sort(), [...videos, '01 - Intro_One.mp4'].sort())
   for (const video of videos) await verifyOffline(server, join(section, video))
+  await verifyOffline(server, join(home, 'My videos', 'demo', 'Sample course', '01 - Basics', '01 - Intro_One.mp4'))
+})
+
+test('Ctrl+C stops an active local transfer and keeps it pending after restart', async t => {
+  const { server, url } = await serveMedia(generateHls(), 'stream.m3u8')
+  t.after(() => server.close())
+  const tools = mediaTools(t, { privatePlayback: url })
+  await runPty(t, 'v2/testInterruptPty.py', {
+    env: {
+      FIXTURE_LESSON: 'interrupt',
+      FIXTURE_CHROMIUM: chromium.executablePath(),
+      PATH: `${tools}:${process.env.PATH}`,
+      no_proxy: '127.0.0.1'
+    },
+    timeout: 40000
+  })
 })
