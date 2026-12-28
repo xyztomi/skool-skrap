@@ -1,8 +1,9 @@
 # Installation and playback verification
 
-**Release unverified.** [Issue #13](https://github.com/xyztomi/skool-skrap/issues/13)
-covers the [menu workflow](../README.md#terminal-menu). These observations
-apply to application revision `c63c16d`. The accompanying changes are documentation only.
+**Live acceptance passed for the tested course and lesson.** [Issue #13](https://github.com/xyztomi/skool-skrap/issues/13)
+covers the [menu workflow](../README.md#terminal-menu). The clean checkout and headless
+checks used `c63c16d`. The learner verified the same application on
+`6d8cba5`, which changed only documentation.
 
 ## Clean checkout without an account
 
@@ -72,11 +73,17 @@ Earlier live evidence includes [restart without another sign-in](https://github.
 and [interruption, restart and offline decode of two lessons](https://github.com/xyztomi/skool-skrap/pull/54).
 These were separate runs on earlier revisions.
 
-## Remaining live acceptance
+## Live acceptance with a fresh profile
 
-Use a fresh local profile on a clean installation and a private course
-with a lesson you may save. Report only revision and outcomes. Keep the
-release unverified until the following pass together.
+The learner reported that all four checks passed together on `6d8cba5`
+with a fresh profile. The expanded outline matched
+after one sign-in. The TUI reused the profile after restart, the intended
+lesson played offline with sound and the repeat run skipped the intact
+file. This result covers the tested sample. The incomplete section seen
+in the separate inspector check remains a limitation.
+
+To repeat the check, use a private course with a lesson you may save.
+Report only the revision and outcomes.
 
 1. Paste the course, sign in once and choose **Continue**. Compare the
    selection with the expanded Skool outline, including order.

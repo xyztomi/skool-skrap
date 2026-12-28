@@ -1,8 +1,9 @@
 # Skool Skrap
 
 Save Skool videos you have permission to keep for offline viewing. After
-sign-in you need only a Skool link and the terminal menu. **Release
-unverified** — see the [installation and playback results](docs/release-check.md).
+sign-in you need only a Skool link and the terminal menu. See the
+[installation and playback results](docs/release-check.md) for tested versions
+and limitations.
 
 ## Install once
 
