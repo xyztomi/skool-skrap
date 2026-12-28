@@ -1,17 +1,43 @@
 # Skool Skrap
 
-## Terminal menu
+Save Skool videos you have permission to keep for offline viewing. After
+sign-in you need only a Skool link and the terminal menu. **Release
+unverified** — see the [installation and playback results](docs/release-check.md).
 
-Use Node.js 24+ and run the following from the repository root.
+## Install once
+
+Use an interactive terminal on macOS or desktop Linux (Ubuntu is the CI
+target). You'll need a graphical desktop for the first sign-in, internet
+access and a writable local destination that supports hard links. Allow
+room for both the download and the processed MP4. Native Windows is unverified.
+
+Install Git, [Node.js 24 or newer](https://nodejs.org/) with npm, yt-dlp and
+FFmpeg with libx264 and AAC encoding. For example, on macOS with Homebrew
+run `brew install git node yt-dlp ffmpeg`. On Ubuntu with Node 24+ already
+installed, run `sudo apt install git ffmpeg pipx`, then `pipx install yt-dlp`
+and `pipx ensurepath`. Reopen the terminal so it picks up PATH.
+
+Check the tools in that terminal, then get the app. If you already have
+the checkout, start the installation in its root at `npm ci`. Keep development
+dependencies installed because the menu compiles TypeScript at startup.
 
 ```sh
+node --version
+npm --version
+yt-dlp --version
+ffmpeg -version
+git clone https://github.com/xyztomi/skool-skrap.git
+cd skool-skrap
 npm ci
 npx patchright install chromium
 npm run tui
 ```
 
-`npm start` opens the same menu. To [save one lesson](#test-one-lesson-download), install yt-dlp and FFmpeg on PATH.
-For a standalone video check, see [media tools](#check-one-permitted-video-locally).
+On subsequent visits run just `npm run tui` from the same directory.
+`npm start` opens the same menu. After updating the checkout, repeat
+`npm ci` and the Chromium install to match the locked versions.
+
+## Terminal menu
 
 Press Enter on **Download from URL**, paste one HTTPS classroom, course or
 lesson link from www.skool.com and press Enter. The input is masked.
@@ -61,10 +87,33 @@ or loading sections can leave gaps. Choose **Refresh** to check again.
 per profile as you edit them. A pasted lesson leaves that course draft intact.
 Keep the library and terminal output private.
 
+### Test one lesson download
+
+Run `npm run tui`. Choose **Download from URL**, paste one Skool lesson link and
+check the profile, community, course and lesson. **Back** is the default.
+Choose **Download lesson** only for a video you have permission to save.
+The first download uses the best available quality and saves under
+`~/Downloads`. Review shows the full destination path.
+
+Use **Settings** to save a destination and quality for the active profile.
+Choose **Best available** or a maximum height of **1080p**, **720p** or
+**480p**. To override those choices for one run, choose **Change for
+this download** in review, then **Apply once**. Confirm with **Download
+lesson**. The app chooses the highest available height within the limit.
+If no height can be verified within the limit or the folder is unusable,
+you can edit the choices in the same review or go back.
+
+Chromium rechecks access and finds the source automatically. Press Ctrl+C
+to cancel. After FFmpeg verifies decoding, the terminal shows the path to
+the numbered MP4 under your destination. Open it offline to check
+the content and sound. Confirming again checks the saved file and skips
+the transfer if the video is intact and the settings match.
+
 ### Download a selection
 
 Check the profile, selected lessons, quality and destination together, then
-choose **Download selection**. Only confirm videos you have permission to
+choose **Download selection** for a course or **Download lesson** for a
+pasted lesson. Only confirm videos you have permission to
 save. The app records the selection and settings before checking the folder
 and tools. It downloads the listed lessons once each in classroom order.
 Missing IDs and saved lessons absent from the current outline are excluded.
@@ -95,6 +144,43 @@ Files follow the outline, for example
 `Community/Course/01 - Introduction/01 - Welcome.mp4`. Flat courses omit
 the section folder. Lesson numbers reflect the full discovered outline.
 A filename collision adds a suffix such as ` (2)` to preserve existing files.
+
+### Troubleshooting
+
+| Symptom | What to do |
+| --- | --- |
+| Startup cannot find `tsc` | Run `npm ci --include=dev` from the checkout and check `node --version` is at least 24. |
+| Chromium is missing or won't open | Close other tasks using this dedicated profile. Repeat `npx patchright install chromium` as the same user. On Ubuntu, use `npx patchright install --with-deps chromium` for missing system libraries. This can require administrator access. If sandbox startup is denied, ask your administrator to allow sandboxed Chromium. |
+| Link rejected | Copy the full `https://www.skool.com/` classroom or course address. Keep the lesson's `?md=` value for a single lesson. Remove tracking parameters and fragments. |
+| Access check fails | Check the active profile and your access in Skool. Use **Profiles → Connect Chromium** to reconnect. Stop if access is denied. |
+| A section looks incomplete | Compare with the visible Skool outline and use **Refresh** before confirming. An estimate can omit lessons. |
+| Transfer or processing fails | Repeat the tool checks above in the same terminal. Check free space and folder permissions. Try a local folder and **Best available**, then retry the failed lesson. |
+
+For more detail see [page diagnostics](#diagnose-a-page-check) and
+[download troubleshooting](docs/agents/browser-verification.md#download-troubleshooting).
+Keep terminal output, browser data and links private.
+
+### Disconnect or remove local data
+
+To stop automatic reuse, choose **Profiles → Disconnect Chromium** for
+the active profile. To also remove its local sign-in, exit all app
+instances, wait for Chromium to close and remove only that profile's
+folder under `~/.skool-skrap/chromium/`. The library and queue remain.
+
+To uninstall, first move any videos you want to keep outside the checkout
+and app data directory. Remove the checkout when you no longer need it.
+Removing `~/.skool-skrap/` permanently clears **all** profiles, local
+sessions, settings, drafts and download records. Keep it for a reinstall
+if you want to resume. Videos saved elsewhere remain. Chromium binaries
+can be shared with other projects.
+
+## Development and verification only
+
+Normal use requires none of the commands below. The
+[legacy Puppeteer workflow](https://github.com/xyztomi/skool-skrap/blob/9d68bf5b7a65e1da174a009e98f02c309ab64d77/README.md#original-scraper)
+is archived at its last revision before [removal in PR #40](https://github.com/xyztomi/skool-skrap/pull/40).
+Use a separate checkout for historical comparisons. Keep the current TUI
+profile private and separate from legacy data.
 
 To check a saved target headlessly, run `npm run inspect -- classroom`,
 `npm run inspect -- course` or `npm run inspect -- lesson`. See
@@ -138,28 +224,7 @@ These lines omit URLs, account and lesson identifiers, titles and cookies.
 A visible row count does not establish the full course size. The normal
 menu still shows your local profile name.
 
-### Test one lesson download
-
-Install [the media tools](#check-one-permitted-video-locally) and run
-`npm run tui`. Choose **Download from URL**, paste one Skool lesson link and
-check the profile, community, course and lesson. **Back** is the default.
-Choose **Download lesson** only for a video you have permission to save.
-The first download uses the best available quality and saves under
-`~/Downloads`. Review shows the full destination path.
-
-Use **Settings** to save a destination and quality for the active profile.
-Choose **Best available** or a maximum height of **1080p**, **720p** or
-**480p**. To override those choices for one run, choose **Change for
-this download** in review, then **Apply once**. Confirm with **Download
-lesson**. The app chooses the highest available height within the limit.
-If no height can be verified within the limit or the folder is unusable,
-you can edit the choices in the same review or go back.
-
-Chromium rechecks access and finds the source automatically. Press Ctrl+C
-to cancel. After FFmpeg verifies decoding, the terminal shows the path to
-the numbered MP4 under your destination. Open it offline to check
-the content and sound. Confirming again checks the saved file and skips
-the transfer if the video is intact and the settings match.
+### Diagnose a transfer
 
 For troubleshooting, repeat with `npm run tui -- --diagnostic`.
 If the saved file passes verification, choose a fresh destination for
@@ -171,7 +236,7 @@ Share only **Diagnostic** lines.
 See [download troubleshooting](docs/agents/browser-verification.md#download-troubleshooting)
 if the check stops.
 
-## Check one permitted video locally
+### Check one permitted video locally
 
 Use Node.js 24 or newer and run `npm ci`. Install yt-dlp and FFmpeg (including
 libx264 for conversion) on PATH. The full `npm test` suite also uses FFprobe
@@ -196,7 +261,7 @@ saving `video.mp4`. Use a writable local folder that supports hard links and
 has room for both the download and the processed file. Existing files are never
 replaced.
 
-## V2 session proof of concept
+### V2 session proof of concept
 
 The session CLI uses a separate Chromium profile directory from the TUI. Use Node.js 24 or newer for development. From the repository root, run `npm ci` and `npx patchright install chromium` once. Run `npm run test:focus -- .build/session.test.js` to exercise isolated profiles against simulated responses.
 
@@ -221,7 +286,7 @@ Only `course-visible` or `classroom-visible` exits successfully for login and ch
 
 Treat `~/.skool-skrap/profiles/` as sensitive. Each directory holds browser data that may grant account access. Use it only for this workflow and never share it. Listing profiles shows directories, including incomplete sign-ins.
 
-## Changed-file checks
+### Changed-file checks
 
 Run `npm ci` to install Biome. For Python changes, install Ruff on PATH
 with `pipx install ruff==0.17.8`. Before review, run `npm run lint:changed`.
@@ -233,7 +298,7 @@ Both the repository pre-push hook and pull request workflow run these checks.
 To format specific files, use `npx biome format --write <file>` for JavaScript
 or TypeScript and `ruff format <file>` for Python. Rerun the checks after editing.
 
-## Parallel tests
+### Parallel tests
 
 Use `--changed` to test the combined working tree in a temporary build.
 
@@ -282,7 +347,7 @@ changes, even staged ones, stay out of that build. Runs share installed packages
 browser binaries. Avoid installing dependencies during parallel tests.
 Run the [focused local checks](#local-delivery-checks) on the combined worktree before review.
 
-## Local audit
+### Local audit
 
 Run `npm run audit:local` for maintenance. It checks tracked working files
 for unused TypeScript locals and parameters, JavaScript, TypeScript and
@@ -298,7 +363,7 @@ avoid network access. No audit runs automatically on push.
 For a whole-codebase review, see
 [reviewing a snapshot](docs/agents/issue-tracker.md#reviewing-a-snapshot).
 
-## Local delivery checks
+### Local delivery checks
 
 Enable the repository pre-push hook with `git config --local core.hooksPath .githooks`.
 
