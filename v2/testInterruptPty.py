@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 from pathlib import Path
 
 from terminalPty import terminal
@@ -71,6 +72,19 @@ with terminal(command, columns=120, controlling=True, timeout=20) as app:
     stopped = app.step(b'\x03', b'Exit')
     assert b'Download cancelled' in stopped and b'Remaining 1' in stopped
     app.exit(exit_menu)
+
+with terminal(command, columns=120, controlling=True, timeout=20) as app:
+    app.step(b'', b'Exit')
+    app.step(down * 2 + b'\r', b'Back', heading=b'Unfinished downloads')
+    app.step(b'\r', b'Back', heading=b'Resume selection')
+    stall = Path.home() / 'stall'
+    stall.touch()
+    app.step(b'\r', b'Fixture closing')
+    app.deadline = time.monotonic() + 4
+    stopped = app.step(b'\x03', b'Exit')
+    assert b'Download cancelled' in stopped and b'Remaining 1' in stopped
+    app.exit(exit_menu)
+    stall.unlink()
 
 with terminal([*command, '--work-profile'], columns=120) as app:
     app.step(b'', b'Exit')

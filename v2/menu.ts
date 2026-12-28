@@ -10,7 +10,6 @@ import { downloadSelection, showTotals, type RecoveryAction } from './download'
 import type { Connection } from './connection'
 
 const CHECK_TIMEOUT_MS = 60_000
-const CANCEL_GRACE_MS = 750
 
 async function verify(connection: Connection, target: Target, mode: 'automatic' | 'saved' | 'login') {
   const { select } = await import('@clack/prompts')
@@ -18,18 +17,7 @@ async function verify(connection: Connection, target: Target, mode: 'automatic' 
   const { stdin } = process
   const raw = stdin.isRaw
   let deadline: NodeJS.Timeout | undefined
-  let grace: NodeJS.Timeout | undefined
   let timedOut = false
-  const cancelled = new Promise<'cancelled'>(resolve => {
-    controller.signal.addEventListener(
-      'abort',
-      () => {
-        // Let Chromium release its profile, but keep the menu usable if launch or close stalls.
-        grace = setTimeout(() => resolve('cancelled'), CANCEL_GRACE_MS)
-      },
-      { once: true }
-    )
-  })
   function cancel() {
     if (controller.signal.aborted) return
     clearTimeout(deadline)
@@ -48,7 +36,6 @@ async function verify(connection: Connection, target: Target, mode: 'automatic' 
   }
   function stop() {
     clearTimeout(deadline)
-    clearTimeout(grace)
     process.off('SIGINT', cancel)
     stdin.off('data', cancel)
     stdin.pause()
@@ -72,12 +59,11 @@ async function verify(connection: Connection, target: Target, mode: 'automatic' 
   }
   listen()
   try {
-    const check = connection.check(
+    const result = await connection.check(
       target,
       controller.signal,
       mode === 'login' ? signIn : mode === 'saved' ? 'saved' : undefined
     )
-    const result = await Promise.race([check, cancelled])
     return timedOut ? ('check-timeout' as const) : result
   } finally {
     stop()

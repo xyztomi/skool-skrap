@@ -58,6 +58,8 @@ export async function withProfile<T>(
     channel: 'chromium',
     executablePath,
     headless,
+    // The terminal owns Ctrl+C for checks with an abort signal.
+    handleSIGINT: !signal,
     chromiumSandbox: true
   })
   const stop = () => {
