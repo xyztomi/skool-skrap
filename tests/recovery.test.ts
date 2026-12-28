@@ -3,6 +3,7 @@ import test from 'node:test'
 import { connection } from '../src/browser/connection'
 import { openLibrary } from '../src/library/library'
 import { downloadSelection } from '../src/terminal/download'
+import { recoverySnapshot } from '../src/terminal/menu'
 import { temporaryHome } from './support/testTerminal'
 
 test('a delayed Resume cannot retry a lesson another terminal marked failed', async t => {
@@ -24,11 +25,17 @@ test('a delayed Resume cannot retry a lesson another terminal marked failed', as
   const release = peer.lockDownloads(profile)
   assert.ok(release)
   try {
-    assert.equal(library.lockDownloads(profile), undefined)
+    peer.record(selection.items[0].download, 'active')
+    assert.equal(recoverySnapshot(library, profile, selection), 'busy')
     peer.record(selection.items[0].download, 'failed')
   } finally {
     release()
   }
+  const snapshot = recoverySnapshot(library, profile, selection)
+  assert.ok(snapshot && snapshot !== 'busy')
+  assert.equal(snapshot.selection.items[0].status, 'failed')
+  assert.equal(snapshot.counts.failed, 1)
+  assert.equal(snapshot.counts.pending, 0)
   const session = connection(profile, undefined, undefined, undefined, library.activation(profile), home)
   await downloadSelection(session, library, profile, selection, () => assert.fail('Unexpected transfer'), 'pending')
   assert.equal(selection.items[0].status, 'failed')

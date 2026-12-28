@@ -145,6 +145,26 @@ async function authorize(connection: Connection, profile: string, target: Target
   return false
 }
 
+function recoveryCounts({ items }: DownloadRun) {
+  const counts = { pending: 0, active: 0, completed: 0, failed: 0, unresolved: 0, 'no-video': 0 }
+  for (const item of items) counts[item.status]++
+  return counts
+}
+
+export function recoverySnapshot(library: Library, profile: string, { course, run }: DownloadRun) {
+  const release = library.lockDownloads(profile)
+  if (!release) return 'busy'
+  try {
+    const selection = library.downloads(profile, course).find(entry => entry.run === run)
+    if (!selection) return
+    // With the lock held, active rows belong to an interrupted transfer.
+    for (const item of selection.items) if (item.status === 'active') item.status = 'pending'
+    return { selection, counts: recoveryCounts(selection) }
+  } finally {
+    release()
+  }
+}
+
 async function resumeDownloads(connection: Connection, library: Library, profile: string, diagnostic: boolean) {
   const { select } = await import('@clack/prompts')
   const release = library.lockDownloads(profile)
@@ -173,12 +193,11 @@ async function resumeDownloads(connection: Connection, library: Library, profile
   const options: { value: DownloadRun; label: string }[] = []
   const seen = new Set<string>()
   for (const selection of history) {
-    const { course, items, settings, run } = selection
+    const { course, items, settings } = selection
     const key = JSON.stringify([course.community, course.course, settings, items.map(item => item.lesson.id)])
     if (seen.has(key)) continue
     seen.add(key)
-    const counts = library.totals(profile, run)
-    if (!counts) continue
+    const counts = recoveryCounts(selection)
     if (!counts.pending && !counts.failed && !counts.unresolved) continue
     const scope = items.length === 1 ? items[0].lesson.title : items.length + ' lessons'
     options.push({
@@ -195,13 +214,18 @@ async function resumeDownloads(connection: Connection, library: Library, profile
       )
     })
   }
-  const selection = await select<DownloadRun | string>({
+  const choice = await select<DownloadRun | string>({
     message: options.length ? row(heading('Unfinished downloads'), profile) : 'No downloads to resume.',
     options: [...options, { label: 'Back', value: 'back' }]
   })
-  if (!connection.current() || typeof selection !== 'object') return
-  const counts = library.totals(profile, selection.run)
-  if (!counts) return
+  if (!connection.current() || typeof choice !== 'object') return
+  const snapshot = recoverySnapshot(library, profile, choice)
+  if (snapshot === 'busy') {
+    console.log(warning(DOWNLOAD_BUSY))
+    return
+  }
+  if (!snapshot) return
+  const { selection, counts } = snapshot
   console.log(row(heading(selection.course.title), profile, selection.items.length + ' selected'))
   for (const { lesson, status } of selection.items) console.log(`  ${lesson.number}. ${lesson.title} · ${status}`)
   console.log(settingsSummary(selection.settings))
@@ -210,6 +234,7 @@ async function resumeDownloads(connection: Connection, library: Library, profile
   if (counts.pending) actions.push({ value: 'pending', label: 'Resume' })
   if (counts.failed) actions.push({ value: 'failed', label: 'Retry Failed' })
   if (counts.unresolved) actions.push({ value: 'unresolved', label: 'Refresh' })
+  if (!actions.length) return
   const action = await select({
     message: 'Resume selection',
     options: [...actions, { value: 'back' as const, label: 'Back' }]

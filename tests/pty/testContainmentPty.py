@@ -1,3 +1,4 @@
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -51,6 +52,23 @@ with terminal(command, timeout=15, controlling=True) as app:
     assert b'Cancellation requested' in stopped and b'Terminal control restored' in stopped
     assert b'Download cancelled' in stopped and b'Remaining 2' in stopped
     assert b'Lesson 2/2' not in stopped and not list((home / 'Downloads').iterdir())
+    app.exit(b'\x1b[A\r')
+
+# A peer finishes an attempt while the list of unfinished downloads is open.
+with terminal(command) as app:
+    app.step(b'', b'Exit')
+    app.step(down * 2 + b'\r', b'Back', heading=b'Unfinished downloads')
+    db = sqlite3.connect(home / '.skool-skrap' / 'library.sqlite')
+    run = db.execute('SELECT run FROM downloadProgress ORDER BY download DESC LIMIT 1').fetchone()
+    with db:
+        db.execute("UPDATE downloadProgress SET status = 'failed' WHERE run = ?", run)
+    detail = app.step(b'\r', b'Back', heading=b'2 selected')
+    assert detail.count('· failed'.encode()) == 2 and b'Failed 2' in detail and b'Remaining 0' in detail
+    assert b'Retry Failed' in detail
+    with db:
+        db.execute("UPDATE downloadProgress SET status = 'pending' WHERE run = ?", run)
+    db.close()
+    app.step(down + b'\r', b'Exit')
     app.exit(b'\x1b[A\r')
 
 (home / 'Downloads').rmdir()
