@@ -3,14 +3,15 @@ import { linkSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync } fro
 import { join } from 'node:path'
 import type { Connection } from './connection'
 import type { OutlineLesson } from './draft'
-import type { DownloadStatus } from './library'
+import type { DownloadRun, Course, DownloadStatus } from './library'
 import { preflightTools, probePublication } from './media'
 import type { Library } from './selection'
-import type { DownloadSettings } from './settings'
+import { checksum, reconcile } from './recovery'
+import { setTimeout as delay } from 'node:timers/promises'
 
 type Outcome = Awaited<ReturnType<Connection['downloadConfirmed']>>
 export type DownloadResult = 'done' | { reviewFrom: number }
-export type Course = { community: string; course: string; title: string }
+export type RecoveryAction = 'pending' | 'failed' | 'unresolved'
 
 export function showTotals(counts: Record<DownloadStatus, number>) {
   const { completed, failed, unresolved, pending, active } = counts
@@ -34,6 +35,7 @@ function status(outcome: Outcome): DownloadStatus {
       return 'pending'
     case 'no-video':
       return 'no-video'
+    case 'network':
     case 'transfer-failed':
     case 'processing-failed':
     case 'download-auth-required':
@@ -83,11 +85,12 @@ function folder(root: string, course: Course, lesson: OutlineLesson, create: boo
   return path
 }
 
-function publish(stage: string, directory: string, lesson: OutlineLesson) {
+function publish(stage: string, directory: string, lesson: OutlineLesson, plan: (path: string) => void) {
   const name = numbered(lesson)
   for (let copy = 1; ; copy++) {
     const path = join(directory, name + (copy === 1 ? '' : ` (${copy})`) + '.mp4')
     try {
+      plan(path)
       linkSync(join(stage, 'video.mp4'), path)
       return path
     } catch (error) {
@@ -100,13 +103,12 @@ export async function downloadSelection(
   connection: Connection,
   library: Library,
   profile: string,
-  course: Course,
-  lessons: OutlineLesson[],
-  settings: DownloadSettings,
-  report: (outcome: Outcome) => void
+  selection: DownloadRun,
+  report: (outcome: Outcome) => void,
+  action?: RecoveryAction
 ): Promise<DownloadResult> {
   const { log } = await import('@clack/prompts')
-  const { run, items } = library.confirmDownload(profile, course.community, course.course, lessons, settings)
+  const { run, items, course, settings } = selection
   const controller = new AbortController()
   const { signal } = controller
   const cancel = () => controller.abort()
@@ -117,11 +119,19 @@ export async function downloadSelection(
   }
   try {
     console.log()
+    await reconcile(library, library.downloads(profile, course), signal, selection)
+    const work = items
+      .map((item, index) => ({ ...item, index }))
+      .filter(item => (action ? item.status === action : item.status !== 'completed' && item.status !== 'no-video'))
+    if (!work.length) {
+      totals()
+      return 'done'
+    }
     let root: string
     try {
       mkdirSync(settings.destination, { recursive: true, mode: 0o700 })
       root = realpathSync(settings.destination)
-      for (const lesson of lessons) folder(root, course, lesson, false)
+      for (const { lesson } of work) folder(root, course, lesson, false)
       const probe = mkdtempSync(join(root, '.probe-'))
       try {
         probePublication(probe)
@@ -139,8 +149,9 @@ export async function downloadSelection(
       totals()
       return signal.aborted ? 'done' : { reviewFrom: 0 }
     }
-    for (const [index, { download, lesson, target }] of items.entries()) {
+    for (const { index, download, lesson } of work) {
       if (signal.aborted) break
+      const target = { community: course.community, course: course.course, lesson: lesson.id }
       if (index) console.log()
       log.step(row(heading(`Lesson ${index + 1}/${items.length}`), lesson.title, muted('Ctrl+C to cancel')), {
         spacing: 0
@@ -148,16 +159,28 @@ export async function downloadSelection(
       library.record(download, 'active')
       let stage: string | undefined
       let file: string | undefined
+      let digest: string | undefined
       let outcome: Outcome
       try {
         if (realpathSync(root) !== root) throw new Error('Destination moved')
         stage = mkdtempSync(join(root, '.lesson-'))
-        outcome = await connection.downloadConfirmed(target, stage, signal, settings.maxHeight, transferLine())
+        for (let attempt = 1; ; attempt++) {
+          outcome = await connection.downloadConfirmed(target, stage, signal, settings.maxHeight, transferLine())
+          if (outcome !== 'network' && outcome !== 'lookup-transient') break
+          if (attempt === 3) break
+          console.log(warning(`Network error · Attempt ${attempt + 1}/3 in ${attempt}s · Ctrl+C to cancel`))
+          await delay(attempt * 1000, undefined, { signal })
+        }
         if (outcome === 'saved') {
-          file = publish(stage, folder(root, course, lesson, true), lesson)
+          digest = await checksum(join(stage, 'video.mp4'), signal)
+          signal.throwIfAborted()
+          // Remember the expected bytes before linking so a crash after publication is recoverable.
+          file = publish(stage, folder(root, course, lesson, true), lesson, path =>
+            library.record(download, 'active', path, digest)
+          )
         }
       } catch {
-        outcome = 'destination-error'
+        outcome = signal.aborted ? 'cancelled' : 'destination-error'
       } finally {
         if (stage) {
           try {
@@ -167,7 +190,7 @@ export async function downloadSelection(
           }
         }
       }
-      library.record(download, status(outcome), file)
+      library.record(download, status(outcome), file, digest)
       if (file) console.log(success('Video saved') + '\n  ' + file)
       report(outcome)
       totals()
@@ -179,6 +202,11 @@ export async function downloadSelection(
       )
         return { reviewFrom: index }
     }
+    return 'done'
+  } catch (error) {
+    if (!signal.aborted) throw error
+    report('cancelled')
+    totals()
     return 'done'
   } finally {
     process.off('SIGINT', cancel)

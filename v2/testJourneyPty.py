@@ -81,6 +81,10 @@ with terminal(command, timeout=35, read_size=32) as app:
         app.step(b'\r', b'Exit')
     else:
         result = app.step(down + b'\r', b'Exit')
+    if outcome == 'lookup-failed':
+        assert b'Attempt 2/3' in result and b'Attempt 3/3' in result
+    else:
+        assert b'Attempt 2/3' not in result
     stages = [b'Media discovery', b'Media transfer'] if diagnostic else []
     if outcome in ('saved', 'override'):
         if diagnostic:
@@ -97,6 +101,7 @@ with terminal(command, timeout=35, read_size=32) as app:
             'no-format': b'No format fits',
             'download-denied': b'HTTP 403',
             'transfer-failed': b'Transfer failed',
+            'lookup-missing': b'Media lookup failed',
             'lookup-failed': b'Media lookup failed',
             'missing-source': b'No matching media request',
             'wrong-id': b'different page',
@@ -131,3 +136,13 @@ with terminal(command, timeout=35, read_size=32) as app:
         b'lesson.json',
     ]:
         assert value not in app.output
+
+if outcome in ('no-video', 'saved'):
+    with terminal(command, timeout=20) as app:
+        app.step(b'', b'Exit')
+        app.step(b'\r', b'Paste')
+        app.paste(lesson, b'Discard URL', closes_prompt=True)
+        repeat = app.step(down + b'\r', b'Exit')
+        total = b'No video 1' if outcome == 'no-video' else b'Completed 1'
+        assert total in repeat and b'Lesson 1/1' not in repeat
+        app.exit(b'\x1b[A\r')

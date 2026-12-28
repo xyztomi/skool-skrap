@@ -2,9 +2,11 @@ import { heading, highlight, success, warning, muted, failure, row } from './ter
 import { browse, recoveryOptions, preview, type Library } from './selection'
 import { targetUrl, type Target } from './target'
 import { promptTarget } from './promptTarget'
-import { editSettings } from './settings'
+import { editSettings, settingsSummary } from './settings'
 
-import { downloadSelection } from './download'
+import { reconcile } from './recovery'
+import type { DownloadRun } from './library'
+import { downloadSelection, showTotals, type RecoveryAction } from './download'
 import type { Connection } from './connection'
 
 async function verify(connection: Connection, target: Target, mode: 'automatic' | 'saved' | 'login') {
@@ -71,6 +73,7 @@ const downloadRecovery = {
   'player-denied': 'The browser player received HTTP 403. Check video access with the course owner.',
   cancelled: 'Download cancelled.',
   'no-video': 'This lesson has no video.',
+  'lookup-transient': 'Media lookup failed. The video provider is temporarily unavailable.',
   'lookup-failed': 'Media lookup failed. The video provider returned an error. Try again later.',
   'lookup-timeout': 'No matching media request was confirmed. Refresh the lesson.',
   ambiguous: 'Multiple players or sources matched. Check the lesson.',
@@ -86,6 +89,96 @@ const downloadRecovery = {
   expired: 'The source expired again. Refresh the lesson.'
 }
 
+function reporter(diagnostic: boolean) {
+  return (outcome: Awaited<ReturnType<Connection['downloadConfirmed']>>) => {
+    if (diagnostic) console.log('Diagnostic · Download outcome · ' + outcome)
+    if (outcome !== 'saved')
+      console.log((outcome === 'no-video' || outcome === 'cancelled' ? warning : failure)(downloadRecovery[outcome]))
+  }
+}
+
+async function resumeDownloads(connection: Connection, library: Library, profile: string, diagnostic: boolean) {
+  const { select } = await import('@clack/prompts')
+  const history = library.downloads(profile)
+  const controller = new AbortController()
+  const cancel = () => controller.abort()
+  process.on('SIGINT', cancel)
+  try {
+    if (history.length) console.log(muted('Checking saved videos · Ctrl+C to cancel'))
+    await reconcile(library, history, controller.signal)
+  } catch (error) {
+    if (!controller.signal.aborted) throw error
+    return
+  } finally {
+    process.off('SIGINT', cancel)
+  }
+  const options: { value: DownloadRun; label: string }[] = []
+  const seen = new Set<string>()
+  for (const selection of history) {
+    const { course, items, settings, run } = selection
+    const key = JSON.stringify([course.community, course.course, settings, items.map(item => item.lesson.id)])
+    if (seen.has(key)) continue
+    seen.add(key)
+    const counts = library.totals(profile, run)
+    if (!counts) continue
+    if (!counts.pending && !counts.failed && !counts.unresolved) continue
+    const scope = items.length === 1 ? items[0].lesson.title : items.length + ' lessons'
+    options.push({
+      value: selection,
+      label: row(
+        course.community,
+        course.title,
+        scope,
+        `Completed ${counts.completed}`,
+        `Failed ${counts.failed}`,
+        `Unresolved ${counts.unresolved}`,
+        `No video ${counts['no-video']}`,
+        `Remaining ${counts.pending}`
+      )
+    })
+  }
+  const selection = await select<DownloadRun | string>({
+    message: options.length ? row(heading('Unfinished downloads'), profile) : 'No downloads to resume.',
+    options: [...options, { label: 'Back', value: 'back' }]
+  })
+  if (typeof selection !== 'object') return
+  const counts = library.totals(profile, selection.run)
+  if (!counts) return
+  console.log(row(heading(selection.course.title), profile, selection.items.length + ' selected'))
+  for (const { lesson, status } of selection.items) console.log(`  ${lesson.number}. ${lesson.title} · ${status}`)
+  console.log(settingsSummary(selection.settings))
+  showTotals(counts)
+  const actions: { value: RecoveryAction | 'back'; label: string }[] = []
+  if (counts.pending) actions.push({ value: 'pending', label: 'Resume' })
+  if (counts.failed) actions.push({ value: 'failed', label: 'Retry Failed' })
+  if (counts.unresolved) actions.push({ value: 'unresolved', label: 'Refresh' })
+  const action = await select({
+    message: 'Resume selection',
+    options: [...actions, { value: 'back' as const, label: 'Back' }]
+  })
+  if (typeof action !== 'string' || action === 'back') return
+  if (connection.state() !== 'connected') {
+    const { community, course } = selection.course
+    const lesson = selection.items.find(item => item.status === action)?.lesson.id
+    if (!lesson) return
+    const step = await select({
+      message: 'Chromium needs authorization to resume.',
+      options: [
+        ...(connection.saved() ? [{ value: 'saved', label: 'Check saved profile' }] : []),
+        { value: 'login', label: 'Sign in with Chromium' },
+        { value: 'back', label: 'Back' }
+      ]
+    })
+    if (step !== 'login' && step !== 'saved') return
+    const result = await verify(connection, { community, course, lesson }, step)
+    if (typeof result === 'string') {
+      console.log(warning(recovery[result]))
+      return
+    }
+  }
+  await downloadSelection(connection, library, profile, selection, reporter(diagnostic), action)
+}
+
 async function downloadFromUrl(
   connection: Connection,
   library: Library,
@@ -96,11 +189,13 @@ async function downloadFromUrl(
 ) {
   const { select } = await import('@clack/prompts')
   const download: Parameters<typeof preview>[3] = (course, lessons, settings) =>
-    downloadSelection(connection, library, profile, course, lessons, settings, outcome => {
-      if (diagnostic) console.log('Diagnostic · Download outcome · ' + outcome)
-      if (outcome !== 'saved')
-        console.log((outcome === 'no-video' || outcome === 'cancelled' ? warning : failure)(downloadRecovery[outcome]))
-    })
+    downloadSelection(
+      connection,
+      library,
+      profile,
+      library.confirmDownload(profile, course, lessons, settings),
+      reporter(diagnostic)
+    )
 
   // A library visit can temporarily cover the URL the learner wants to retry.
   function discard(current: Target) {
@@ -178,6 +273,8 @@ export async function runMenu(profile: string, library: Library, connection: Con
     console.log()
     if (action === 'Download from URL') {
       pending = await downloadFromUrl(connection, library, profile, diagnostic, pending)
+    } else if (action === 'Resume Downloads') {
+      await resumeDownloads(connection, library, profile, diagnostic)
     } else if (action === 'Settings') {
       const settings = await editSettings(library.settings(profile), 'defaults')
       if (settings) library.saveSettings(profile, settings)
@@ -186,13 +283,10 @@ export async function runMenu(profile: string, library: Library, connection: Con
       if (target) pending = await downloadFromUrl(connection, library, profile, diagnostic, target, pending)
     } else {
       const next = await select({
-        message:
-          action === 'Profiles'
-            ? `Active profile: ${profile}. ${connected ? 'Chromium connected.' : 'Sign in from Download from URL.'}`
-            : 'No downloads to resume.',
+        message: `Active profile: ${profile}. ${connected ? 'Chromium connected.' : 'Sign in from Download from URL.'}`,
         options: [
           { label: 'Back', value: 'back' },
-          ...(action === 'Profiles' && connected ? [{ label: 'Disconnect Chromium', value: 'disconnect' }] : [])
+          ...(connected ? [{ label: 'Disconnect Chromium', value: 'disconnect' }] : [])
         ]
       })
       if (next === 'disconnect' && !connection.disconnect()) console.log(recovery['grant-error'])

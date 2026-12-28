@@ -3,9 +3,23 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { DownloadSettings } from './settings'
-import type { OutlineLesson } from './draft'
+import { readOutline, type OutlineLesson } from './draft'
 
 export type DownloadStatus = 'pending' | 'active' | 'completed' | 'failed' | 'unresolved' | 'no-video'
+
+export type Course = { community: string; course: string; title: string }
+export type DownloadRun = {
+  run: string
+  course: Course
+  settings: DownloadSettings
+  items: {
+    download: number
+    lesson: OutlineLesson
+    status: DownloadStatus
+    file: string | null
+    digest: string | null
+  }[]
+}
 
 export type Entry = { id: string | null; title: string | null } & (
   | { selected: boolean }
@@ -97,6 +111,10 @@ export function openLibrary() {
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('pages') WHERE name = 'discovery'`).get()) {
     db.exec('ALTER TABLE pages ADD COLUMN discovery TEXT')
   }
+  for (const column of ['snapshot', 'digest']) {
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('downloadProgress') WHERE name = ?").get(column))
+      db.exec(`ALTER TABLE downloadProgress ADD COLUMN ${column} TEXT`)
+  }
   return {
     selected: () => db.prepare('SELECT profile FROM selection').get()?.profile as string | undefined,
     select(name: string) {
@@ -117,44 +135,85 @@ export function openLibrary() {
         settings.destination
       )
     },
-    confirmDownload(
-      profile: string,
-      community: string,
-      course: string,
-      lessons: OutlineLesson[],
-      settings: DownloadSettings
-    ) {
+    downloads(profile: string, scope?: Course) {
+      const rows = db
+        .prepare(`
+        SELECT run, download, community, course, lesson, maxHeight, destination, status, file, digest, snapshot
+        FROM confirmedDownloads JOIN downloadProgress ON id = download
+        WHERE profile = ? ${scope ? 'AND community = ? AND course = ?' : ''}
+        ORDER BY download
+      `)
+        .all(profile, ...(scope ? [scope.community, scope.course] : []))
+      const runs = new Map<string, DownloadRun>()
+      const pages = rows.some(row => !row.snapshot) ? this.pages(profile) : []
+      for (const row of rows) {
+        const run = String(row.run)
+        const community = String(row.community)
+        const course = String(row.course)
+        const id = String(row.lesson)
+        const snapshot = row.snapshot ? JSON.parse(String(row.snapshot)) : undefined
+        // Before snapshots, only the ordered IDs and the latest outline were saved.
+        const page = pages.find(page => page.community === community && page.course === course)
+        const lesson = snapshot?.lesson ?? (page && readOutline(page).ordered.find(item => item.id === id))
+        let selection = runs.get(run)
+        if (!selection) {
+          selection = {
+            run,
+            course: { community, course, title: snapshot?.title || page?.courseTitle || course },
+            settings: {
+              destination: String(row.destination),
+              maxHeight: row.maxHeight == null ? undefined : Number(row.maxHeight)
+            },
+            items: []
+          }
+          runs.set(run, selection)
+        }
+        const { items } = selection
+        items.push({
+          download: Number(row.download),
+          lesson: lesson ?? { id, title: id, number: items.length + 1 },
+          status: row.status as DownloadStatus,
+          file: row.file as string | null,
+          digest: row.digest as string | null
+        })
+      }
+      return [...runs.values()].reverse()
+    },
+    confirmDownload(profile: string, scope: Course, lessons: OutlineLesson[], settings: DownloadSettings): DownloadRun {
       const run = crypto.randomUUID()
       const confirm = db.prepare(`
         INSERT INTO confirmedDownloads (profile, community, course, lesson, maxHeight, destination)
         VALUES (?, ?, ?, ?, ?, ?)
       `)
-      const pending = db.prepare("INSERT INTO downloadProgress (download, run, status) VALUES (?, ?, 'pending')")
+      const pending = db.prepare(
+        "INSERT INTO downloadProgress (download, run, status, snapshot) VALUES (?, ?, 'pending', ?)"
+      )
       db.exec('BEGIN')
       try {
         const items = lessons.map(lesson => {
-          const { lastInsertRowid: download } = confirm.run(
+          const { lastInsertRowid } = confirm.run(
             profile,
-            community,
-            course,
+            scope.community,
+            scope.course,
             lesson.id,
             settings.maxHeight ?? null,
             settings.destination
           )
-          pending.run(download, run)
-          return { download, lesson, target: { community, course, lesson: lesson.id } }
+          pending.run(lastInsertRowid, run, JSON.stringify({ title: scope.title, lesson }))
+          return { download: Number(lastInsertRowid), lesson, status: 'pending' as const, file: null, digest: null }
         })
         db.exec('COMMIT')
-        return { run, items }
+        return { run, course: scope, settings, items }
       } catch (error) {
         db.exec('ROLLBACK')
         throw error
       }
     },
-    record(download: number | bigint, status: DownloadStatus, file?: string) {
-      db.prepare('UPDATE downloadProgress SET status = ?, file = ? WHERE download = ?').run(
+    record(download: number, status: DownloadStatus, file?: string, digest?: string) {
+      db.prepare('UPDATE downloadProgress SET status = ?, file = ?, digest = ? WHERE download = ?').run(
         status,
         file ?? null,
+        digest ?? null,
         download
       )
     },

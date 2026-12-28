@@ -61,7 +61,20 @@ Set `NO_COLOR=1` to keep the labels without color. A failed transfer or an unres
 doesn't block later lessons. Only explicit evidence counts as **No video**.
 Press Ctrl+C to stop and return to the menu. **My Library** shows the latest
 run totals for this profile after restart. Remaining includes active and
-pending lessons. Confirming again starts a new run.
+pending lessons.
+
+Choose **Resume Downloads** to check saved files and see unfinished
+selections for the current profile. Pick a selection to review its original
+order, quality and folder. **Resume** handles pending lessons, **Retry Failed**
+runs only failed downloads and **Refresh** checks unresolved lessons again.
+You can stop again with Ctrl+C, including during retry delays. Transient
+network errors get up to three attempts, with one- and two-second waits.
+
+Pasting a link again also skips intact videos for the same profile, lesson,
+quality and destination. The app checks saved bytes against a SHA-256
+checksum. Older videos get an offline FFmpeg check before their first
+checksum. Missing or changed videos become pending. Confirmed **No video**
+lessons stay skipped. Each new attempt looks up a fresh source in Chromium.
 
 Files follow the outline, for example
 `Community/Course/01 - Introduction/01 - Welcome.mp4`. Flat courses omit
