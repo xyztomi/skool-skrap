@@ -1,3 +1,4 @@
+import { validProfile } from './profile'
 import { heading, highlight, success, warning, muted, failure, row } from './terminal'
 import { browse, recoveryOptions, preview, type Library } from './selection'
 import { targetUrl, type Target } from './target'
@@ -119,6 +120,25 @@ function reporter(diagnostic: boolean) {
   }
 }
 
+async function authorize(connection: Connection, profile: string, target: Target, expired = false): Promise<boolean> {
+  const { select } = await import('@clack/prompts')
+  if (!connection.current()) return false
+  const step = await select({
+    message: row(profile, expired ? recovery['login-required'] : 'Chromium needs authorization.'),
+    options: [
+      ...(!expired && connection.saved() ? [{ value: 'saved', label: 'Check saved profile' }] : []),
+      { value: 'login', label: 'Sign in with Chromium' },
+      { value: 'back', label: 'Back' }
+    ]
+  })
+  if (step !== 'login' && step !== 'saved') return false
+  const result = await verify(connection, target, step)
+  if (result === 'login-required' && step === 'saved') return authorize(connection, profile, target, true)
+  if (typeof result === 'object' && connection.current() && connection.state() === 'connected') return true
+  console.log(warning(recovery[typeof result === 'string' ? result : 'unverified']))
+  return false
+}
+
 async function resumeDownloads(connection: Connection, library: Library, profile: string, diagnostic: boolean) {
   const { select } = await import('@clack/prompts')
   const history = library.downloads(profile)
@@ -183,26 +203,15 @@ async function resumeDownloads(connection: Connection, library: Library, profile
   if (typeof action !== 'string' || action === 'back') return
   if (connection.state() !== 'connected') {
     const { community, course } = selection.course
-    const step = await select({
-      message: 'Chromium needs authorization to resume.',
-      options: [
-        ...(connection.saved() ? [{ value: 'saved', label: 'Check saved profile' }] : []),
-        { value: 'login', label: 'Sign in with Chromium' },
-        { value: 'back', label: 'Back' }
-      ]
-    })
-    if (step !== 'login' && step !== 'saved') return
-    const result = await verify(connection, { community, course }, step)
-    if (typeof result === 'string') {
-      console.log(warning(recovery[result]))
-      return
-    }
+    if (!(await authorize(connection, profile, { community, course }))) return
   }
   const report = reporter(diagnostic)
   let current = selection
   let filter: RecoveryAction | undefined = action
   while (true) {
-    const result = await downloadSelection(connection, library, profile, current, report, filter)
+    const result = await downloadSelection(connection, library, profile, current, report, filter, target =>
+      authorize(connection, profile, target, true)
+    )
     if (result === 'done') return
     const lessons = current.items
       .slice(result.reviewFrom)
@@ -245,7 +254,9 @@ async function downloadFromUrl(
       library,
       profile,
       library.confirmDownload(profile, course, lessons, settings),
-      reporter(diagnostic)
+      reporter(diagnostic),
+      undefined,
+      target => authorize(connection, profile, target, true)
     )
 
   // A library visit can temporarily cover the URL the learner wants to retry.
@@ -307,12 +318,16 @@ async function downloadFromUrl(
   }
 }
 
-export async function runMenu(profile: string, library: Library, connection: Connection, diagnostic = false) {
-  const { select, isCancel, outro, updateSettings } = await import('@clack/prompts')
+export async function runMenu(library: Library, connect: (name: string) => Connection, diagnostic = false) {
+  const { select, text, isCancel, outro, updateSettings } = await import('@clack/prompts')
   updateSettings({ withGuide: false })
   const screens = ['Download from URL', 'My Library', 'Resume Downloads', 'Profiles', 'Settings', 'Exit']
-  let pending: Target | undefined
+  const links = new Map<string, Target | undefined>()
   while (true) {
+    const profile = library.selected()
+    if (!profile || !validProfile(profile)) throw new Error('Invalid profile')
+    const connection = connect(profile)
+    let pending = links.get(profile)
     const state = connection.state()
     const connected = state === 'connected'
     const status = state === 'grant-error' ? recovery[state] : 'Chromium ' + state
@@ -321,6 +336,7 @@ export async function runMenu(profile: string, library: Library, connection: Con
       options: screens.map(label => ({ label, value: label }))
     })
     if (isCancel(action) || action === 'Exit') break
+    if (!connection.current()) continue
     console.log()
     if (action === 'Download from URL') {
       pending = await downloadFromUrl(connection, library, profile, diagnostic, pending)
@@ -328,20 +344,45 @@ export async function runMenu(profile: string, library: Library, connection: Con
       await resumeDownloads(connection, library, profile, diagnostic)
     } else if (action === 'Settings') {
       const settings = await editSettings(library.settings(profile), 'defaults')
-      if (settings) library.saveSettings(profile, settings)
+      if (settings && connection.current()) library.saveSettings(profile, settings)
     } else if (action === 'My Library') {
       const target = await browse(library, profile)
       if (target) pending = await downloadFromUrl(connection, library, profile, diagnostic, target, pending)
     } else {
+      const names = library.profiles().filter(validProfile)
       const next = await select({
-        message: `Active profile: ${profile}. ${connected ? 'Chromium connected.' : 'Sign in from Download from URL.'}`,
+        message: row('Active profile: ' + profile, status),
         options: [
           { label: 'Back', value: 'back' },
-          ...(connected ? [{ label: 'Disconnect Chromium', value: 'disconnect' }] : [])
+          connected
+            ? { label: 'Disconnect Chromium', value: 'disconnect' }
+            : { label: 'Connect Chromium', value: 'connect' },
+          { label: 'Create profile', value: 'create' },
+          ...names
+            .filter(name => name !== profile)
+            .map(name => ({ label: 'Switch to ' + name, value: 'switch:' + name }))
         ]
       })
+      if (!connection.current()) continue
       if (next === 'disconnect' && !connection.disconnect()) console.log(recovery['grant-error'])
+      if (next === 'connect') {
+        pending ??= await promptTarget()
+        if (pending) await authorize(connection, profile, pending)
+      } else if (next === 'create') {
+        const name = await text({
+          message: 'Profile name',
+          validate(value) {
+            if (!value || !validProfile(value))
+              return 'Start with a lowercase letter or digit. Use a-z, 0-9, - or _ (1–40 characters).'
+            if (names.includes(value)) return 'This profile already exists.'
+          }
+        })
+        if (!isCancel(name) && connection.current()) library.select(name)
+      } else if (typeof next === 'string' && next.startsWith('switch:')) {
+        library.select(next.slice(7))
+      }
     }
+    links.set(profile, pending)
     console.log()
   }
   outro('Goodbye')

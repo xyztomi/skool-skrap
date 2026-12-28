@@ -26,7 +26,8 @@ export function connection(
   profile: string,
   launch = withProfile,
   report?: (line: string) => void,
-  warn?: (message: string) => void
+  warn?: (message: string) => void,
+  current = () => true
 ) {
   const root = join(homedir(), '.skool-skrap')
   const directory = profilePath(join(root, 'chromium'), profile)
@@ -109,7 +110,8 @@ export function connection(
     if (!parseTarget(url)) return 'unverified'
     const original = authorization()
     if (original === null) return 'grant-error'
-    const cancelled = () => signal.aborted || authorization() !== original
+    const cancelled = () => signal.aborted || !current() || authorization() !== original
+    if (cancelled()) return 'cancelled'
     if (!original && !authorizationStep) return 'login-required'
     try {
       if (typeof authorizationStep === 'function') {
@@ -120,7 +122,7 @@ export function connection(
             report?.('Browser launched for sign-in')
             const status = await openLogin(page)
             if (status !== 'loaded') return status
-            return !signal.aborted && (await authorizationStep())
+            return !cancelled() && (await authorizationStep())
           },
           { signal, stage }
         )
@@ -189,6 +191,11 @@ export function connection(
   }
 
   return {
+    current,
+    authorized() {
+      const original = authorization()
+      return () => Boolean(original) && current() && authorization() === original
+    },
     trackCancellation(signal: AbortSignal) {
       if (!report) return () => {}
       const start = performance.now()
@@ -227,7 +234,7 @@ export function connection(
       if (!grant) return grant === null ? 'grant-error' : 'login-required'
       const controller = new AbortController()
       const active = AbortSignal.any([signal, controller.signal])
-      const revoked = () => authorization() !== grant
+      const revoked = () => !current() || authorization() !== grant
       const monitor = setInterval(() => {
         if (revoked()) controller.abort()
       }, 100)
@@ -243,7 +250,12 @@ export function connection(
             typeof media.result === 'object'
               ? await saveVideo(destination, media.result.source, active, {
                   maxHeight,
-                  progress,
+                  progress: progress && {
+                    update(value) {
+                      if (!active.aborted && !revoked()) progress.update(value)
+                    },
+                    end: progress.end
+                  },
                   warn,
                   publicSkoolReferrer: media.result.publicSkoolReferrer,
                   report

@@ -1,7 +1,6 @@
 import { connection } from './connection'
 import { withProfile } from './session'
 import { openLibrary } from './library'
-import { validProfile } from './profile'
 import { runMenu } from './menu'
 
 export async function run(launch = withProfile) {
@@ -12,14 +11,12 @@ export async function run(launch = withProfile) {
   }
   const library = openLibrary()
   try {
-    const profile = library.selected() ?? 'personal'
-    if (!validProfile(profile)) throw new Error('Invalid profile')
-    library.select(profile)
+    if (!library.selected()) library.select('personal')
     const diagnostic = process.argv.slice(2).includes('--diagnostic')
+    const report = diagnostic ? (line: string) => console.log('Diagnostic · ' + line) : undefined
     await runMenu(
-      profile,
       library,
-      connection(profile, launch, diagnostic ? line => console.log('Diagnostic · ' + line) : undefined, console.error),
+      profile => connection(profile, launch, report, console.error, library.activation(profile)),
       diagnostic
     )
   } finally {

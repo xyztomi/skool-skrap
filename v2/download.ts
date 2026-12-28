@@ -2,6 +2,7 @@ import { heading, success, warning, failure, muted, highlight, row, transferLine
 import { linkSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Connection } from './connection'
+import type { Target } from './target'
 import type { OutlineLesson } from './draft'
 import type { DownloadRun, Course, DownloadStatus } from './library'
 import { preflightTools, probePublication } from './media'
@@ -32,6 +33,9 @@ function status(outcome: Outcome): DownloadStatus {
     case 'saved':
       return 'completed'
     case 'cancelled':
+    case 'login-required':
+    case 'unavailable':
+    case 'missing':
       return 'pending'
     case 'no-video':
       return 'no-video'
@@ -64,10 +68,12 @@ function numbered(item: { number: number; title: string }) {
 }
 
 // Check each existing ancestor before descending. Check again after transfer.
-function folder(root: string, course: Course, lesson: OutlineLesson, create: boolean) {
+function folder(root: string, profile: string, course: Course, lesson: OutlineLesson, create: boolean) {
   if (realpathSync(root) !== root) throw new Error('Destination moved')
   let path = root
   const parts = [component(course.community), component(course.title)]
+  // Preserve personal downloads. Community IDs cannot contain spaces.
+  if (profile !== 'personal') parts.unshift('Profile - ' + profile)
   if (lesson.section) parts.push(numbered(lesson.section))
   for (const part of parts) {
     path = join(path, part)
@@ -105,7 +111,8 @@ export async function downloadSelection(
   profile: string,
   selection: DownloadRun,
   report: (outcome: Outcome) => void,
-  action?: RecoveryAction
+  action?: RecoveryAction,
+  reconnect?: (target: Required<Target>) => Promise<boolean>
 ): Promise<DownloadResult> {
   const { log } = await import('@clack/prompts')
   const { run, items, course, settings } = selection
@@ -137,7 +144,7 @@ export async function downloadSelection(
     try {
       mkdirSync(settings.destination, { recursive: true, mode: 0o700 })
       root = realpathSync(settings.destination)
-      for (const { lesson } of work) folder(root, course, lesson, false)
+      for (const { lesson } of work) folder(root, profile, course, lesson, false)
       const probe = mkdtempSync(join(root, '.probe-'))
       try {
         probePublication(probe)
@@ -155,8 +162,9 @@ export async function downloadSelection(
       totals()
       return signal.aborted ? 'done' : { reviewFrom: 0 }
     }
-    for (const { index, download, lesson } of work) {
-      if (signal.aborted) break
+    for (let cursor = 0; cursor < work.length; ) {
+      if (signal.aborted || !connection.current()) break
+      const { index, download, lesson } = work[cursor]
       const target = { community: course.community, course: course.course, lesson: lesson.id }
       if (index) console.log()
       log.step(row(heading(`Lesson ${index + 1}/${items.length}`), lesson.title, muted('Ctrl+C to cancel')), {
@@ -170,18 +178,21 @@ export async function downloadSelection(
       try {
         if (realpathSync(root) !== root) throw new Error('Destination moved')
         stage = mkdtempSync(join(root, '.lesson-'))
+        let authorized: () => boolean
         for (let attempt = 1; ; attempt++) {
+          authorized = connection.authorized()
           outcome = await connection.downloadConfirmed(target, stage, signal, settings.maxHeight, progress)
           if (outcome !== 'network' && outcome !== 'lookup-transient') break
           if (attempt === 3) break
           console.log(warning(`Network error · Attempt ${attempt + 1}/3 in ${attempt}s · Ctrl+C to cancel`))
           await delay(attempt * 1000, undefined, { signal })
         }
-        if (outcome === 'saved') {
-          digest = await checksum(join(stage, 'video.mp4'), signal)
-          signal.throwIfAborted()
+        if (outcome === 'saved') digest = await checksum(join(stage, 'video.mp4'), signal)
+        if (signal.aborted || ((outcome === 'saved' || outcome === 'no-video') && !authorized())) {
+          outcome = 'cancelled'
+        } else if (outcome === 'saved') {
           // Remember the expected bytes before linking so a crash after publication is recoverable.
-          file = publish(stage, folder(root, course, lesson, true), lesson, path =>
+          file = publish(stage, folder(root, profile, course, lesson, true), lesson, path =>
             library.record(download, 'active', path, digest)
           )
         }
@@ -196,11 +207,37 @@ export async function downloadSelection(
           }
         }
       }
+      // A new activation may already have resumed this row. Leave any old
+      // active record for reconciliation, just as on process interruption.
+      if (!connection.current()) break
       library.record(download, status(outcome), file, digest)
+      if (outcome === 'login-required' && reconnect) {
+        progress.end?.()
+        process.off('SIGINT', cancel)
+        try {
+          if (!(await reconnect(target))) {
+            totals()
+            break
+          }
+        } finally {
+          process.on('SIGINT', cancel)
+        }
+        // Retry this lesson once with the newly verified profile.
+        reconnect = undefined
+        continue
+      }
+      cursor++
       if (file) console.log(success('Video saved') + '\n  ' + file)
       report(outcome)
       totals()
-      if (outcome === 'cancelled' || outcome === 'login-required' || outcome === 'grant-error') break
+      if (
+        outcome === 'cancelled' ||
+        outcome === 'login-required' ||
+        outcome === 'grant-error' ||
+        outcome === 'missing' ||
+        outcome === 'unavailable'
+      )
+        break
       if (
         outcome === 'missing-tool' ||
         outcome === 'destination-error' ||

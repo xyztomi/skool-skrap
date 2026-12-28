@@ -90,14 +90,19 @@ with selection_terminal(command) as app:
     app.exit(exit_menu)
 
 # A different selected profile starts with its own grant, library and draft.
-with selection_terminal([*command, '--work-profile']) as app:
-    menu = app.step(b'', b'Exit')
+with selection_terminal(command) as app:
+    app.step(b'', b'Exit')
+    app.step(down * 3 + b'\r', b'Create profile')
+    app.step(down * 2 + b'\r', b'Profile name')
+    menu = app.step(b'work\r', b'Exit')
     assert b'work' in menu and b'Chromium disconnected' in menu
     app.step(down + b'\r', b'Library is empty')
     app.step(b'\x1b', b'Exit')
-    app.step(b'\r', b'Paste')
+    app.step(down * 3 + b'\r', b'Connect Chromium')
+    app.step(down + b'\r', b'Paste')
     app.paste(base + b'/abc', b'Sign in with Chromium', closes_prompt=True)
     app.step(b'\r', b'Continue')
+    app.step(b'\r', b'Exit', heading=b'Chromium connected')
     assert b'0 selected' in app.step(b'\r', b'Discard URL')
     app.step(b'\x1b', b'Exit')
     app.exit(exit_menu)

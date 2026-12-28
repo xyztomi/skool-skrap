@@ -46,7 +46,12 @@ slow.unlink()
 finished = ['first', 'broken', 'broken', 'last']
 with terminal(command, columns=180, timeout=30) as app:
     app.step(b'', b'Exit')
-    result = resume(app, b'Resume', b'Remaining 2')
+    # An expired grant should retry the interrupted lesson in this same run.
+    (home / 'expire-batch').touch()
+    resume(app, b'Resume', b'Remaining 2', b'Sign in with Chromium')
+    app.step(b'\r', b'Continue')
+    result = app.step(b'\r', b'Exit')
+    (home / 'expire-batch').unlink()
     assert b'Completed 3' in result and b'Remaining 0' in result
     assert first.read_bytes() == saved
     assert set(section.iterdir()) == {first, second, last}
