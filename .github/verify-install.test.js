@@ -103,7 +103,14 @@ test('a failing test produces numeric progress and a nonzero status without expo
     join(dir, '.build', 'example.test.js'),
     `
     const test = require('node:test')
-    test('private-marker', () => { throw new Error('private-marker') })
+    test.suite('concurrent', { concurrency: 2 }, () => {
+      const gate = Promise.withResolvers()
+      test('first', () => gate.promise)
+      test('private-marker', () => {
+        setImmediate(gate.resolve)
+        throw new Error('private-marker')
+      })
+    })
     test.skip('optional', () => {})
   `
   )
@@ -118,8 +125,8 @@ test('a failing test produces numeric progress and a nonzero status without expo
   )
   assert.equal(result.status, 1)
   assert.doesNotMatch(result.stdout + result.stderr, /private-marker/)
-  assert.match(result.stdout, /progress 1 1/)
-  assert.match(result.stdout, /total 2 1 1/)
+  // The second test fails before the first finishes. Exclude suite and file wrappers.
+  assert.deepEqual(result.stdout.trim().split('\n'), ['progress 1 1', 'progress 2 1', 'progress 3 1', 'total 3 1 1'])
 })
 
 test('Ctrl+C stops a tool that ignores termination before cleaning its checkout', t => {
