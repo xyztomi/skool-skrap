@@ -9,19 +9,47 @@ import type { DownloadRun } from './library'
 import { downloadSelection, showTotals, type RecoveryAction } from './download'
 import type { Connection } from './connection'
 
+const CHECK_TIMEOUT_MS = 60_000
+const CANCEL_GRACE_MS = 750
+
 async function verify(connection: Connection, target: Target, mode: 'automatic' | 'saved' | 'login') {
   const { select } = await import('@clack/prompts')
   const controller = new AbortController()
   const { stdin } = process
   const raw = stdin.isRaw
-  const cancel = () => controller.abort()
+  let deadline: NodeJS.Timeout | undefined
+  let grace: NodeJS.Timeout | undefined
+  let timedOut = false
+  const cancelled = new Promise<'cancelled'>(resolve => {
+    controller.signal.addEventListener(
+      'abort',
+      () => {
+        // Let Chromium release its profile, but keep the menu usable if launch or close stalls.
+        grace = setTimeout(() => resolve('cancelled'), CANCEL_GRACE_MS)
+      },
+      { once: true }
+    )
+  })
+  function cancel() {
+    if (controller.signal.aborted) return
+    clearTimeout(deadline)
+    controller.abort()
+  }
   function listen() {
+    deadline = setTimeout(() => {
+      timedOut = true
+      cancel()
+    }, CHECK_TIMEOUT_MS)
+    process.once('SIGINT', cancel)
     console.log(row(heading('Checking Chromium'), muted('Any key to cancel')))
     stdin.setRawMode(true)
     stdin.once('data', cancel)
     stdin.resume()
   }
   function stop() {
+    clearTimeout(deadline)
+    clearTimeout(grace)
+    process.off('SIGINT', cancel)
     stdin.off('data', cancel)
     stdin.pause()
     stdin.setRawMode(raw)
@@ -41,17 +69,20 @@ async function verify(connection: Connection, target: Target, mode: 'automatic' 
   }
   listen()
   try {
-    return await connection.check(
+    const check = connection.check(
       target,
       controller.signal,
       mode === 'login' ? signIn : mode === 'saved' ? 'saved' : undefined
     )
+    const result = await Promise.race([check, cancelled])
+    return timedOut ? ('check-timeout' as const) : result
   } finally {
     stop()
   }
 }
 
 const recovery = {
+  'check-timeout': 'Chromium check timed out. Retry or go back.',
   'grant-error': 'Restore access to the Chromium authorization file in ~/.skool-skrap/ and retry.',
   network: 'Check your network connection and retry.',
   permissions: 'Restore owner-only write access to ~/.skool-skrap/chromium/ and your profile, then retry.',

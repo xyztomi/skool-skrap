@@ -226,7 +226,13 @@ run((directory, visible, action, options) =>
             ) + hydration
         })
       })
-      return action(page)
+      const result = await action(page)
+      const stall = join(homedir(), 'stall')
+      if (existsSync(stall)) {
+        console.log('Fixture closing')
+        while (existsSync(stall)) await delay(50)
+      }
+      return result
     },
     { ...options, headless: true, executablePath: process.env.FIXTURE_CHROMIUM }
   )

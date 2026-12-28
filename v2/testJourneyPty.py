@@ -1,6 +1,7 @@
 import signal
 import sqlite3
 import sys
+import time
 from pathlib import Path
 
 from terminalPty import terminal
@@ -154,6 +155,16 @@ if outcome in ('no-video', 'saved'):
         repeat = app.step(down + b'\r', b'Exit')
         total = b'No video 1' if outcome == 'no-video' else b'Completed 1'
         assert total in repeat and b'Lesson 1/1' not in repeat
+        if outcome == 'saved' and not diagnostic:
+            stall = Path.home() / 'stall'
+            stall.touch()
+            app.step(b'\r', b'Fixture closing', heading=b'Checking Chromium')
+            try:
+                app.deadline = time.monotonic() + 3
+                app.step(b'\x03', b'Check cancelled')
+                app.step(b'\r', b'Exit')
+            finally:
+                stall.unlink()
         app.exit(b'\x1b[A\r')
 
 if outcome == 'saved' and not diagnostic:
