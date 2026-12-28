@@ -3,10 +3,11 @@ const { spawnSync } = require('node:child_process')
 // Keep Node's normal CLI parsing, including both spellings of --test-name-pattern.
 function testArguments(args) {
   const flags = ['--test']
-  if (args.some(arg => arg === '--test-name-pattern' || arg.startsWith('--test-name-pattern='))) {
-    if (!args.some(arg => arg === '--test-reporter' || arg.startsWith('--test-reporter=')))
-      flags.push('--test-reporter=spec', '--test-reporter-destination=stdout')
-    flags.push(`--test-reporter=${require.resolve('./require-test-match')}`, '--test-reporter-destination=stderr')
+  const hasOption = name => args.some(arg => arg === name || arg.startsWith(name + '='))
+  if (hasOption('--test-name-pattern')) {
+    if (!hasOption('--test-reporter')) flags.push('--test-reporter=spec')
+    if (!hasOption('--test-reporter-destination')) flags.push('--test-reporter-destination=stdout')
+    flags.unshift(`--test-reporter=${require.resolve('./require-test-match')}`, '--test-reporter-destination=stderr')
   }
   return [...flags, ...args]
 }

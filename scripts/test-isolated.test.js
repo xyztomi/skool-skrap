@@ -160,5 +160,8 @@ test('focused CLI rejects empty matches with either filter syntax', t => {
     assert.match(result.stderr, /No tests matched/)
   }
   assert.equal(run('--test-name-pattern=selected').status, 0)
+  const custom = run('--test-reporter=tap', '--test-name-pattern=selected')
+  assert.equal(custom.status, 0, custom.stderr)
+  assert.match(custom.stdout, /TAP version/)
   assert.equal(run().status, 0)
 })
