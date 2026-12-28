@@ -8,7 +8,7 @@ down = b'\x1b[B'
 exit_menu = b'\x1b[A\r'
 totals = 'Completed 2 · Failed 1 · Unresolved 1 · No video 1 · Remaining 0'.encode()
 
-with terminal(command, columns=180, timeout=55) as app:
+with terminal(command, columns=180, timeout=55, read_size=32) as app:
     app.step(b'', b'Exit')
     app.step(b'\r', b'Paste')
     app.paste(b'https://www.skool.com/demo/classroom/batch', b'Sign in with Chromium', closes_prompt=True)
@@ -17,7 +17,8 @@ with terminal(command, columns=180, timeout=55) as app:
     assert b'Incomplete' in outline and b'Unresolved ID' in outline
     # Select out of order, then expand to overlapping scopes.
     app.step(down * 4 + b'\r', b'1 selected')
-    app.step(down * 2 + b'\r', b'5 selected')
+    # Consume the entire outline before checking which lessons appear on page one.
+    app.step(down * 2 + b'\r', b'Discard URL', heading=b'5 selected')
     review = app.step(b'\r', b'Edit selection')
     assert b'personal' in review and b'demo / Sample course' in review
     assert b'5 selected' in review and b'Incomplete' in review
