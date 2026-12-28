@@ -68,12 +68,14 @@ with terminal([*command, '--diagnostic'], columns=120, controlling=True, timeout
     app.step(down * 2 + b'\r', b'Back', heading=b'Unfinished downloads')
     review = app.step(b'\r', b'Back')
     assert b'Resume selection' in review and b'720p max' in review and bytes(Path.home() / 'One run') in review
-    app.step(b'\r', b'Part 1')
+    diagnostic = 'Diagnostic · Progress · Part 1 · fragments'
+    app.step(b'\r', b'Part 1', heading=diagnostic.encode())
     stopped = app.step(b'\x03', b'Exit')
     assert b'Download cancelled' in stopped and b'Remaining 1' in stopped
     screen = app.screen()
     assert any(line.startswith('Diagnostic · Cancellation requested') for line in screen)
-    assert not any('Part 1' in line for line in screen)
+    assert any(line.startswith(diagnostic) for line in screen)
+    assert not any('Part 1' in line and not line.startswith(diagnostic) for line in screen)
     app.exit(exit_menu)
 
 with terminal(command, columns=120, controlling=True, timeout=20) as app:
