@@ -46,13 +46,17 @@ with terminal(command, timeout=35, read_size=32, controlling=diagnostic and outc
         assert b'Media discovery' not in app.output
         app.step(b'\r', b'Discard URL')
     if diagnostic and outcome == 'saved':
-        app.step(b'\x1b[B\r', b'Media discovery')
+        # Cancel inside discovery, after launch has installed the abort handler.
+        # Cancelling during startup can leave the profile busy on immediate reuse.
+        discovery = app.step(down + b'\r', b'Lesson verification started', heading=b'Media discovery')
+        assert b'Chromium launch completed' in discovery
         cancelled = app.step(b'\x03', b'Exit')
         assert b'Cancellation requested' in cancelled and b'Terminal control restored' in cancelled
         assert b'Download outcome' in cancelled and b'cancelled' in cancelled
         assert not (Path.home() / 'transfer').exists()
         assert not list((Path.home() / 'Downloads').iterdir())
-        app.step(b'\r', b'Discard URL')
+        reopened = app.step(b'\r', b'Discard URL')
+        assert b'Download lesson' in reopened
     (Path.home() / 'confirmed').touch()
     if outcome == 'override':
         # Block directory creation even when tests run with elevated permissions.

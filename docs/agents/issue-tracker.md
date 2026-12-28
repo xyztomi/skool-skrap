@@ -46,6 +46,16 @@ review stage and scope in review results. Record live evidence only when
 observed or reported, and identify deferrals explicitly. Keep links,
 credentials, paths to private files and transcripts out of notes.
 
+Keep repeatable checklists and recovery steps in the repository. When a
+learner reports a result for the reviewed head, use `--record live` above.
+An evidence-only update leaves the commit and completed reviews intact.
+On authorized delivery, include the tested revision and sanitized outcome
+or explicit deferral in the PR and the issue resolution comment.
+
+Commit an update when the published instructions or status would otherwise
+be wrong, or when the ticket requires a committed report. Review the new
+head and keep earlier evidence attributed to the revision actually tested.
+
 ## GitHub Flow
 
 Use issues for work requests and PRs for delivery. The v2 rewrite continues on
