@@ -177,7 +177,7 @@ export async function preview(
         continue
       }
       if (next === 'settings') {
-        settings = (await editSettings(settings, 'once')) ?? settings
+        settings = (await editSettings(settings, 'once', current)) ?? settings
         continue
       }
       if (next === 'download' && canDownload) {

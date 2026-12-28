@@ -225,6 +225,7 @@ async function resumeDownloads(connection: Connection, library: Library, profile
       .map(item => item.lesson)
     let settings = current.settings
     while (true) {
+      if (!connection.current()) return
       console.log(row(heading(current.course.title), profile, lessons.length + ' selected'))
       for (const lesson of lessons) console.log(`  ${lesson.number}. ${lesson.title}`)
       console.log(settingsSummary(settings))
@@ -239,7 +240,7 @@ async function resumeDownloads(connection: Connection, library: Library, profile
       if (!connection.current()) return
       if (next === 'download') break
       if (next !== 'settings') return
-      settings = (await editSettings(settings, 'once')) ?? settings
+      settings = (await editSettings(settings, 'once', connection.current)) ?? settings
     }
     current = library.confirmDownload(profile, current.course, lessons, settings)
     filter = undefined
@@ -357,7 +358,7 @@ export async function runMenu(library: Library, connect: (name: string) => Conne
     } else if (action === 'Resume Downloads') {
       await resumeDownloads(connection, library, profile, diagnostic)
     } else if (action === 'Settings') {
-      const settings = await editSettings(library.settings(profile), 'defaults')
+      const settings = await editSettings(library.settings(profile), 'defaults', connection.current)
       if (settings && connection.current()) library.saveSettings(profile, settings)
     } else if (action === 'My Library') {
       const target = await browse(library, profile)
