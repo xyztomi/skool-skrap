@@ -127,6 +127,7 @@ export async function downloadSelection(
   }
   process.on('SIGINT', cancel)
   function totals() {
+    if (!connection.current()) return
     const counts = library.totals(profile, run)
     if (counts) showTotals(counts)
   }

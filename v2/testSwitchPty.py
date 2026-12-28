@@ -52,6 +52,16 @@ with terminal(command, timeout=35) as app:
             login.step(b'', b'Exit', heading=b'Chromium connected')
             login.exit(exit_menu)
         switch(peer, b'work')
+        with terminal(command, timeout=12) as url:
+            url.step(b'', b'Exit')
+            url.step(b'\r', b'Paste')
+            url.paste(course, b'Check saved profile', closes_prompt=True)
+            url.step(down + b'\r', b'Continue')
+            switch(peer, b'personal')
+            cancelled = url.step(b'', b'Exit')
+            assert b'link kept' not in cancelled and b'personal' in cancelled
+            url.exit(exit_menu)
+        switch(peer, b'work')
         peer.step(profiles, b'Connect Chromium')
         peer.step(b'\r', b'Exit')
         peer.exit(exit_menu)

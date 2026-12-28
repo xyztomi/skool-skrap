@@ -44,11 +44,15 @@ with terminal(command, columns=180, controlling=True, timeout=65) as app:
     slow.unlink()
     expired.touch()
     resume(app)
-    app.step(down + b'\r', b'Exit', heading=b'Chromium disconnected')
+    with terminal(command, columns=180) as peer:
+        peer.step(b'', b'Exit')
+        peer.step(profiles, b'Create profile')
+        peer.step(down * 2 + b'\r', b'Profile name')
+        peer.step(b'work\r', b'Exit', heading=b'Skool Skrap')
+        peer.exit(exit_menu)
+    switched = app.step(down + b'\r', b'Exit')
+    assert b'work' in switched and b'Remaining 1' not in switched
     expired.unlink()
-    app.step(profiles, b'Create profile')
-    app.step(down * 2 + b'\r', b'Profile name')
-    assert b'work' in app.step(b'work\r', b'Exit', heading=b'Skool Skrap')
     app.step(down + b'\r', b'Library is empty')
     app.step(b'\r', b'Exit')
     app.step(down * 2 + b'\r', b'No downloads to resume')
@@ -75,9 +79,8 @@ with terminal(command, columns=180, controlling=True, timeout=65) as app:
         app.step(profiles, b'Switch to work')
         app.step(down * 3 + b'\r', b'Exit', heading=b'Chromium connected')
         (home / 'release').touch()
-        peer.step(b'', b'Check cancelled')
+        peer.step(b'', b'Exit', heading=b'Check cancelled')
         assert b'Lesson ready' not in peer.output
-        peer.step(b'\r', b'Exit')
         peer.exit(exit_menu)
 
     app.step(profiles, b'Switch to personal')

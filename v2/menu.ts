@@ -136,7 +136,7 @@ async function authorize(connection: Connection, profile: string, target: Target
       { value: 'back', label: 'Back' }
     ]
   })
-  if (step !== 'login' && step !== 'saved') return false
+  if (!connection.current() || (step !== 'login' && step !== 'saved')) return false
   const result = await verify(connection, target, step)
   if (result === 'login-required' && step === 'saved') return authorize(connection, profile, target, true)
   if (typeof result === 'object' && connection.current() && connection.state() === 'connected') return true
@@ -282,6 +282,10 @@ async function downloadFromUrl(
               ? ('saved' as const)
               : ('login-required' as const)
       while (true) {
+        if (!connection.current()) {
+          console.log(warning(recovery.cancelled))
+          return returnTo ?? pending
+        }
         if (typeof result === 'object') {
           const action = await preview(library, profile, result, download, connection.current)
           if (!connection.current()) return returnTo ?? pending
@@ -308,6 +312,7 @@ async function downloadFromUrl(
             ...recoveryOptions(connection.state() === 'connected')
           ]
         })
+        if (!connection.current()) return returnTo ?? pending
         if (next === 'discard') return discard(pending)
         if (next === 'replace') break
         if (next === 'refresh') {
@@ -319,6 +324,7 @@ async function downloadFromUrl(
       }
     }
     const target = await promptTarget()
+    if (!connection.current()) return returnTo ?? pending
     if (target) {
       pending = target
       returnTo = undefined
@@ -355,7 +361,8 @@ export async function runMenu(library: Library, connect: (name: string) => Conne
       if (settings && connection.current()) library.saveSettings(profile, settings)
     } else if (action === 'My Library') {
       const target = await browse(library, profile)
-      if (target) pending = await downloadFromUrl(connection, library, profile, diagnostic, target, pending)
+      if (target && connection.current())
+        pending = await downloadFromUrl(connection, library, profile, diagnostic, target, pending)
     } else {
       const names = library.profiles().filter(validProfile)
       const next = await select({
@@ -375,6 +382,7 @@ export async function runMenu(library: Library, connect: (name: string) => Conne
       if (next === 'disconnect' && !connection.disconnect()) console.log(recovery['grant-error'])
       if (next === 'connect') {
         pending ??= await promptTarget()
+        if (!connection.current()) continue
         if (pending) await authorize(connection, profile, pending)
       } else if (next === 'create') {
         const name = await text({
