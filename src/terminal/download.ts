@@ -69,7 +69,7 @@ export async function downloadSelection(
   reconnect?: (target: Required<Target>) => Promise<boolean>
 ): Promise<DownloadResult> {
   const { log } = await import('@clack/prompts')
-  const { run, items, course, settings } = selection
+  const { run, course, settings } = selection
   const controller = new AbortController()
   const { signal } = controller
   const finish = connection.trackCancellation(signal)
@@ -94,7 +94,13 @@ export async function downloadSelection(
   try {
     console.log()
     if (!connection.current()) return 'done'
-    await reconcile(library, library.downloads(profile, course), signal, connection.current, selection)
+    // A peer may have finished while the recovery prompt was open.
+    const history = library.downloads(profile, course)
+    const latest = history.find(entry => entry.run === run)
+    if (!latest) return 'done'
+    selection.items = latest.items
+    const { items } = selection
+    await reconcile(library, history, signal, connection.current, selection)
     if (!connection.current()) return 'done'
     const work = items.map((item, index) => ({ ...item, index })).filter(item => needsDownload(item.status, action))
     if (!work.length) {
@@ -172,8 +178,7 @@ export async function downloadSelection(
           }
         }
       }
-      // A new activation may already have resumed this row. Leave any old
-      // active record for reconciliation, just as on process interruption.
+      // After release, the next activation reconciles this interrupted row.
       if (!connection.current()) break
       library.record(download, status(outcome), file, digest)
       if (outcome === 'login-required' && reconnect && !retriedLogin) {
