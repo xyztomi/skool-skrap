@@ -120,7 +120,8 @@ you can edit the choices in the same review or go back.
 Chromium rechecks access and finds the source automatically. Press Ctrl+C
 to cancel. After FFmpeg verifies decoding, the terminal shows the path to
 the numbered MP4 under your destination. Open it offline to check
-the content and sound. Each confirmation starts a new download.
+the content and sound. Confirming again checks the saved file and skips
+the transfer if the video is intact and the settings match.
 
 For troubleshooting, repeat with `npm run tui -- --diagnostic`.
 Share only **Diagnostic** lines.

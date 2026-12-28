@@ -107,6 +107,7 @@ run((directory, visible, action, options) =>
         if (url === classroom + '/batch' || url.startsWith(classroom + '/batch?md=')) {
           if (!(await route.request().headerValue('cookie'))) return route.fulfill({ status: 401 })
           const id = new URL(url).searchParams.get('md')
+          if (id === 'broken' && existsSync(join(homedir(), 'deny-broken'))) return route.fulfill({ status: 403 })
           const outline = `<h1 class="CourseMenuTopTitleText">Sample course</h1>
             <aside><div data-section-id="start"><h3>Basics</h3>
               <a href="?md=first">Intro/One</a>
@@ -162,6 +163,8 @@ run((directory, visible, action, options) =>
             contentType: 'text/html',
             body: '<script>history.replaceState(null, "", "?md=other")</script><h1 class="CourseMenuTopTitleText">Course</h1>'
           })
+        if (url.includes('privatePlayback') && process.env.FIXTURE_LESSON === 'lookup-reset')
+          return route.abort('connectionreset')
         if (url.startsWith('https://stream.fixture.invalid/'))
           return route.fulfill({
             status: url.includes('privatePlayback')

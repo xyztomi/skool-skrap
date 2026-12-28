@@ -64,14 +64,23 @@ export async function reconcile(library: Library, history: DownloadRun[], signal
   const runs = selected ? [selected] : history
   const wanted = new Set(runs.flatMap(run => run.items.map(item => identity(run, item.lesson.id))))
   const saved = new Map<string, { file: string; digest: string }>()
+  // Never fall back to decode-only verification for a path with a recorded fingerprint.
+  const fingerprints = new Map<string, string>()
+  for (const run of history) {
+    for (const { file, digest } of run.items) {
+      if (file && digest && !fingerprints.has(file)) fingerprints.set(file, digest)
+    }
+  }
   const empty = new Set<string>()
   for (const run of history) {
-    for (const { lesson, status, file, digest } of run.items) {
+    for (const { download, lesson, status, file, digest } of run.items) {
       const key = identity(run, lesson.id)
       if (status === 'no-video') empty.add(JSON.stringify([run.course.community, run.course.course, lesson.id]))
       if (!file || !wanted.has(key) || saved.has(key)) continue
-      const valid = await verified(file, run.settings.destination, digest, signal)
-      if (valid) saved.set(key, { file, digest: valid })
+      const valid = await verified(file, run.settings.destination, digest ?? fingerprints.get(file) ?? null, signal)
+      if (!valid) continue
+      if (!digest) library.record(download, status, file, valid)
+      saved.set(key, { file, digest: valid })
     }
   }
   for (const run of runs) {

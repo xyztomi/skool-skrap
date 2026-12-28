@@ -16,6 +16,7 @@ const failures = [
   'missing-source',
   'lookup-failed',
   'lookup-missing',
+  'lookup-reset',
   'wrong-id',
   'access-denied',
   'no-video',

@@ -105,3 +105,20 @@ with terminal(command, columns=180, timeout=25) as app:
     assert first.read_bytes() == saved
     assert attempts.read_text().splitlines() == finished + ['broken'] * 4 + ['unknown', 'last']
     app.exit(exit_menu)
+
+# Reconnect through the course even though the first missing lesson now denies access.
+restored.unlink()
+last.unlink()
+(home / 'deny-broken').touch()
+with terminal(command, columns=180, timeout=25) as app:
+    app.step(b'', b'Exit')
+    app.step(down * 3 + b'\r', b'Disconnect Chromium')
+    app.step(down + b'\r', b'Exit', heading=b'Chromium disconnected')
+    app.step(down * 2 + b'\r', b'Back', heading=b'Unfinished downloads')
+    app.step(b'\r', b'Back', heading=b'Resume selection')
+    app.step(b'\r', b'Check saved profile')
+    result = app.step(b'\r', b'Exit')
+    assert b'Check your course access' in result and b'Unresolved 1' in result
+    assert b'Completed 2' in result and first.read_bytes() == saved and last.is_file()
+    assert attempts.read_text().splitlines() == finished + ['broken'] * 4 + ['unknown', 'last', 'last']
+    app.exit(exit_menu)

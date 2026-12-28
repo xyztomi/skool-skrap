@@ -159,8 +159,6 @@ async function resumeDownloads(connection: Connection, library: Library, profile
   if (typeof action !== 'string' || action === 'back') return
   if (connection.state() !== 'connected') {
     const { community, course } = selection.course
-    const lesson = selection.items.find(item => item.status === action)?.lesson.id
-    if (!lesson) return
     const step = await select({
       message: 'Chromium needs authorization to resume.',
       options: [
@@ -170,13 +168,42 @@ async function resumeDownloads(connection: Connection, library: Library, profile
       ]
     })
     if (step !== 'login' && step !== 'saved') return
-    const result = await verify(connection, { community, course, lesson }, step)
+    const result = await verify(connection, { community, course }, step)
     if (typeof result === 'string') {
       console.log(warning(recovery[result]))
       return
     }
   }
-  await downloadSelection(connection, library, profile, selection, reporter(diagnostic), action)
+  const report = reporter(diagnostic)
+  let current = selection
+  let filter: RecoveryAction | undefined = action
+  while (true) {
+    const result = await downloadSelection(connection, library, profile, current, report, filter)
+    if (result === 'done') return
+    const lessons = current.items
+      .slice(result.reviewFrom)
+      .filter(item => (filter ? item.status === filter : item.status !== 'completed' && item.status !== 'no-video'))
+      .map(item => item.lesson)
+    let settings = current.settings
+    while (true) {
+      console.log(row(heading(current.course.title), profile, lessons.length + ' selected'))
+      for (const lesson of lessons) console.log(`  ${lesson.number}. ${lesson.title}`)
+      console.log(settingsSummary(settings))
+      const next = await select({
+        message: 'Review remaining lessons',
+        options: [
+          { value: 'back', label: 'Back' },
+          { value: 'download', label: 'Download selection' },
+          { value: 'settings', label: 'Change for this download' }
+        ]
+      })
+      if (next === 'download') break
+      if (next !== 'settings') return
+      settings = (await editSettings(settings, 'once')) ?? settings
+    }
+    current = library.confirmDownload(profile, current.course, lessons, settings)
+    filter = undefined
+  }
 }
 
 async function downloadFromUrl(

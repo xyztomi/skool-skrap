@@ -1,3 +1,4 @@
+import { transientStatus } from './network'
 import { inspectClassroom } from './inspect'
 import { validProfile } from './profile'
 import { parseTarget, targetUrl } from './target'
@@ -93,7 +94,7 @@ async function navigate(
   }
   if (status === 401) return 'login-required'
   if (status === 403) return 'access-denied'
-  if (status === 408 || status >= 500) return 'network'
+  if (transientStatus(status)) return 'network'
   if (status < 200 || status >= 300) return 'http-error'
   if (new URL(page.url()).origin !== new URL(target).origin) return 'redirected'
   return 'loaded'

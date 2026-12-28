@@ -1,4 +1,5 @@
 import signal
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -81,7 +82,7 @@ with terminal(command, timeout=35, read_size=32) as app:
         app.step(b'\r', b'Exit')
     else:
         result = app.step(down + b'\r', b'Exit')
-    if outcome == 'lookup-failed':
+    if outcome in ('lookup-failed', 'lookup-reset'):
         assert b'Attempt 2/3' in result and b'Attempt 3/3' in result
     else:
         assert b'Attempt 2/3' not in result
@@ -101,6 +102,7 @@ with terminal(command, timeout=35, read_size=32) as app:
             'no-format': b'No format fits',
             'download-denied': b'HTTP 403',
             'transfer-failed': b'Transfer failed',
+            'lookup-reset': b'Media lookup failed',
             'lookup-missing': b'Media lookup failed',
             'lookup-failed': b'Media lookup failed',
             'missing-source': b'No matching media request',
@@ -137,6 +139,13 @@ with terminal(command, timeout=35, read_size=32) as app:
     ]:
         assert value not in app.output
 
+if outcome == 'saved' and not diagnostic:
+    # Simulate upgrading the previous release's progress table.
+    db = sqlite3.connect(Path.home() / '.skool-skrap' / 'library.sqlite')
+    db.execute('ALTER TABLE downloadProgress DROP COLUMN digest')
+    db.execute('ALTER TABLE downloadProgress DROP COLUMN snapshot')
+    db.close()
+
 if outcome in ('no-video', 'saved'):
     with terminal(command, timeout=20) as app:
         app.step(b'', b'Exit')
@@ -145,4 +154,16 @@ if outcome in ('no-video', 'saved'):
         repeat = app.step(down + b'\r', b'Exit')
         total = b'No video 1' if outcome == 'no-video' else b'Completed 1'
         assert total in repeat and b'Lesson 1/1' not in repeat
+        app.exit(b'\x1b[A\r')
+
+if outcome == 'saved' and not diagnostic:
+    # Still decodable, but no longer byte-identical to the migrated file.
+    video = next((Path.home() / 'Downloads').rglob('*.mp4'))
+    with video.open('ab') as output:
+        output.write(b'\x00\x00\x00\x08free')
+    with terminal(command, timeout=10) as app:
+        app.step(b'', b'Exit')
+        listing = app.step(down * 2 + b'\r', b'Back')
+        assert b'Remaining 1' in listing
+        app.step(b'\x1b', b'Exit')
         app.exit(b'\x1b[A\r')

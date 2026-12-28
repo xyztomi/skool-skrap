@@ -1,3 +1,4 @@
+import { transientStatus } from './network'
 import { spawn } from 'node:child_process'
 import { existsSync, linkSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -90,7 +91,7 @@ function run(
 
 function transientNetworkError(diagnostic: string) {
   const status = /HTTP Error (\d{3})\b/i.exec(diagnostic)?.[1]
-  if (status) return status === '408' || status.startsWith('5')
+  if (status) return transientStatus(Number(status))
   return (
     /\btimed out\b|Connection (?:reset|refused|aborted)|Remote end closed connection/i.test(diagnostic) ||
     /Network is unreachable|Temporary failure in name resolution|IncompleteRead/i.test(diagnostic)
