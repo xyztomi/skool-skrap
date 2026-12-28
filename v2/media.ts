@@ -17,7 +17,7 @@ function run(
   cwd: string,
   signal: AbortSignal,
   input?: string,
-  progress?: TransferProgress
+  { progress, report }: Pick<SaveOptions, 'progress' | 'report'> = {}
 ) {
   return new Promise<
     | 'ok'
@@ -34,9 +34,10 @@ function run(
   >(resolve => {
     if (signal.aborted) return resolve('cancelled')
     const child = spawn(tool, args, { cwd, signal, stdio: ['pipe', 'pipe', 'pipe'] })
-    if (progress) {
+    if (progress || report) {
       let part = 1
       let position = 0
+      let reported = false
       // Never forward raw tool output, which may include signed URLs.
       createInterface({ input: child.stdout }).on('line', line => {
         if (!line.startsWith('transfer|') || signal.aborted) return
@@ -44,19 +45,29 @@ function run(
         // Without segment sizes yt-dlp can estimate 100% during the first fragment.
         const completed = Number(index)
         const total = Number(count)
-        const fragmented = Number.isInteger(completed) && completed >= 0 && Number.isInteger(total) && total > 0
+        const fragmented = Number.isSafeInteger(completed) && completed >= 0 && Number.isSafeInteger(total) && total > 0
         const measured = /^\d{1,3}(?:\.\d+)?%$/.test(percent)
+        const estimate = measured ? Number(percent.slice(0, -1)) : undefined
         if (status === 'finished') position = 100
         else if (fragmented) position = Math.min(99.9, Math.round((completed * 1000) / total) / 10)
-        else if (measured) position = Math.max(position, Math.min(99.9, Number(percent.slice(0, -1))))
+        else if (estimate !== undefined) position = Math.max(position, Math.min(99.9, estimate))
+        if (report && !reported && status === 'downloading' && (fragmented || measured)) {
+          const source = fragmented ? `fragments ${completed}/${total}` : 'bytes'
+          const downloader = estimate === undefined ? 'unknown' : estimate + '%'
+          // Clear the previous part's in-place row before printing a permanent line.
+          progress?.end?.()
+          report(`Progress · Part ${part} · ${source} · calculated ${position}% · downloader ${downloader}`)
+          reported = true
+        }
         const update: TransferUpdate = { part }
         if (position || fragmented || measured) update.percent = position
         if (/^\d+(?:\.\d+)?(?:[KMGT]i)?B\/s$/.test(speed)) update.speed = speed
         if (/^(?:\d+:)?\d\d:\d\d$/.test(eta)) update.eta = eta
-        if (update.percent !== undefined || update.speed || update.eta) progress.update(update)
+        if (update.percent !== undefined || update.speed || update.eta) progress?.update(update)
         if (status === 'finished') {
           part++
           position = 0
+          reported = false
         }
       })
     } else child.stdout.resume()
@@ -155,9 +166,7 @@ function transfer(
   stage: string,
   source: string,
   signal: AbortSignal,
-  publicSkoolReferrer: boolean,
-  maxHeight?: number,
-  progress?: TransferProgress
+  { publicSkoolReferrer, maxHeight, progress, report }: SaveOptions
 ) {
   // Apply the ceiling to video only. Separate audio has no height.
   const limit = maxHeight === undefined ? '' : `[height<=${maxHeight}]`
@@ -199,7 +208,7 @@ function transfer(
     '--batch-file',
     '-'
   ]
-  return run('yt-dlp', args, stage, signal, source + '\n', progress)
+  return run('yt-dlp', args, stage, signal, source + '\n', { progress, report })
 }
 
 function videoUrl(source: string) {
@@ -263,12 +272,8 @@ export async function saveVideo(directory: string, source: string, signal: Abort
   return saveWithTools(directory, source, signal, options)
 }
 
-async function saveWithTools(
-  directory: string,
-  source: string,
-  signal: AbortSignal,
-  { publicSkoolReferrer = false, report, warn, maxHeight, progress }: SaveOptions = {}
-) {
+async function saveWithTools(directory: string, source: string, signal: AbortSignal, options: SaveOptions = {}) {
+  const { publicSkoolReferrer, report, warn, maxHeight, progress } = options
   const url = videoUrl(source)
   if (!url) return 'restricted'
   const target = join(directory, 'video.mp4')
@@ -288,7 +293,7 @@ async function saveWithTools(
     report?.('Media transfer')
     let result: Awaited<ReturnType<typeof transfer>> | undefined
     try {
-      result = await transfer(stage, url.href, signal, publicSkoolReferrer, maxHeight, progress)
+      result = await transfer(stage, url.href, signal, options)
     } finally {
       progress?.end?.()
     }

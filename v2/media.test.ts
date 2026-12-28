@@ -96,14 +96,18 @@ test('transfer updates show only progress, speed and ETA before video verificati
     setTimeout(() => response.end(video.subarray(8192)), 250)
   })
   const updates: TransferUpdate[] = []
+  const reports: string[] = []
   const options = {
     report(stage: string) {
+      reports.push(stage)
       if (stage === 'Video verification') assert.equal(updates.at(-1)?.percent, 100)
     },
     progress: { update: (update: TransferUpdate) => updates.push(update) }
   }
   assert.equal(await saveVideo(folder(t), `${url}?token=secret`, new AbortController().signal, options), 'saved')
   assert.ok(updates.some(update => update.speed && update.eta))
+  assert.match(reports[1], /^Progress · Part 1 · bytes · calculated [\d.]+% · downloader [\d.]+%$/)
+  assert.doesNotMatch(reports.join(' '), /secret|private|127\.0\.0\.1/)
   for (const { speed, eta, percent } of updates) {
     if (speed) assert.match(speed, /^\d+(?:\.\d+)?(?:[KMGT]i)?B\/s$/)
     if (eta) assert.match(eta, /^(?:\d+:)?\d\d:\d\d$/)
@@ -122,10 +126,23 @@ test('a second download tracks completed HLS fragments even without segment size
       if (percent !== undefined) positions.push(percent)
     }
   }
-  const download = () => saveVideo(folder(t), url, new AbortController().signal, { progress })
-  assert.equal(await download(), 'saved')
-  assert.equal(positions.at(-1), 100)
-  positions.length = 0
+  async function download() {
+    positions.length = 0
+    const reports: string[] = []
+    const report = (line: string) => reports.push(line)
+    assert.equal(await saveVideo(folder(t), url, new AbortController().signal, { progress, report }), 'saved')
+    const changes = positions.filter((value, i) => value !== positions[i - 1])
+    assert.deepEqual(changes, [0, 33.3, 66.7, 99.9, 100])
+    assert.equal(reports.length, 3)
+    assert.equal(reports[0], 'Media transfer')
+    assert.equal(reports[2], 'Video verification')
+    assert.match(
+      reports[1],
+      /^Progress · Part 1 · fragments \d\/3 · calculated [\d.]+% · downloader (?:[\d.]+%|unknown)$/
+    )
+    return reports[1]
+  }
+  await download()
 
   server.removeAllListeners('request')
   server.on('request', (request, response) => {
@@ -133,8 +150,7 @@ test('a second download tracks completed HLS fragments even without segment size
     response.writeHead(200, { 'Content-Type': name.endsWith('.ts') ? 'video/mp2t' : 'application/vnd.apple.mpegurl' })
     response.end(assets.get(name))
   })
-  assert.equal(await download(), 'saved')
-  assert.deepEqual([...new Set(positions)], [0, 33.3, 66.7, 99.9, 100])
+  assert.match(await download(), /fragments 0\/3 · calculated 0% · downloader 100%$/)
 })
 
 test('explain missing tools before transfer', async t => {
@@ -384,14 +400,30 @@ test('a ceiling includes video at the limit and retains separate DASH audio', as
   const { server, url } = await serveMedia(generateDash(folder(t)), 'private.mpd')
   t.after(() => server.close())
   const parts = new Map<number, number>()
+  const snapshots: string[] = []
+  let rowVisible = false
+  function report(line: string) {
+    assert.equal(rowVisible, false)
+    if (line.startsWith('Progress')) snapshots.push(line)
+  }
   const progress = {
+    end() {
+      rowVisible = false
+    },
     update({ part, percent }: TransferUpdate) {
+      rowVisible = true
       if (percent === undefined) return
       assert.ok(percent >= (parts.get(part) ?? 0))
       parts.set(part, percent)
     }
   }
-  assert.equal(await saveVideo(directory, url, new AbortController().signal, { maxHeight: 90, progress }), 'saved')
+  assert.equal(
+    await saveVideo(directory, url, new AbortController().signal, { maxHeight: 90, progress, report }),
+    'saved'
+  )
+  assert.equal(snapshots.length, 2)
+  assert.match(snapshots[0], /^Progress · Part 1 · fragments /)
+  assert.match(snapshots[1], /^Progress · Part 2 · fragments /)
   assert.deepEqual(
     [...parts],
     [
