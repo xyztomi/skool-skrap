@@ -25,6 +25,9 @@ export async function run(launch = withProfile) {
   } finally {
     library.close()
   }
+  // Exit normally once handles drain. A cancelled Chromium check may still
+  // be waiting for a transport that never closes after the learner exits.
+  setTimeout(() => process.exit(), 1000).unref()
 }
 
 if (require.main === module)

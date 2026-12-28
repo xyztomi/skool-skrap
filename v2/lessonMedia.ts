@@ -1,3 +1,4 @@
+import { transientStatus } from './network'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Page, Request, Response, ElementHandle } from 'patchright'
 
@@ -47,6 +48,7 @@ type Failure =
   | 'no-video'
   | 'lookup-timeout'
   | 'lookup-failed'
+  | 'lookup-transient'
   | 'expired'
   | 'player-auth-required'
   | 'player-denied'
@@ -109,7 +111,7 @@ function inspectPlayer({
 }
 
 export function observeLesson(page: Page, lesson: string) {
-  const responses = new Map<string, number>()
+  const responses = new Map<string, number | 'network'>()
   const requests = new Map<string, Request>()
   function started(request: Request) {
     if (request.redirectedFrom() || request.method() !== 'GET' || request.isNavigationRequest()) return
@@ -124,10 +126,24 @@ export function observeLesson(page: Page, lesson: string) {
     for (let parent = request.redirectedFrom(); parent; parent = parent.redirectedFrom()) request = parent
     if (requests.get(request.url()) === request) responses.set(request.url(), response.status())
   }
+  function failed(request: Request) {
+    const error = request.failure()?.errorText ?? ''
+    if (
+      !/ERR_(CONNECTION_(RESET|CLOSED|REFUSED|ABORTED|TIMED_OUT)|TIMED_OUT|INTERNET_DISCONNECTED|NETWORK_CHANGED|NAME_NOT_RESOLVED)\b/.test(
+        error
+      )
+    )
+      return
+    for (let parent = request.redirectedFrom(); parent; parent = parent.redirectedFrom()) request = parent
+    const url = request.url()
+    if (requests.get(url) === request && !responses.has(url)) responses.set(url, 'network')
+  }
+  page.on('requestfailed', failed)
   page.on('request', started)
   page.on('response', record)
   return {
     stop() {
+      page.off('requestfailed', failed)
       page.off('request', started)
       page.off('response', record)
     },
@@ -169,6 +185,7 @@ export function observeLesson(page: Page, lesson: string) {
           if (status === 401) return 'player-auth-required'
           if (status === 403) return 'player-denied'
           if (status === 410) return 'expired'
+          if (status === 'network' || transientStatus(status)) return 'lookup-transient'
           if (status < 200 || status >= 300) return 'lookup-failed'
           // Only preserve the public origin. Never copy a lesson path or session headers.
           const publicSkoolReferrer = requests.get(source)?.headers().referer === 'https://www.skool.com/'

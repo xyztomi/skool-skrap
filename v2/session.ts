@@ -1,3 +1,4 @@
+import { transientStatus } from './network'
 import { inspectClassroom } from './inspect'
 import { validProfile } from './profile'
 import { parseTarget, targetUrl } from './target'
@@ -57,6 +58,8 @@ export async function withProfile<T>(
     channel: 'chromium',
     executablePath,
     headless,
+    // The terminal owns Ctrl+C for checks with an abort signal.
+    handleSIGINT: !signal,
     chromiumSandbox: true
   })
   const stop = () => {
@@ -93,6 +96,7 @@ async function navigate(
   }
   if (status === 401) return 'login-required'
   if (status === 403) return 'access-denied'
+  if (transientStatus(status)) return 'network'
   if (status < 200 || status >= 300) return 'http-error'
   if (new URL(page.url()).origin !== new URL(target).origin) return 'redirected'
   return 'loaded'

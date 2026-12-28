@@ -1,3 +1,4 @@
+import { transientStatus } from './network'
 import { spawn } from 'node:child_process'
 import { existsSync, linkSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -23,6 +24,7 @@ function run(
     | 'missing-tool'
     | 'destination-error'
     | 'no-format'
+    | 'network'
     | 'failed'
     | 'cancelled'
     | 'restricted'
@@ -80,10 +82,20 @@ function run(
       }
       if (/No space left on device|Disk quota exceeded|Read-only file system|Permission denied/i.test(diagnostic))
         return resolve('destination-error')
+      if (input && transientNetworkError(diagnostic)) return resolve('network')
       resolve('failed')
     })
     child.stdin.end(input)
   })
+}
+
+function transientNetworkError(diagnostic: string) {
+  const status = /HTTP Error (\d{3})\b/i.exec(diagnostic)?.[1]
+  if (status) return transientStatus(Number(status))
+  return (
+    /\btimed out\b|Connection (?:reset|refused|aborted)|Remote end closed connection/i.test(diagnostic) ||
+    /Network is unreachable|Temporary failure in name resolution|IncompleteRead/i.test(diagnostic)
+  )
 }
 
 async function prepareVideo(stage: string, signal: AbortSignal, maxHeight?: number) {
@@ -157,6 +169,15 @@ function transfer(
     '1',
     '--downloader',
     'native',
+    // The batch owns visible retries and refreshes the lesson source each time.
+    '--retries',
+    '0',
+    '--fragment-retries',
+    '0',
+    '--extractor-retries',
+    '0',
+    '--file-access-retries',
+    '0',
     '--abort-on-unavailable-fragments',
     '--ffmpeg-location',
     '.',

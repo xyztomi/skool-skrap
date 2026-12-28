@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 from pathlib import Path
 
 from terminalPty import terminal
@@ -30,6 +31,12 @@ with terminal(command, columns=120, timeout=25, controlling=True) as app:
     ]:
         assert any(label in line for line in screen), f'Missing visible field: {label}'
 
+    app.step(down * 2 + b'\r', b'Apply once')
+    app.open_quality()
+    app.step(down * 2 + b'\r', b'Apply once')
+    app.step(down + b'\r', b'Destination folder')
+    app.step(b'~/One run\r', b'Apply once')
+    app.step(down * 2 + b'\r', b'Discard URL')
     app.step(down + b'\r', b'Part 1')
     progress_row = None
     for _ in range(3):
@@ -45,7 +52,7 @@ with terminal(command, columns=120, timeout=25, controlling=True) as app:
     assert b'Download cancelled' in stopped and b'Remaining 1' in stopped
     assert b'Video saved' not in stopped
     assert not any('Part 1' in line for line in app.screen())
-    assert not list((Path.home() / 'Downloads').iterdir())
+    assert not list((Path.home() / 'One run').iterdir())
     app.exit(exit_menu)
 
 with terminal(command, columns=120) as app:
@@ -53,4 +60,35 @@ with terminal(command, columns=120) as app:
     library = app.step(down + b'\r', b'Open and refresh')
     assert b'Completed 0' in library and b'Failed 0' in library and b'Remaining 1' in library
     app.step(b'\x1b', b'Exit')
+    app.exit(exit_menu)
+
+# Stop the resumed selection again during transfer, then switch profiles.
+with terminal(command, columns=120, controlling=True, timeout=20) as app:
+    app.step(b'', b'Exit')
+    app.step(down * 2 + b'\r', b'Back', heading=b'Unfinished downloads')
+    review = app.step(b'\r', b'Back')
+    assert b'Resume selection' in review and b'720p max' in review and bytes(Path.home() / 'One run') in review
+    app.step(b'\r', b'Part 1')
+    stopped = app.step(b'\x03', b'Exit')
+    assert b'Download cancelled' in stopped and b'Remaining 1' in stopped
+    app.exit(exit_menu)
+
+with terminal(command, columns=120, controlling=True, timeout=20) as app:
+    app.step(b'', b'Exit')
+    app.step(down * 2 + b'\r', b'Back', heading=b'Unfinished downloads')
+    app.step(b'\r', b'Back', heading=b'Resume selection')
+    stall = Path.home() / 'stall'
+    stall.touch()
+    app.step(b'\r', b'Fixture closing')
+    app.deadline = time.monotonic() + 4
+    stopped = app.step(b'\x03', b'Exit')
+    assert b'Download cancelled' in stopped and b'Remaining 1' in stopped
+    app.exit(exit_menu)
+    stall.unlink()
+
+with terminal([*command, '--work-profile'], columns=120) as app:
+    app.step(b'', b'Exit')
+    empty = app.step(down * 2 + b'\r', b'Back')
+    assert b'No downloads to resume' in empty and b'Lesson 6' not in empty
+    app.step(b'\r', b'Exit')
     app.exit(exit_menu)

@@ -251,6 +251,30 @@ test('only explicit expiry permits rediscovery after a refused transfer', async 
   assert.doesNotMatch(denied.output, /private|127\.0\.0\.1|expired\.mp4/)
   status = 401
   assert.equal(await saveVideo(directory, url, signal), 'download-auth-required')
+  status = 429
+  assert.equal(await saveVideo(directory, url, signal), 'transfer-failed')
+  status = 408
+  assert.equal(await saveVideo(directory, url, signal), 'network')
+  assert.deepEqual(readdirSync(directory), [])
+})
+
+test('a temporary fragment failure returns to the caller after one request', async t => {
+  const directory = folder(t)
+  const { server, url } = await serveMedia(new Map(), 'stream.m3u8')
+  t.after(() => server.close())
+  server.removeAllListeners('request')
+  let attempts = 0
+  server.on('request', (request, response) => {
+    if (request.url === '/part.ts') {
+      attempts++
+      response.writeHead(503).end()
+    } else {
+      response.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' })
+      response.end('#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\npart.ts\n#EXT-X-ENDLIST\n')
+    }
+  })
+  assert.equal(await saveVideo(directory, url, new AbortController().signal), 'network')
+  assert.equal(attempts, 1)
   assert.deepEqual(readdirSync(directory), [])
 })
 

@@ -107,6 +107,7 @@ run((directory, visible, action, options) =>
         if (url === classroom + '/batch' || url.startsWith(classroom + '/batch?md=')) {
           if (!(await route.request().headerValue('cookie'))) return route.fulfill({ status: 401 })
           const id = new URL(url).searchParams.get('md')
+          if (id === 'broken' && existsSync(join(homedir(), 'deny-broken'))) return route.fulfill({ status: 403 })
           const outline = `<h1 class="CourseMenuTopTitleText">Sample course</h1>
             <aside><div data-section-id="start"><h3>Basics</h3>
               <a href="?md=first">Intro/One</a>
@@ -119,7 +120,7 @@ run((directory, visible, action, options) =>
             </aside>`
           let player = ''
           if (id === 'reading') player = '<article data-lesson-id="reading" data-video-status="none">Text</article>'
-          else if (id === 'unknown')
+          else if (id === 'unknown' && !existsSync(join(homedir(), 'release')))
             player = '<article data-lesson-id="unknown"><video src="/movie.webm"></video></article>'
           else if (id)
             player = `<article data-lesson-id="${id}">
@@ -162,9 +163,17 @@ run((directory, visible, action, options) =>
             contentType: 'text/html',
             body: '<script>history.replaceState(null, "", "?md=other")</script><h1 class="CourseMenuTopTitleText">Course</h1>'
           })
+        if (url.includes('privatePlayback') && process.env.FIXTURE_LESSON === 'lookup-reset')
+          return route.abort('connectionreset')
         if (url.startsWith('https://stream.fixture.invalid/'))
           return route.fulfill({
-            status: process.env.FIXTURE_LESSON === 'lookup-failed' && url.includes('privatePlayback') ? 500 : 200,
+            status: url.includes('privatePlayback')
+              ? process.env.FIXTURE_LESSON === 'lookup-failed'
+                ? 500
+                : process.env.FIXTURE_LESSON === 'lookup-missing'
+                  ? 404
+                  : 200
+              : 200,
             contentType: 'application/vnd.apple.mpegurl',
             body: '#EXTM3U'
           })
@@ -217,7 +226,13 @@ run((directory, visible, action, options) =>
             ) + hydration
         })
       })
-      return action(page)
+      const result = await action(page)
+      const stall = join(homedir(), 'stall')
+      if (existsSync(stall)) {
+        console.log('Fixture closing')
+        while (existsSync(stall)) await delay(50)
+      }
+      return result
     },
     { ...options, headless: true, executablePath: process.env.FIXTURE_CHROMIUM }
   )

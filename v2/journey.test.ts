@@ -15,6 +15,8 @@ const failures = [
   'transfer-failed',
   'missing-source',
   'lookup-failed',
+  'lookup-missing',
+  'lookup-reset',
   'wrong-id',
   'access-denied',
   'no-video',
@@ -38,20 +40,29 @@ if args == ['--ignore-config', '--version']:
     os.execvp('yt-dlp', ['yt-dlp', *args])
 playlists = ${JSON.stringify(playlists)}
 source = sys.stdin.read()
-matches = [url for key, url in playlists.items()
+matches = [key for key in playlists
            if source == f'https://stream.fixture.invalid/{key}.m3u8?token=signedSecret\\n']
 if len(matches) != 1:
     sys.exit(1)
-(Path.home() / 'transfer').touch(exist_ok=len(playlists) > 1)
+(Path.home() / 'transfer').touch(exist_ok=len(playlists) > 1 or os.environ.get('FIXTURE_LESSON') == 'interrupt')
 if any('://' in arg or 'signedSecret' in arg or 'fixture=yes' in arg for arg in args):
     sys.exit(1)
+key = matches[0]
 full = Path.home() / 'full'
-full_here = full.exists() and playlists.get(full.read_text()) == matches[0]
+full_here = full.exists() and full.read_text() == key
 if os.environ.get('FIXTURE_LESSON') == 'destination-error' or full_here:
     sys.exit('ERROR: unable to write data: [Errno 28] No space left on device')
+if os.environ.get('FIXTURE_LESSON') == 'resume':
+    attempts = Path.home() / 'attempts'
+    with attempts.open('a') as log:
+        print(key, file=log)
+    if (Path.home() / 'unavailable').exists():
+        sys.exit('ERROR: HTTP Error 503: Service Unavailable')
+    if key == 'broken' and (Path.home() / 'slow').exists():
+        args = ['--limit-rate', '16K', *args]
 if os.environ.get('FIXTURE_LESSON') == 'interrupt':
     args = ['--limit-rate', '16K', *args]
-sys.exit(subprocess.run(['yt-dlp', *args], input=(matches[0] + '\\n').encode()).returncode)
+sys.exit(subprocess.run(['yt-dlp', *args], input=(playlists[key] + '\\n').encode()).returncode)
 `,
     { mode: 0o700 }
   )
@@ -195,7 +206,7 @@ test('download a partial course in classroom order and retain mixed results afte
 })
 
 test('Ctrl+C stops an active local transfer and keeps it pending after restart', async t => {
-  const { server, url } = await serveMedia(generateHls(), 'stream.m3u8')
+  const { server, url } = await serveMedia(generateHlsMaster(), 'stream.m3u8')
   t.after(() => server.close())
   const tools = mediaTools(t, { privatePlayback: url })
   await runPty(t, 'v2/testInterruptPty.py', {
@@ -206,5 +217,20 @@ test('Ctrl+C stops an active local transfer and keeps it pending after restart',
       no_proxy: '127.0.0.1'
     },
     timeout: 40000
+  })
+})
+
+test('resume an interrupted course and repair a damaged download after restart', async t => {
+  const { server, url } = await serveMedia(generateHls(), 'stream.m3u8')
+  t.after(() => server.close())
+  const tools = mediaTools(t, { first: url, broken: url, last: url, unknown: url })
+  await runPty(t, 'v2/testResumePty.py', {
+    env: {
+      FIXTURE_LESSON: 'resume',
+      FIXTURE_CHROMIUM: chromium.executablePath(),
+      PATH: `${tools}:${process.env.PATH}`,
+      no_proxy: '127.0.0.1'
+    },
+    timeout: 150000
   })
 })

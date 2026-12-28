@@ -94,3 +94,13 @@ with terminal(command, columns=180, timeout=40) as app:
     assert list(section.iterdir()) == [first_video] and first_video.read_bytes() == saved
     app.step(b'\r', b'Exit')
     app.exit(exit_menu)
+
+# Retry only the failed lesson. A transfer error must keep the one-run folder editable.
+with terminal(command, columns=180, timeout=20) as app:
+    app.step(b'', b'Exit')
+    app.step(down * 2 + b'\r', b'Back', heading=b'Unfinished downloads')
+    app.step(b'\r', b'Back', heading=b'Resume selection')
+    review = app.step(down + b'\r', b'Change for this download', heading=b'Check available space')
+    assert bytes(destination) in review and b'Broken' in review and b'Unknown' not in review
+    app.step(b'\r', b'Exit')
+    app.exit(exit_menu)

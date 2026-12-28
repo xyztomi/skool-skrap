@@ -2,8 +2,8 @@ import { stripVTControlCharacters } from 'node:util'
 import { field, heading, highlight, muted, row, success, warning } from './terminal'
 import { editSettings, settingsSummary, type DownloadSettings } from './settings'
 import { readOutline, type OutlineLesson } from './draft'
-import type { openLibrary, DiscoveredPage } from './library'
-import { showTotals, type Course, type DownloadResult } from './download'
+import type { Course, openLibrary, DiscoveredPage } from './library'
+import { showTotals, type DownloadResult } from './download'
 import type { Target } from './target'
 
 export type Library = ReturnType<typeof openLibrary>

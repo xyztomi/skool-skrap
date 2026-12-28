@@ -53,3 +53,14 @@ with terminal(command, timeout=15) as app:
     assert b'Download cancelled' in stopped and b'Remaining 2' in stopped
     assert b'Lesson 2/2' not in stopped and not list((home / 'Downloads').iterdir())
     app.exit(b'\x1b[A\r')
+
+(home / 'Downloads').rmdir()
+(home / 'Downloads').touch()
+with terminal(command, timeout=12) as app:
+    app.step(b'', b'Exit')
+    app.step(down * 2 + b'\r', b'Back', heading=b'Unfinished downloads')
+    app.step(b'\r', b'Back', heading=b'Resume selection')
+    review = app.step(b'\r', b'Change for this download', heading=b'Check available space')
+    assert b'2 selected' in review and b'Media discovery' not in app.output
+    app.step(b'\r', b'Exit')
+    app.exit(b'\x1b[A\r')

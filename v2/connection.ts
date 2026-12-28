@@ -9,6 +9,8 @@ import { chromium, type Page } from 'patchright'
 import { checkCourse, openLogin, ProfileError, profilePath, readiness, trackDocument, withProfile } from './session'
 import { parseTarget, targetUrl, type Target } from './target'
 
+const CANCEL_GRACE_MS = 750
+
 export function connection(
   profile: string,
   launch = withProfile,
@@ -31,6 +33,31 @@ export function connection(
       return true
     } catch (error) {
       return (error as NodeJS.ErrnoException).code === 'ENOENT'
+    }
+  }
+
+  // Only bound the wait for Chromium. Transfer processes still finish cleanup
+  // before their staging directories are removed.
+  async function terminalCheck(
+    target: Target,
+    signal: AbortSignal,
+    step?: Parameters<typeof check>[2],
+    media?: MediaLookup
+  ) {
+    if (signal.aborted) return 'cancelled' as const
+    let grace: NodeJS.Timeout | undefined
+    let cancel: (() => void) | undefined
+    const cancelled = new Promise<'cancelled'>(resolve => {
+      cancel = () => {
+        grace = setTimeout(() => resolve('cancelled'), CANCEL_GRACE_MS)
+      }
+      signal.addEventListener('abort', cancel, { once: true })
+    })
+    try {
+      return await Promise.race([check(target, signal, step, undefined, media), cancelled])
+    } finally {
+      clearTimeout(grace)
+      if (cancel) signal.removeEventListener('abort', cancel)
     }
   }
 
@@ -165,7 +192,7 @@ export function connection(
           if (active.aborted || revoked()) return 'cancelled'
           report?.(attempt ? 'Media discovery · refreshing expired source' : 'Media discovery')
           const media: MediaLookup = { lesson: lesson.lesson }
-          const result = await check(lesson, active, undefined, undefined, media)
+          const result = await terminalCheck(lesson, active, undefined, media)
           if (typeof result === 'string') return result
           if (active.aborted || revoked()) return 'cancelled'
           const outcome =
@@ -189,7 +216,7 @@ export function connection(
       return check(target, signal, undefined, sample)
     },
     async check(target: Target, signal: AbortSignal, step?: Parameters<typeof check>[2]) {
-      const result = await check(target, signal, step)
+      const result = await terminalCheck(target, signal, step)
       const checkMode = !step ? 'Automatic' : step === 'saved' ? 'Saved' : 'Interactive'
       report?.(checkMode + ' profile check · ' + (typeof result === 'object' ? 'ready' : result))
       return result
