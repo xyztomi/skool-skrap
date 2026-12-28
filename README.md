@@ -308,6 +308,14 @@ Only `course-visible` or `classroom-visible` exits successfully for login and ch
 
 Treat `~/.skool-skrap/profiles/` as sensitive. Each directory holds browser data that may grant account access. Use it only for this workflow and never share it. Listing profiles shows directories, including incomplete sign-ins.
 
+### Development preflight
+
+After setup, run `npm run doctor` before browser or media tests. It checks Node,
+Git, Python, pseudo-terminal allocation, yt-dlp, FFmpeg with libx264, FFprobe,
+the installed Chromium and headless shell executables, and a temporary loopback
+port. A failed check prints a remedy and sets a nonzero exit status. This check
+does not launch Chromium, contact Skool or verify a sign-in.
+
 ### Changed-file checks
 
 Run `npm ci` to install Biome. For Python changes, install Ruff on PATH
@@ -320,6 +328,13 @@ including links from unchanged documents to moved files and renamed headings.
 Use single-line inline links or reference definitions and `#`-style headings.
 External URLs and code examples are skipped. Both the repository pre-push
 hook and pull request workflow run these checks.
+
+The same command checks literal imports across all source files, including
+type imports, re-exports, dynamic imports and CommonJS requires. Domain modules
+may import only other domain modules. Browser, library and media modules cannot
+import the terminal or CLI. Application code cannot import tests or scripts.
+Review computed paths manually. Every build also rejects unused TypeScript
+locals and parameters.
 
 To format specific files, use `npx biome format --write <file>` for JavaScript
 or TypeScript and `ruff format <file>` for Python. Rerun the checks after editing.
@@ -393,8 +408,10 @@ For a whole-codebase review, see
 
 Enable the repository pre-push hook with `git config --local core.hooksPath .githooks`.
 
-The pre-push hook runs changed-file lint. During development, run the
-smallest regression test that covers the change. This example checks a missing source.
+Run `npm run test:unit` for fast domain, SQLite, recovery and two-terminal
+checks. They use temporary homes without launching a browser or media server.
+Before integration tests, run the [development preflight](#development-preflight).
+For a specific workflow, select a test by name. This example checks a missing source.
 
 ```sh
 npm run test:focus -- --test-name-pattern='report missing-source' .build/tests/journey.test.js
@@ -402,8 +419,8 @@ npm run test:focus -- --test-name-pattern='report missing-source' .build/tests/j
 
 This command builds and typechecks before running the selected test.
 Pass a test file without a name filter when the whole file is affected.
-Use `npm run build` for typechecking alone. Check the test count to catch
-filters that match nothing. Keep required [live checks](docs/agents/browser-verification.md)
+A name filter that matches no tests fails the command.
+Use `npm run build` to compile without running tests. Keep required [live checks](docs/agents/browser-verification.md)
 separate from fixture tests.
 
 PR CI runs the full suite once the review range matches. Wait for both
