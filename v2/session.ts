@@ -32,6 +32,9 @@ export class ProfileError extends Error {
   }
 }
 
+export type BrowserStage =
+  'Chromium launch started' | 'Chromium launch completed' | 'Chromium cleanup started' | 'Chromium cleanup completed'
+
 export async function withProfile<T>(
   directory: string,
   visible: boolean,
@@ -39,8 +42,9 @@ export async function withProfile<T>(
   {
     signal,
     executablePath,
+    stage,
     headless = !visible
-  }: { signal?: AbortSignal; executablePath?: string; headless?: boolean } = {}
+  }: { signal?: AbortSignal; executablePath?: string; headless?: boolean; stage?: (event: BrowserStage) => void } = {}
 ) {
   signal?.throwIfAborted()
   try {
@@ -54,6 +58,7 @@ export async function withProfile<T>(
   }
 
   // Use the same Chromium engine for interactive login and background checks.
+  stage?.('Chromium launch started')
   const context = await chromium.launchPersistentContext(directory, {
     channel: 'chromium',
     executablePath,
@@ -62,8 +67,15 @@ export async function withProfile<T>(
     handleSIGINT: !signal,
     chromiumSandbox: true
   })
+  stage?.('Chromium launch completed')
+  let closing = false
+  function close() {
+    if (!closing) stage?.('Chromium cleanup started')
+    closing = true
+    return context.close()
+  }
   const stop = () => {
-    void context.close().catch(() => {})
+    void close().catch(() => {})
   }
   signal?.addEventListener('abort', stop)
   try {
@@ -71,7 +83,8 @@ export async function withProfile<T>(
     return await run(await context.newPage())
   } finally {
     signal?.removeEventListener('abort', stop)
-    await context.close()
+    await close()
+    stage?.('Chromium cleanup completed')
   }
 }
 

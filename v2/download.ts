@@ -111,6 +111,7 @@ export async function downloadSelection(
   const { run, items, course, settings } = selection
   const controller = new AbortController()
   const { signal } = controller
+  const finish = connection.trackCancellation(signal)
   const cancel = () => controller.abort()
   process.on('SIGINT', cancel)
   function totals() {
@@ -210,5 +211,6 @@ export async function downloadSelection(
     return 'done'
   } finally {
     process.off('SIGINT', cancel)
+    finish()
   }
 }

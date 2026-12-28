@@ -14,6 +14,7 @@ const CHECK_TIMEOUT_MS = 60_000
 async function verify(connection: Connection, target: Target, mode: 'automatic' | 'saved' | 'login') {
   const { select } = await import('@clack/prompts')
   const controller = new AbortController()
+  const finish = connection.trackCancellation(controller.signal)
   const { stdin } = process
   const raw = stdin.isRaw
   let deadline: NodeJS.Timeout | undefined
@@ -67,6 +68,7 @@ async function verify(connection: Connection, target: Target, mode: 'automatic' 
     return timedOut ? ('check-timeout' as const) : result
   } finally {
     stop()
+    finish()
   }
 }
 
@@ -121,6 +123,7 @@ async function resumeDownloads(connection: Connection, library: Library, profile
   const { select } = await import('@clack/prompts')
   const history = library.downloads(profile)
   const controller = new AbortController()
+  const finish = connection.trackCancellation(controller.signal)
   const cancel = () => controller.abort()
   process.on('SIGINT', cancel)
   try {
@@ -131,6 +134,7 @@ async function resumeDownloads(connection: Connection, library: Library, profile
     return
   } finally {
     process.off('SIGINT', cancel)
+    finish()
   }
   const options: { value: DownloadRun; label: string }[] = []
   const seen = new Set<string>()

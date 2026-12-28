@@ -15,13 +15,13 @@ last = section / '05 - Intro_One.mp4'
 attempts = home / 'attempts'
 
 
-def resume(app, action, status):
+def resume(app, action, status, marker=b'Exit'):
     listing = app.step(down * 2 + b'\r', b'Back')
     assert b'Unfinished downloads' in listing and b'Sample course' in listing
     assert status in listing
     options = app.step(b'\r', b'Back', heading=b'Resume selection')
     assert action in options.removeprefix(b'Resume selection')
-    return app.step(b'\r', b'Exit')
+    return app.step(b'\r', marker)
 
 
 slow = home / 'slow'
@@ -66,6 +66,16 @@ damaged = bytes(second.stat().st_size)
 second.write_bytes(damaged)
 unavailable = home / 'unavailable'
 unavailable.touch()
+with terminal([*command, '--diagnostic'], columns=180, controlling=True, timeout=25) as app:
+    app.step(b'', b'Exit')
+    resume(app, b'Resume', b'Remaining 1', b'Attempt 2/3')
+    stopped = app.step(b'\x03', b'Exit')
+    assert b'Cancellation requested' in stopped and b'Terminal control restored' in stopped
+    assert b'Remaining 1' in stopped and b'Attempt 3/3' not in stopped
+    finished.append('broken')
+    assert attempts.read_text().splitlines() == finished
+    app.exit(exit_menu)
+
 with terminal(command, columns=180, timeout=35) as app:
     app.step(b'', b'Exit')
     failed = resume(app, b'Resume', b'Remaining 1')

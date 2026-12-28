@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -51,6 +52,14 @@ with terminal([*command, '--diagnostic'], timeout=25) as app:
     assert b'Lesson ready' in app.step(b'\r', b'Discard URL')
     assert b'Continue' not in app.output
     assert 'Saved profile check · ready'.encode() in app.output
+    events = re.findall(rb'Diagnostic .*?([A-Z][a-z]+ [a-z]+ (?:started|completed)) .*? (\d+)ms', app.output)
+    assert [name for name, _ in events] == [
+        b'Chromium launch started',
+        b'Chromium launch completed',
+        b'Lesson verification started',
+        b'Chromium cleanup started',
+        b'Chromium cleanup completed',
+    ]
     assert b'Browser launched' in app.output and b'Target matched' in app.output
     assert b'Course heading absent' in app.output and b'Lesson rows 8' in app.output
     for value in [b'privateLesson', b'www.skool.com', b'fixture=yes']:
@@ -62,6 +71,31 @@ with terminal([*command, '--diagnostic'], timeout=25) as app:
     app.step(down * 2 + b'\r', b'Exit')
     app.exit(exit_menu)
     assert b'privateLesson' not in app.output
+
+# Hold Chromium startup before it connects to the driver.
+browser = os.environ['FIXTURE_CHROMIUM']
+slow = Path.home() / 'slow-browser'
+slow.write_text('#!/bin/sh\nexec sleep 20\n')
+slow.chmod(0o700)
+os.environ['FIXTURE_CHROMIUM'] = str(slow)
+with terminal([*command, '--diagnostic'], timeout=8) as app:
+    app.step(b'', b'Exit')
+    app.step(b'\r', b'Paste')
+    app.paste(url, b'Chromium launch started', closes_prompt=True)
+    stopped = app.step(b'\x03', b'Check cancelled')
+    assert b'Chromium launch completed' not in app.output and b'Chromium cleanup pending' in stopped
+    app.step(b'\r', b'Exit')
+    app.exit(exit_menu)
+os.environ['FIXTURE_CHROMIUM'] = browser
+
+with terminal([*command, '--diagnostic'], timeout=10) as app:
+    app.step(b'', b'Exit')
+    app.step(b'\r', b'Paste')
+    app.paste(url.replace(b'privateLesson', b'held'), b'Fixture waiting', closes_prompt=True)
+    stopped = app.step(b'\x03', b'Check cancelled')
+    assert b'Cancellation requested' in stopped and b'Terminal control restored' in stopped
+    app.step(b'\r', b'Exit')
+    app.exit(exit_menu)
 
 with terminal(command, timeout=25) as app:
     app.step(b'', b'Chromium connected')
@@ -97,12 +131,24 @@ with terminal(command, timeout=25) as app:
     app.exit(exit_menu)
 
 # A stalled sign-in window must not trap Back or prevent Exit.
-with terminal(command, timeout=12) as app:
+with terminal([*command, '--diagnostic'], timeout=12) as app:
     app.step(b'', b'Exit')
     app.step(b'\r', b'Paste')
     app.paste(url, b'Sign in with Chromium', closes_prompt=True)
     app.step(down + b'\r', b'Continue')
     (Path.home() / 'stall').touch()
     app.step(down + b'\r', b'Check cancelled', heading=b'Fixture closing')
+    pending = app.output
+    for event in [
+        b'Cancellation requested',
+        b'Chromium cleanup started',
+        b'Chromium cleanup pending',
+        b'Terminal control restored',
+    ]:
+        match = re.search('Diagnostic · '.encode() + event + ' · '.encode() + rb'\d+ms\r?\n', pending)
+        assert match
+        pending = pending[match.end() :]
+    for value in [b'privateLesson', b'www.skool.com', b'fixture=yes', bytes(Path.home())]:
+        assert value not in app.output
     app.step(b'\r', b'Exit')
     app.exit(exit_menu)

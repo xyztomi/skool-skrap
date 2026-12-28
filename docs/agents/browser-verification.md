@@ -63,6 +63,36 @@ completeness separately.
 
 ## Download troubleshooting
 
+### Cancellation checklist
+
+For changes to browser checks, downloads, retries or shutdown, exercise
+each affected entry point in the compiled terminal with a temporary home,
+synthetic routes and local media. Include the retained URL after a skip,
+sign-in Back and Resume Downloads. Use a controlling PTY for Ctrl+C during
+downloads so the foreground process group receives SIGINT.
+
+- **Browser checks.** Stall launch, navigation and cleanup separately.
+  Cancel while each is blocked. Verify the terminal accepts the next key
+  and a late result cannot start a transfer or restore a revoked grant.
+  Leave an unattended check stalled to verify its timeout. Interactive
+  sign-in waits for the learner.
+- **Download.** Press Ctrl+C during media discovery, active transfer and
+  retry backoff. Verify no further attempt starts, the transfer stops
+  before staging cleanup and the unfinished lesson remains pending.
+- **Exit.** Keep the browser stall in place through Exit. Bound the wait
+  for the menu and process exit. Verify the PTY restores terminal settings
+  before releasing the fixture.
+- **Restart.** Reopen the same profile. Check totals, order, quality and
+  destination. Resume, stop again and finish. Compare the completed video
+  bytes and count transfers to detect redundant work.
+
+Start with `v2/testPatchrightPty.py` for sign-in and navigation,
+`v2/testJourneyPty.py` for a repeat skip, `v2/testInterruptPty.py` for
+Ctrl+C during transfer and Resume, and `v2/testResumePty.py` for recovery.
+The startup test uses a temporary executable that delays the browser
+handshake. `v2/testBrowser.ts` supplies the held route and delayed cleanup.
+`v2/testResumePty.py` also cancels a retry during backoff.
+
 ### Destination failure checklist
 
 For changes to download storage or recovery, use a temporary destination
@@ -88,10 +118,22 @@ non-root user on POSIX so the permission change takes effect.
 Run [the single-lesson check](../../README.md#test-one-lesson-download).
 Record the revision, the last **Diagnostic** stage and the outcome. Keep
 private links, signed tokens, request headers, file paths and transcripts
-out of reports. Stage lines announce the start of work.
+out of reports. Use only the fixed stage names and elapsed times from
+`--diagnostic`. A start line alone does not establish success.
+
+Launch, verification and cleanup times are cumulative milliseconds since
+the current Chromium check began, including any time spent signing in.
+**Cancellation requested** measures time since the terminal operation
+began. **Chromium cleanup pending** and **Terminal control restored** measure
+time since cancellation. The latter confirms the terminal released its
+input handlers. Chromium may still be closing in the background.
 
 | Last observation | What to check |
 | --- | --- |
+| Chromium launch started | If completion never appears, check the browser installation and whether the profile is already open. |
+| Lesson, course or classroom verification started | Check the navigation and layout observations that follow. |
+| Chromium cleanup started | Check whether the browser closed or the terminal returned after cancellation. |
+| Chromium cleanup pending | The cancelled check exceeded its grace period. Confirm the next prompt accepts input and Exit works. |
 | Profile check fails | Resolve sign-in, browser availability or lesson access before testing media. |
 | Media discovery | Check the exact lesson, visible player and matching request in `v2/lessonMedia.ts`. Missing requests leave the lesson unresolved. |
 | Media transfer | Compare the selected request with the yt-dlp input in `v2/connection.ts` and `v2/media.ts`. A browser success and a downloader refusal can coexist. |
