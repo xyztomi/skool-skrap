@@ -1,6 +1,6 @@
 # Start downloads from a Skool URL in the terminal
 
-The [v2 spec](https://github.com/xyztomi/skool-skrap/issues/1) makes the terminal the entry point for discovery, selection and download. Follow [ADR-0008](0008-patchright-chromium.md) for profile authorization.
+The [terminal spec](https://github.com/xyztomi/skool-skrap/issues/1) makes the terminal the entry point for discovery, selection and download. Follow [ADR-0008](0008-patchright-chromium.md) for profile authorization.
 
 ## Normal use
 

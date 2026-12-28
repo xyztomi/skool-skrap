@@ -1,4 +1,4 @@
-# Skool Skrap
+# Skool Skrap v1
 
 Save Skool videos you have permission to keep for offline viewing. After
 sign-in you need only a Skool link and the terminal menu. See the
@@ -127,6 +127,9 @@ doesn't block later lessons. Only explicit evidence counts as **No video**.
 Press Ctrl+C to stop and return to the menu. **My Library** shows the latest
 run totals for this profile after restart. Remaining includes active and
 pending lessons.
+
+Only one terminal can check or download videos for a profile at a time.
+If another terminal is busy, wait for it to finish or cancel it there.
 
 Choose **Resume Downloads** to check saved files and see unfinished
 selections for the current profile. Pick a selection to review its original
@@ -262,9 +265,27 @@ saving `video.mp4`. Use a writable local folder that supports hard links and
 has room for both the download and the processed file. Existing files are never
 replaced.
 
-### V2 session proof of concept
+### Project layout
 
-The session CLI uses a separate Chromium profile directory from the TUI. Use Node.js 24 or newer for development. From the repository root, run `npm ci` and `npx patchright install chromium` once. Run `npm run test:focus -- .build/session.test.js` to exercise isolated profiles against simulated responses.
+The release version lives in `package.json`. Run npm commands from the repository root.
+
+| Directory | Responsibility |
+| --- | --- |
+| `src/cli/` | Terminal, session and inspection entry points |
+| `src/terminal/` | Prompts, selection, progress and download coordination |
+| `src/domain/` | Classroom outlines, download types, identifiers and validation |
+| `src/browser/` | Chromium sessions, discovery and lesson media attribution |
+| `src/library/` | SQLite persistence and per-profile download locks |
+| `src/media/` | Transfer, verification and recovery |
+| `tests/` | TypeScript suites, synthetic fixtures, helpers and terminal scenarios |
+| `scripts/` | Build, review, verification and developer commands |
+
+TypeScript mirrors these directories under `.build/`. For example, run
+`npm run test:focus -- .build/tests/tui.test.js` to exercise the menu.
+
+### Session CLI
+
+The session CLI uses a separate Chromium profile directory from the TUI. Use Node.js 24 or newer for development. From the repository root, run `npm ci` and `npx patchright install chromium` once. Run `npm run test:focus -- .build/tests/session.test.js` to exercise isolated profiles against simulated responses.
 
 Choose a private classroom or course you can access. Classroom links end in `/classroom`. Replace the example URL with its classroom link.
 
@@ -308,19 +329,19 @@ or TypeScript and `ruff format <file>` for Python. Rerun the checks after editin
 Use `--changed` to test the combined working tree in a temporary build.
 
 ```sh
-npm run test:isolated -- --changed -- .build/journey.test.js
+npm run test:isolated -- --changed -- .build/tests/journey.test.js
 ```
 
 This includes staged and unstaged edits, renames, deletions and nonignored
-new files. It uses the working copy of v2 TypeScript, Python, tsconfig and
-HTML fixtures, GitHub scripts and workflows, the pre-push hook and package
+new files. It uses the working copy of project TypeScript, Python, tsconfig and
+HTML fixtures, scripts and GitHub workflows, the pre-push hook and package
 metadata. You can add other inputs explicitly or through a manifest.
 
 To select tests by name, place a Node test pattern before the separator.
 The command fails if the pattern matches no tests across the listed files.
 
 ```sh
-npm run test:isolated -- --changed --test-name-pattern='two profiles' -- .build/journey.test.js
+npm run test:isolated -- --changed --test-name-pattern='two profiles' -- .build/tests/journey.test.js
 ```
 
 Before splitting work, agree on shared types and error outcomes. Assign
@@ -331,7 +352,7 @@ To exclude other agents’ edits, omit `--changed`. List each agent’s new,
 changed and deleted files before the second `--`, then the test files to run.
 
 ```sh
-npm run test:isolated -- v2/session.ts v2/session.test.ts -- .build/session.test.js
+npm run test:isolated -- src/browser/session.ts tests/session.test.ts -- .build/tests/session.test.js
 ```
 
 For dependencies shared by several agents, use a temporary manifest with
@@ -341,8 +362,8 @@ working in the same checkout.
 
 ```sh
 manifest=$(mktemp)
-printf '%s\n' v2/settings.ts v2/library.ts > "$manifest"
-npm run test:isolated -- --manifest "$manifest" v2/menu.ts v2/tui.test.ts -- .build/tui.test.js
+printf '%s\n' src/terminal/settings.ts src/library/library.ts > "$manifest"
+npm run test:isolated -- --manifest "$manifest" src/terminal/menu.ts tests/tui.test.ts -- .build/tests/tui.test.js
 ```
 
 The runner extracts the committed snapshot with Git and tar, overlays the
@@ -376,7 +397,7 @@ The pre-push hook runs changed-file lint. During development, run the
 smallest regression test that covers the change. This example checks a missing source.
 
 ```sh
-npm run test:focus -- --test-name-pattern='report missing-source' .build/journey.test.js
+npm run test:focus -- --test-name-pattern='report missing-source' .build/tests/journey.test.js
 ```
 
 This command builds and typechecks before running the selected test.
@@ -415,7 +436,7 @@ output metadata and test environment match. The result lives under Git's private
 Reinstalling tools, changing options or editing files can trigger a fresh run.
 The wrapper reports why it ran the suite again, including changed input
 categories, without printing environment values. A successful build prunes
-obsolete top-level JavaScript in `.build/` before test discovery. Keep that
+obsolete JavaScript in `.build/` before test discovery. Keep that
 directory reserved for compiler output.
 Use `npm test` for an unconditional run.
 

@@ -58,7 +58,7 @@ head and keep earlier evidence attributed to the revision actually tested.
 
 ## GitHub Flow
 
-Use issues for work requests and PRs for delivery. The v2 rewrite continues on
+Use issues for work requests and PRs for delivery. Development continues on
 `main` through small, short-lived branches.
 
 In this project, approval of a completed implementation covers push, PR,
