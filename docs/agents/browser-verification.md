@@ -118,8 +118,12 @@ non-root user on POSIX so the permission change takes effect.
 Run [the single-lesson check](../../README.md#test-one-lesson-download).
 Record the revision, the last **Diagnostic** stage and the outcome. Keep
 private links, signed tokens, request headers, file paths and transcripts
-out of reports. Use only the fixed stage names and elapsed times from
-`--diagnostic`. A start line alone does not establish success.
+out of reports. Use only the fixed stage names, elapsed times and numeric
+progress summaries from `--diagnostic`. A start line alone does not establish success.
+
+For an early jump in the progress bar, compare **calculated** with **downloader**
+on the first measurable update of each part. When segment sizes are missing,
+the downloader can estimate 100% before the first fragment finishes.
 
 Launch, verification and cleanup times are cumulative milliseconds since
 the current Chromium check began, including any time spent signing in.

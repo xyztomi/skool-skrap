@@ -124,6 +124,11 @@ the content and sound. Confirming again checks the saved file and skips
 the transfer if the video is intact and the settings match.
 
 For troubleshooting, repeat with `npm run tui -- --diagnostic`.
+If the saved file passes verification, choose a fresh destination for
+one run to see transfer diagnostics.
+The first measurable update for each part compares the percentage shown
+by the app with the downloader's estimate. For segmented videos it also
+shows completed and total fragments.
 Share only **Diagnostic** lines.
 See [download troubleshooting](docs/agents/browser-verification.md#download-troubleshooting)
 if the check stops.
