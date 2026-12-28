@@ -51,8 +51,9 @@ with terminal(command, columns=180) as app:
     app.step(b'\x1b', b'Exit')
     app.exit(exit_menu)
 
-(Path.home() / 'full').touch()
-with terminal(command, columns=180, timeout=20) as app:
+full = Path.home() / 'full'
+full.write_text('first')
+with terminal(command, columns=180, timeout=40) as app:
     app.step(b'', b'Exit')
     app.step(down + b'\r', b'Open and refresh')
     app.step(b'\r', b'Discard URL')
@@ -61,8 +62,35 @@ with terminal(command, columns=180, timeout=20) as app:
     app.open_quality()
     app.step(down * 2 + b'\r', b'Apply once')
     app.step(down * 2 + b'\r', b'Edit selection')
+    start = len(app.output)
     retry = app.step(down + b'\r', b'Edit selection', heading=b'Check available space')
-    assert b'Lesson 2/5' not in retry
+    assert b'Lesson 1/5' in app.output[start:] and b'Lesson 2/5' not in app.output[start:]
     assert b'5 selected' in retry and b'720p max' in retry
+
+    # Retry with a fresh destination and run out of space on the second lesson.
+    full.write_text('broken')
+    destination = Path.home() / 'My videos'
+    section = destination / 'demo' / 'Sample course' / '01 - Basics'
+    first_video = section / '01 - Intro_One.mp4'
+    app.step(down * 2 + b'\r', b'Apply once')
+    app.open_quality()
+    app.step(down * 2 + b'\r', b'Apply once')
+    app.step(down + b'\r', b'Destination folder')
+    app.step(b'~/My videos\r', b'Apply once')
+    changed = app.step(down * 2 + b'\r', b'Edit selection')
+    assert b'Best available' in changed and bytes(destination) in changed
+    start = len(app.output)
+    app.step(down + b'\r', b'Video saved')
+    saved = first_video.read_bytes()
+    end = app.wait_for_prompt(b'Check available space', start)
+    app.wait_for_prompt(b'Edit selection', end)
+    assert b'Lesson 2/5' in app.output[start:end] and b'Lesson 3/5' not in app.output[start:]
+    review = app.output[end:]
+    assert b'4 selected' in review and b'1. Intro/One' not in review
+    assert b'Best available' in review and bytes(destination) in review
+    for lesson in [b'2. Broken', b'3. Unknown', b'4. Reading', b'5. Intro:One']:
+        assert lesson in review
+        review = review.partition(lesson)[2]
+    assert list(section.iterdir()) == [first_video] and first_video.read_bytes() == saved
     app.step(b'\r', b'Exit')
     app.exit(exit_menu)

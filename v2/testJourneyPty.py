@@ -26,7 +26,15 @@ with terminal(command, timeout=35, read_size=32) as app:
     app.step(b'\r', b'Continue')
     preview = app.step(b'\r', b'Discard URL')
     assert b'Lesson ready' in preview and b'1 selected' in preview and b'6. Lesson 6' in preview
-    assert b'\n\nLesson ready' in preview.replace(b'\r', b'')
+    if outcome == 'saved':
+        screen = app.screen()
+        assert not any(b'\x1b[' + color + b'mLesson ready' in preview for color in (b'36', b'1;36'))
+        title = next(i for i, line in enumerate(screen) if 'Lesson ready' in line)
+        assert title > 0 and not screen[title - 1]
+        assert 'personal' in screen[title] and '1 selected' in screen[title]
+        for index, label in enumerate(['Course', 'Lesson', 'Quality', 'Save to'], start=1):
+            assert screen[title + index].strip().startswith(label)
+        assert any('Download lesson' in line for line in screen)
     assert preview.index(b'Lesson ready') < preview.index(b'  Course') < preview.index(b'  Lesson    6. Lesson 6')
     assert b'Best available' in preview and defaults in preview
     assert b'Download lesson' in preview
@@ -77,10 +85,11 @@ with terminal(command, timeout=35, read_size=32) as app:
     if outcome in ('saved', 'override'):
         if diagnostic:
             stages.append(b'Video verification')
-        # Clack restores the cursor between the prompt and the blank line.
-        lines = result.replace(b'\r', b'').replace(b'\x1b[?25h', b'')
-        assert b'\n\n' in lines.partition(b'Lesson 1/1')[0]
-        assert b'\n\n' in lines.partition(b'Remaining 0')[2].partition(b'Skool Skrap')[0]
+        screen = app.screen()
+        for heading in ['Lesson 1/1', 'Skool Skrap']:
+            line = max(i for i, text in enumerate(screen) if heading in text)
+            assert line > 0 and not screen[line - 1]
+        assert any('Remaining 0' in line for line in screen)
         stages.append(b'Video saved')
     else:
         messages = {
