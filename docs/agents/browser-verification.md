@@ -1,5 +1,19 @@
 # Browser verification
 
+## Workflow map
+
+Read [ADR-0008](../adr/0008-patchright-chromium.md) for Patchright Chromium. Follow the menu from `src/cli/tui.ts` through `src/terminal/menu.ts`. Input masking and URL validation live in `src/terminal/promptTarget.ts` and `src/domain/target.ts`. Profile authorization and page checks live in `src/browser/connection.ts` and `src/browser/session.ts`.
+
+Trace Chromium discovery through `src/browser/discovery.ts` and the self-contained serialized inspector in `src/browser/inspect.ts`. For selection and SQLite, see `src/terminal/selection.ts`, `src/domain/draft.ts`, `src/library/library.ts` and `tests/tui.test.ts`.
+
+For downloads, trace `src/terminal/selection.ts` → `src/terminal/download.ts` → `src/browser/connection.ts` → `src/browser/lessonMedia.ts` → `src/media/media.ts` and [ADR-0004](../adr/0004-video-download-engine.md). For transfer failures or legacy script comparisons, see [download troubleshooting](#download-troubleshooting) and `tests/lessonMedia.test.ts`.
+
+For terminal layout and progress, see `src/terminal/terminal.ts` and the screen checks in `tests/pty/terminalPty.py`. For saved files and checksums see `src/media/recovery.ts`. For HTTP retries see `src/domain/network.ts` and `src/terminal/download.ts`.
+
+For cancellation, trace `src/terminal/menu.ts` or `src/terminal/download.ts` → `src/browser/connection.ts` → `src/browser/session.ts`. Follow the [cancellation checklist](#cancellation-checklist). For interruption, restart, batch and destination tests see `tests/journey.test.ts`, `tests/pty/testInterruptPty.py`, `tests/pty/testResumePty.py`, `tests/pty/testBatchPty.py` and `tests/pty/testContainmentPty.py`.
+
+For profile switches and stale replies, trace `library.activation()` in `src/library/library.ts` through `src/cli/tui.ts`. See the [two-terminal matrix](#two-terminal-profile-switches), `tests/pty/testSwitchPty.py` and `tests/pty/testProfilesPty.py`. For live interruption and resume, use [verify:live](../../README.md#verify-two-permitted-lessons).
+
 ## Patchright Chromium
 
 Use Node.js 24+ from the repository root. Install dependencies with `npm ci`,
@@ -34,25 +48,25 @@ check. Ask for the **Diagnostic** lines from `npm run tui -- --diagnostic`
 if useful. Keep live verification pending until completed or explicitly
 deferred.
 
-Drive the compiled TUI through `v2/tui.test.ts`, `v2/terminalPty.py` and
-`v2/testPatchrightPty.py`. Keep synthetic sign-in and routes in
-`v2/testBrowser.ts`. Keep the actual URL workflow in production code.
+Drive the compiled TUI through `tests/tui.test.ts`, `tests/pty/terminalPty.py` and
+`tests/pty/testPatchrightPty.py`. Keep synthetic sign-in and routes in
+`tests/support/testBrowser.ts`. Keep the actual URL workflow in production code.
 
 For every live layout failure, reproduce the failure with a sanitized
 regression fixture before changing selectors. Reuse a matching fixture or
-add a minimal HTML file to `v2/fixtures/`. Replace all content and IDs with
+add a minimal HTML file to `tests/fixtures/`. Replace all content and IDs with
 synthetic values. Keep only necessary structure and visibility attributes.
-The shared loader in `v2/browserFixtures.ts` enumerates these layouts.
+The shared loader in `tests/support/browserFixtures.ts` enumerates these layouts.
 Use course `/demo/classroom/abc` and lesson `example` for positive cases.
 List the expected lesson IDs in classroom order and any rejected IDs in
-`v2/session.test.ts`. The shared test checks discovery, profile readiness
+`tests/session.test.ts`. The shared test checks discovery, profile readiness
 and rendered inspection together for each layout, including absent IDs. Add narrow denial,
-redirect and timing cases in `v2/session.test.ts`. Keep a terminal regression
+redirect and timing cases in `tests/session.test.ts`. Keep a terminal regression
 for failures spanning sign-in and page checks.
 
 Select the affected cases using [focused local checks](../../README.md#local-delivery-checks). Browser checks live in
-`.build/session.test.js`, `.build/loading.test.js`, `.build/cards.test.js`
-and `.build/inspectCli.test.js`. The selection journey in `.build/tui.test.js`
+`.build/tests/session.test.js`, `.build/tests/loading.test.js`, `.build/tests/cards.test.js`
+and `.build/tests/inspectCli.test.js`. The selection journey in `.build/tests/tui.test.js`
 uses 32-byte terminal reads to expose partial menu redraws. Wait for a
 control unique to the new menu before sending input.
 Exercise changed layouts in isolated Patchright Chromium using synthetic
@@ -86,12 +100,12 @@ downloads so the foreground process group receives SIGINT.
   destination. Resume, stop again and finish. Compare the completed video
   bytes and count transfers to detect redundant work.
 
-Start with `v2/testPatchrightPty.py` for sign-in and navigation,
-`v2/testJourneyPty.py` for a repeat skip, `v2/testInterruptPty.py` for
-Ctrl+C during transfer and Resume, and `v2/testResumePty.py` for recovery.
+Start with `tests/pty/testPatchrightPty.py` for sign-in and navigation,
+`tests/pty/testJourneyPty.py` for a repeat skip, `tests/pty/testInterruptPty.py` for
+Ctrl+C during transfer and Resume, and `tests/pty/testResumePty.py` for recovery.
 The startup test uses a temporary executable that delays the browser
-handshake. `v2/testBrowser.ts` supplies the held route and delayed cleanup.
-`v2/testResumePty.py` also cancels a retry during backoff.
+handshake. `tests/support/testBrowser.ts` supplies the held route and delayed cleanup.
+`tests/pty/testResumePty.py` also cancels a retry during backoff.
 
 #### Two-terminal profile switches
 
@@ -100,7 +114,7 @@ indicated step. In B, switch profiles and wait for the new menu. For a
 delayed reply, **switch back in B before answering in A**. Returning to
 the same profile must not revive the old prompt. For automatic cancellation,
 leave B on the other profile until A returns to its menu. Reopen each
-profile to check what persisted. The fixture scripts below live in `v2/`.
+profile to check what persisted. The fixture scripts below live in `tests/pty/`.
 
 | Pause in A | Action in A | Expected result | PTY examples |
 | --- | --- | --- | --- |
@@ -111,6 +125,18 @@ profile to check what persisted. The fixture scripts below live in `v2/`.
 | Active transfer | Wait for cancellation, then inspect both queues. | No video is published. Only the original profile has a pending lesson. | `testInterruptPty.py` |
 | Resume after a destination error | Open Change for this download → Quality and choose a limit late. | The menu returns without another review or transfer. The queue keeps its quality and pending count. | `testContainmentPty.py` |
 | Retained course URL | Try Discard URL and Replace URL late. Also switch while the replacement prompt is open, then paste a lesson. | No stale choice opens a prompt or changes the link. Download from URL still offers the original course. | `testSwitchPty.py` |
+
+#### Two terminals on the same profile
+
+Use `npm run test:unit` for the lock and delayed Resume checks. Exercise the
+terminal prompts in a temporary home shared by both terminals.
+
+| Pause in A | Change in B | Expected result in A | Fixture |
+| --- | --- | --- | --- |
+| Unfinished downloads | Mark the run failed | Open the run. The lesson rows, failed count and Retry Failed option agree. | `testContainmentPty.py` |
+| Resume confirmation | Fail a pending lesson | Resume skips that lesson. Only Retry Failed may retry it. | `tests/recovery.test.ts` |
+| Main menu | Start a transfer | Resume reports the busy profile and leaves the active transfer alone. | `testInterruptPty.py` |
+| Disconnect confirmation or retry delay | Replace the authorization | The delayed reply leaves the new grant intact. The retry stops. | `testSwitchPty.py`, `testResumePty.py` |
 
 ### Destination failure checklist
 
@@ -128,8 +154,8 @@ and synthetic media. Exercise each point where access can change.
   Check the warning and the original outcome. Restore permissions in test
   teardown even when an assertion fails.
 
-Use `.build/journey.test.js` for keyboard recovery and
-`.build/media.test.js` for filesystem outcomes. Run permission checks as a
+Use `.build/tests/journey.test.js` for keyboard recovery and
+`.build/tests/media.test.js` for filesystem outcomes. Run permission checks as a
 non-root user on POSIX so the permission change takes effect.
 
 ### Live interruption and resume
@@ -167,8 +193,8 @@ input handlers. Chromium may still be closing in the background.
 | Chromium cleanup started | Check whether the browser closed or the terminal returned after cancellation. |
 | Chromium cleanup pending | The cancelled check exceeded its grace period. Confirm the next prompt accepts input and Exit works. |
 | Profile check fails | Resolve sign-in, browser availability or lesson access before testing media. |
-| Media discovery | Check the exact lesson, visible player and matching request in `v2/lessonMedia.ts`. Missing requests leave the lesson unresolved. |
-| Media transfer | Compare the selected request with the yt-dlp input in `v2/connection.ts` and `v2/media.ts`. A browser success and a downloader refusal can coexist. |
+| Media discovery | Check the exact lesson, visible player and matching request in `src/browser/lessonMedia.ts`. Missing requests leave the lesson unresolved. |
+| Media transfer | Compare the selected request with the yt-dlp input in `src/browser/connection.ts` and `src/media/media.ts`. A browser success and a downloader refusal can coexist. |
 | Video verification | Check FFmpeg availability, disk space, local processing and decoding. |
 | Download outcome · saved | The file passed decoding and was published. Verify the intended lesson and audio offline before claiming live playback. |
 
@@ -181,13 +207,13 @@ does not identify the cause of a refusal. Do not infer a missing Bearer
 token, forward credentials, invent a referrer or retry a denial. Explicit
 expiry allows one fresh lookup with the same lesson and grant.
 
-For v1 comparisons, inspect `git show 7214b06^:download-streams.sh` along
+For legacy script comparisons, inspect `git show 7214b06^:download-streams.sh` along
 with `src/playback.js` and `src/streams.js` at the same revision. The shell
-script supplied the public referrer. V2 preserves it only when the matched
+script supplied the public referrer. The app preserves it only when the matched
 request sent that exact origin and keeps the signed source on stdin.
 
-Focus on the failing stage in `.build/lessonMedia.test.js` for attribution,
-`.build/media.test.js` for transfer and decoding, or `.build/journey.test.js`
+Focus on the failing stage in `.build/tests/lessonMedia.test.js` for attribution,
+`.build/tests/media.test.js` for transfer and decoding, or `.build/tests/journey.test.js`
 for the terminal workflow. Only the browser fixture supplies player requests.
 Keep media URLs out of terminal input.
 The normal and diagnostic journeys drive the real menu and route the expected synthetic

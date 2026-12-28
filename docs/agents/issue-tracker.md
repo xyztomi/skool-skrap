@@ -22,6 +22,12 @@ branch. This works offline, including on main and in a single-commit
 repository. It writes a private brief for the current commit containing
 every tracked path, including unchanged original files.
 
+Generate the brief once per revision and scope. Give both reviewers the same
+private path, commit or range, and printed file count. The brief stores
+`fileCount` alongside `files`. Repeating the command reuses that inventory
+until the base or head changes. A snapshot counts all tracked paths and a
+range counts only changed paths.
+
 The code-review skill gives that snapshot and brief to separate standards
 and spec reviewers. Running the shell command alone prepares the inventory.
 Record findings and verification in the brief. Rerun it after fixes and
@@ -58,7 +64,13 @@ head and keep earlier evidence attributed to the revision actually tested.
 
 ## GitHub Flow
 
-Use issues for work requests and PRs for delivery. The v2 rewrite continues on
+Use imperative commit subjects. For a repository-wide refactor, separate
+file moves and import updates, architectural changes, behavioral fixes with
+regression tests, and documentation or verification updates into reviewable
+commits. Keep each commit buildable. Follow the surrounding CommonJS and
+TypeScript style, camelCase identifiers and uppercase snake case constants.
+
+Use issues for work requests and PRs for delivery. Development continues on
 `main` through small, short-lived branches.
 
 In this project, approval of a completed implementation covers push, PR,

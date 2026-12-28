@@ -34,13 +34,13 @@ following from the clean checkout. It uses the same test files and
 timeouts as `npm test`.
 
 ```sh
-npm run test:focus -- --test-concurrency=2 ".build/*.test.js" ".github/*.test.js"
+npm run test:focus -- --test-concurrency=2 ".build/tests/*.test.js" "scripts/*.test.js"
 ```
 
 The full retry passed all 129 tests with no skips or cancellations.
 
 The suite drives the compiled terminal with synthetic pages and locally
-generated media. The checks below live in [v2](../v2/).
+generated media. The checks below live in [tests](../tests/).
 
 | Journey | Observable result | Tests |
 | --- | --- | --- |
