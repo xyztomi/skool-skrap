@@ -17,6 +17,7 @@
     "session": "npm run build --silent && node .build/cli.js",
     "tui": "npm run build --silent && node .build/tui.js",
     "lint:changed": "node .github/check-changed.js",
+    "verify:live": "npm run build --silent && python3 -B v2/verifyLive.py",
     "verify:delivery": "node .github/verify-delivery.js",
     "test:delivery": "node .github/test-delivery.js"
   },

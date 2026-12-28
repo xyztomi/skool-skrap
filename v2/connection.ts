@@ -27,9 +27,10 @@ export function connection(
   launch = withProfile,
   report?: (line: string) => void,
   warn?: (message: string) => void,
-  current = () => true
+  current = () => true,
+  readOnlyRoot?: string
 ) {
-  const root = join(homedir(), '.skool-skrap')
+  const root = readOnlyRoot ?? join(homedir(), '.skool-skrap')
   const directory = profilePath(join(root, 'chromium'), profile)
   const grant = join(root, 'chromium-' + profile)
   function authorization() {
@@ -40,6 +41,7 @@ export function connection(
     }
   }
   function disconnect() {
+    if (readOnlyRoot !== undefined) return false
     try {
       unlinkSync(grant)
       return true
@@ -112,6 +114,7 @@ export function connection(
     if (original === null) return 'grant-error'
     const cancelled = () => signal.aborted || !current() || authorization() !== original
     if (cancelled()) return 'cancelled'
+    if (readOnlyRoot !== undefined && authorizationStep) return 'cancelled'
     if (!original && !authorizationStep) return 'login-required'
     try {
       if (typeof authorizationStep === 'function') {
@@ -168,7 +171,8 @@ export function connection(
         { signal, stage }
       )
       if (cancelled()) return 'cancelled'
-      if (!sample && result === 'login-required' && original && !disconnect()) return 'grant-error'
+      if (readOnlyRoot === undefined && !sample && result === 'login-required' && original && !disconnect())
+        return 'grant-error'
       if (typeof result !== 'object') return result
       if (!original && result.evidence === 'verified') {
         try {
@@ -182,7 +186,7 @@ export function connection(
       if (cancelled()) return 'cancelled'
       if (error instanceof ProfileError) {
         if (original && error.code === 'ENOENT') {
-          return sample || disconnect() ? 'login-required' : 'grant-error'
+          return readOnlyRoot !== undefined || sample || disconnect() ? 'login-required' : 'grant-error'
         }
         return 'permissions'
       }

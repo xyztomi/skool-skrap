@@ -6,11 +6,12 @@ import { setTimeout as delay } from 'node:timers/promises'
 // Only the fixture replaces the visible login window with an isolated
 // Chromium instance. The server sets a persistent, synthetic sign-in cookie.
 import { run } from './tui'
+import { verificationMenu } from './verifyLive'
 import { withProfile } from './session'
 
 const hydration = '<script>history.replaceState({}, "", location.href)</script>'
 
-run((directory, visible, action, options) =>
+const launch: typeof withProfile = (directory, visible, action, options) =>
   withProfile(
     directory,
     visible,
@@ -230,4 +231,6 @@ run((directory, visible, action, options) =>
     },
     { ...options, headless: true, executablePath: process.env.FIXTURE_CHROMIUM }
   )
-)
+
+if (process.argv[2] === '--verify') verificationMenu(process.argv[3], launch)
+else run(launch)

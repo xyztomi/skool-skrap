@@ -249,3 +249,20 @@ test('keep two profiles separate when resuming the same lesson after sign-in exp
     timeout: 90000
   })
 })
+
+test('verify live workflow in disposable storage with synthetic Chromium and offline media', {
+  skip: process.platform === 'win32' && 'Requires a POSIX pseudo-terminal'
+}, async t => {
+  const { server, url } = await serveMedia(generateHlsMaster([360]), 'stream.m3u8')
+  t.after(() => server.close())
+  const tools = mediaTools(t, { first: url, broken: url })
+  await runPty(t, 'v2/testVerifyLivePty.py', {
+    env: {
+      FIXTURE_LESSON: 'resume',
+      FIXTURE_CHROMIUM: chromium.executablePath(),
+      PATH: `${tools}:${process.env.PATH}`,
+      no_proxy: '127.0.0.1'
+    },
+    timeout: 95000
+  })
+})

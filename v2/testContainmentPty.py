@@ -62,11 +62,26 @@ with terminal(command, timeout=12) as app:
     review = app.step(b'\r', b'Change for this download', heading=b'Check available space')
     assert b'2 selected' in review and b'Media discovery' not in app.output
     app.step(down * 2 + b'\r', b'Apply once')
+    app.open_quality()
     with terminal(command) as peer:
         peer.step(b'', b'Exit')
         peer.step(down * 3 + b'\r', b'Create profile')
         peer.step(down * 2 + b'\r', b'Profile name')
         peer.step(b'work\r', b'Exit')
+        peer.step(down * 3 + b'\r', b'Switch to personal')
+        peer.step(down * 3 + b'\r', b'Exit', heading=b'Skool Skrap')
+        peer.exit(b'\x1b[A\r')
+    switched = app.step(down + b'\r', b'Exit')
+    assert b'personal' in switched and b'Review remaining lessons' not in switched and b'Apply once' not in switched
+    app.step(down * 2 + b'\r', b'Back', heading=b'Unfinished downloads')
+    pending = app.step(b'\r', b'Back', heading=b'2 selected')
+    assert b'Best available' in pending and b'Remaining 2' in pending and b'Media discovery' not in app.output
+    app.step(b'\r', b'Change for this download', heading=b'Check available space')
+    app.step(down * 2 + b'\r', b'Apply once')
+    with terminal(command) as peer:
+        peer.step(b'', b'Exit')
+        peer.step(down * 3 + b'\r', b'Switch to work')
+        peer.step(down * 3 + b'\r', b'Exit', heading=b'Skool Skrap')
         peer.exit(b'\x1b[A\r')
     switched = app.step(b'\x1b', b'Exit')
     assert b'work' in switched and b'Review remaining lessons' not in switched
